@@ -56,9 +56,9 @@
       "id": "hp-wing-l",
       "transform": {
         "pos": [
-          -0.594,
-          0.3273,
-          0.3783
+          -0.5684,
+          -0.0856,
+          0.0637
         ],
         "rot": [
           0,
@@ -81,9 +81,9 @@
       "id": "hp-wing-r",
       "transform": {
         "pos": [
-          0.8219,
-          0.11,
-          0.4648
+          0.5684,
+          -0.0856,
+          0.0637
         ],
         "rot": [
           0,
@@ -176,9 +176,9 @@
       "id": "eng-l",
       "transform": {
         "pos": [
-          -0.5487,
-          -0.0737,
-          -1.4235
+          -0.07,
+          -0.0856,
+          -1.3157
         ],
         "rot": [
           0,
@@ -224,9 +224,9 @@
       "id": "eng-r",
       "transform": {
         "pos": [
-          0.4561,
-          -0.0737,
-          -1.4226
+          0.07,
+          -0.0856,
+          -1.3157
         ],
         "rot": [
           0,
@@ -272,9 +272,9 @@
       "id": "smoke-hull",
       "transform": {
         "pos": [
-          0.2105,
-          0.1579,
-          0.3158
+          0,
+          0.2,
+          -0.4
         ]
       },
       "kind": "emitter",
@@ -304,9 +304,9 @@
       "id": "boost-plume",
       "transform": {
         "pos": [
-          -0.0192,
-          -0.0737,
-          -1.4667
+          0,
+          -0.0856,
+          -1.36
         ],
         "rot": [
           0,
@@ -397,7 +397,7 @@
       "accent": "#57d8ff"
     },
     "model": "ships/human_light_lod0.glb",
-    "modelScale": 1.5,
+    "modelScale": 0.49,
     "modelRotationY": 0,
     "lods": [
       {
@@ -407,23 +407,19 @@
       {
         "model": "ships/human_light_lod2.glb",
         "distance": 90
-      },
-      {
-        "model": "ships/human_light_lod3.glb",
-        "distance": 180
       }
     ],
     "pursuitZoom": 0.9
   },
   "skin": {
     "body": [
-      "HUM_LGT_Shell_White"
+      "AURORA_F7_SKIN"
     ],
     "canopy": [
-      "HUM_LGT_Canopy_Glass"
+      "AURORA_F7_GLASS"
     ],
     "emissive": [
-      "HUM_LGT_Emissive_Blue"
+      "AURORA_F7_ENGINE_GLOW"
     ],
     "propulsion": [
       "eng-l",

@@ -45,9 +45,9 @@
       "id": "hp-nose-l",
       "transform": {
         "pos": [
-          -1.2992,
-          0.1,
-          -0.2471
+          -0.9263,
+          -0.1878,
+          1.2
         ],
         "rot": [
           0,
@@ -70,9 +70,9 @@
       "id": "hp-nose-r",
       "transform": {
         "pos": [
-          1.1908,
-          0.1,
-          -0.3582
+          0.9263,
+          -0.1878,
+          1.2
         ],
         "rot": [
           0,
@@ -97,7 +97,7 @@
         "pos": [
           0,
           0.4,
-          0.2
+          -0.3
         ]
       },
       "kind": "hardpoint",
@@ -200,9 +200,9 @@
       "id": "eng-l",
       "transform": {
         "pos": [
-          -0.622,
-          0,
-          -2
+          -0.7703,
+          -0.18,
+          -2.0904
         ],
         "rot": [
           0,
@@ -248,9 +248,9 @@
       "id": "eng-r",
       "transform": {
         "pos": [
-          0.6169,
-          0,
-          -2
+          0.7703,
+          -0.18,
+          -2.0904
         ],
         "rot": [
           0,
@@ -329,8 +329,8 @@
       "transform": {
         "pos": [
           0,
-          0,
-          -2.4
+          -0.139,
+          -2.2698
         ],
         "rot": [
           0,
@@ -423,7 +423,7 @@
       "accent": "#ffb257"
     },
     "model": "ships/human_medium_lod0.glb",
-    "modelScale": 0.3,
+    "modelScale": 0.195,
     "modelRotationY": 0,
     "lods": [
       {
@@ -436,22 +436,25 @@
       }
     ],
     "emissiveGlow": {
-      "material": "ENGINE_GLOW",
+      "material": "AURORA_H7_ENGINE_GLOW",
       "source": "throttle"
     },
     "pursuitZoom": 1.25
   },
   "skin": {
     "body": [
-      "HULL_BODY"
+      "AURORA_H7_SKIN"
     ],
     "emissive": [
-      "ENGINE_GLOW"
+      "AURORA_H7_ENGINE_GLOW"
     ],
     "propulsion": [
       "eng-l",
       "eng-r",
       "boost-plume"
+    ],
+    "canopy": [
+      "AURORA_H7_GLASS"
     ]
   },
   "collider": {

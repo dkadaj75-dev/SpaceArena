@@ -7,6 +7,7 @@
   "price": 0,
   "target": "ship.talon",
   "textures": {
-    "body": "ships/textures/talon/standard/body.png"
+    "body": "ships/textures/talon/standard/body.jpg",
+    "emissive": "ships/textures/talon/standard/emissive.jpg"
   }
 }

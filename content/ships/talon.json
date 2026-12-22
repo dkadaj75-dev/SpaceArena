@@ -57,9 +57,9 @@
       "id": "hp-wing-l",
       "transform": {
         "pos": [
-          -1,
-          -0.0526,
-          -0.9474
+          -0.3315,
+          -0.2392,
+          1.3926
         ]
       },
       "kind": "hardpoint",
@@ -76,9 +76,9 @@
       "id": "hp-wing-r",
       "transform": {
         "pos": [
-          1,
-          -0.0526,
-          -0.9474
+          0.3315,
+          -0.2392,
+          1.3926
         ]
       },
       "kind": "hardpoint",
@@ -165,9 +165,9 @@
       "id": "eng-l",
       "transform": {
         "pos": [
-          -0.1053,
-          -0.0737,
-          -1.9684
+          -0.06,
+          -0.0237,
+          -2.0517
         ],
         "rot": [
           0,
@@ -213,9 +213,9 @@
       "id": "eng-r",
       "transform": {
         "pos": [
-          0.1053,
-          -0.0737,
-          -1.9684
+          0.06,
+          -0.0237,
+          -2.0517
         ],
         "rot": [
           0,
@@ -294,8 +294,8 @@
       "transform": {
         "pos": [
           0,
-          -0.0737,
-          -2.1579
+          -0.0237,
+          -2.1
         ]
       },
       "kind": "emitter",
@@ -380,17 +380,30 @@
       "accent": "#6ff2c8"
     },
     "model": "ships/talon_light_lod0.glb",
-    "modelScale": 4.11,
-    "modelRotationY": 0
+    "modelScale": 0.663,
+    "modelRotationY": 0,
+    "lods": [
+      {
+        "model": "ships/talon_light_lod1.glb",
+        "distance": 40
+      },
+      {
+        "model": "ships/talon_light_lod2.glb",
+        "distance": 90
+      }
+    ]
   },
   "skin": {
     "body": [
-      "material"
+      "ALIEN_INTERCEPTOR_SKIN"
     ],
     "propulsion": [
       "eng-l",
       "eng-r",
       "boost-plume"
+    ],
+    "emissive": [
+      "ALIEN_INTERCEPTOR_ENGINE_GLOW"
     ]
   },
   "collider": {
