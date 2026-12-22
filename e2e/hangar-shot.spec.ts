@@ -71,7 +71,6 @@ for (const [name, viewport] of [
         gauges: r(".hangar-gauges"),
       };
     });
-    // eslint-disable-next-line no-console
     console.log(`GEOM ${name} ${JSON.stringify(boxes)}`);
 
     await stage.getByRole("button", { name: "★ Set as main" }).click();

@@ -121,8 +121,7 @@ export function pursuitZoomOf(render: RenderRecipe | undefined): number {
 /**
  * Orbit `alpha` that parks the camera directly behind a ship flying at `heading`
  * (see the derivation above). Not wrapped: `ArcRotateCamera` is happy with any
- * real alpha, and the smoothing in {@link approachHeading} is what keeps the
- * value continuous.
+ * real alpha.
  *
  * Feed this the ship's RAW heading. It never needs folding: the rolled rig
  * ({@link chaseUpFor}) rotates the whole camera frame into the loop plane, so the
@@ -226,24 +225,6 @@ export interface Vec3 {
 }
 
 /**
- * Frame-rate-independent exponential approach on the rig's tilt. Same
- * `1 − (1 − lag)^(dt·60)` curve as {@link approachHeading}, and it takes the same
- * shortest way round.
- *
- * It did not always: while pitch was clamped this deliberately omitted the wrap
- * step, on the grounds that "treating −0.5 and +6.0 as neighbours would be a bug".
- * Free pitch makes them genuinely adjacent — a looping ship crosses ±π every
- * revolution — and the input here is the CANONICAL elevation, which is bounded by
- * ±π/2 and therefore never more than π from anything. `lag >= 1` snaps.
- */
-export function approachPitch(current: number, target: number, lag: number, dt: number): number {
-  if (lag >= 1 || dt <= 0) return target;
-  if (lag <= 0) return current;
-  const t = 1 - Math.pow(1 - lag, dt * 60);
-  return current + angleDeltaTo(current, target) * t;
-}
-
-/**
  * Sign a screen-right stick deflection must carry as a sim `turn`.
  *
  * Derived, not chosen: heading grows counter-clockwise on screen under this rig,
@@ -259,17 +240,4 @@ export function angleDeltaTo(from: number, to: number): number {
   if (d > Math.PI) d -= Math.PI * 2;
   if (d <= -Math.PI) d += Math.PI * 2;
   return d;
-}
-
-/**
- * Frame-rate-independent exponential approach of a smoothed heading toward the
- * ship's real heading — the same `1 − (1 − lag)^(dt·60)` curve the positional
- * follow uses, but taking the SHORT way around so a wrap past ±π never spins
- * the camera the long way. `lag >= 1` snaps.
- */
-export function approachHeading(current: number, target: number, lag: number, dt: number): number {
-  if (lag >= 1 || dt <= 0) return target;
-  if (lag <= 0) return current;
-  const t = 1 - Math.pow(1 - lag, dt * 60);
-  return current + angleDeltaTo(current, target) * t;
 }

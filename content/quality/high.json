@@ -30,6 +30,7 @@
     "enabled": true,
     "budgetMultiplier": 1,
     "maxEmitterCapacity": 80,
+    "maxTrailCapacity": 190,
     "shipEffectCullDistance": 240
   },
   "asteroids": {

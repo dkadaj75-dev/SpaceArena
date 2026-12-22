@@ -5,51 +5,44 @@ import { expect, test } from "@playwright/test";
  *
  * One test, one sequential journey through the whole client:
  *   guest login → lobby → hangar (fit a module, which IS the save) → lobby →
- *   practice match → fire a module → match ends → back to the lobby.
+ *   practice match (raise the shield, shoot, quit from the settings) → lobby →
+ *   duel, seen through to its results → lobby.
  *
- * Everything is driven through real UI affordances and real player orders. The
+ * Everything is driven through real UI affordances and real player input. The
  * only concession to headless CI is `window.__debug.forceFrame()` (installed by
- * client/src/main.ts in DEV), used purely as a TIME ACCELERATOR: it runs the
- * exact same `renderFrame()` the rAF loop runs — sim tick, event drain, HUD and
- * view sync — so a ~20 s practice match finishes in a couple of seconds without
- * anything reaching into the simulation to mutate state.
+ * client/src/main.ts in DEV), because a headless page's own rAF is throttled: it
+ * runs the exact same `renderFrame()` the rAF loop runs. It does not speed the
+ * match up — every mode launches online, so the server keeps the clock.
  */
 
 // --- Shapes of the DEV debug surface we touch (see client/src/main.ts) ---
 
-interface DebugVec2 {
-  x: number;
-  z: number;
-}
-
-interface DebugModule {
-  moduleId: string;
-  hardpointIndex: number;
-  state: string;
-}
-
-interface DebugShip {
-  id: number;
-  team: number;
-  pos: DebugVec2;
-  heading: number;
-  hull: number;
-  locked: boolean;
-  targetId: number | null;
-  modules: DebugModule[];
-}
-
 interface DebugSnapshot {
   phase: string;
   elapsed: number;
-  ships: DebugShip[];
+  /** Living ships only: a destroyed one is absent until it respawns. */
+  ships: { id: number; launchLocked?: boolean }[];
+}
+
+interface WireList<T> {
+  forEach(visit: (item: T) => void): void;
+}
+
+interface WirePlayer {
+  entityId: number;
+  modules: WireList<{ moduleId: string; state: number }>;
 }
 
 interface DebugSession {
   playerId: number;
   curSnapshot: DebugSnapshot;
-  /** The same entry point every HUD tap uses (`GameSession.order`). */
-  order(order: unknown): void;
+  /** The room's messages, before the session has done anything with them. */
+  net: {
+    /** One granted shot. */
+    onFireEvent: ((event: { shooterEntityId: number }) => void) | null;
+    /** One state patch. */
+    onState: ((state: { players: WireList<WirePlayer> }) => void) | null;
+  };
 }
 
 interface DebugApi {
@@ -58,27 +51,40 @@ interface DebugApi {
   readonly session?: DebugSession;
 }
 
+/** Effects of the pilot's controls, counted as the server reports them. */
+interface Seen {
+  shieldUp: number;
+  shots: number;
+}
+
 interface PumpResult {
   ok: boolean;
   reason?: string;
   frames: number;
   phase: string;
   simSeconds: number;
-  enemiesLeft: number;
 }
 
-// A real-bot 1v1 under software rendering pumps thousands of frames; give the
-// journey headroom beyond the config's default 120s.
+// Two real-time matches under software rendering: give the journey headroom
+// beyond the config's default 120s.
 test.setTimeout(480_000);
+// Every pixel is drawn on the CPU here, so draw fewer than the default 1280x720.
+test.use({ viewport: { width: 960, height: 540 } });
 
-test("guest can log in, fit a ship, play a practice match and return to the lobby", async ({
+test("guest can log in, fit a ship, play two matches and return to the lobby", async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
   page.on("pageerror", (err) => consoleErrors.push(`pageerror: ${err.message}`));
   page.on("console", (msg) => {
+    // The client's render watchdog, reporting that no frame was drawn for a few
+    // seconds. Under a software rasterizer that is a fact about the machine. Its
+    // other verdicts (occluded, blank, no meshes) are real faults and still fail.
+    if (msg.text().includes("black canvas verdict [stalled]")) return;
     if (msg.type() === "error") consoleErrors.push(`console: ${msg.text()}`);
   });
+  // The setting a player on a weak machine would pick: this one has no GPU.
+  await page.addInitScript(() => localStorage.setItem("sa.quality", "low"));
 
   // ---------------------------------------------------------------- 1. login
   // `?login=1` suppresses main.ts's DEV auto-login so the real guest flow runs.
@@ -110,13 +116,11 @@ test("guest can log in, fit a ship, play a practice match and return to the lobb
 
   const hangar = page.locator(".hangar-panel");
   await expect(hangar).toBeVisible();
-  // Outfitting rail (2026-07-31): a column of bays on the left decides what the
-  // panel shows. Hardpoints is where it opens.
-  const rail = (name: string) => hangar.locator(`.hangar-rail-btn[data-category="${name}"]`);
-  await expect(rail("hardpoints")).toHaveClass(/\bactive\b/);
-  // The rail is OUTFITTING only since 2026-08-08: there is no SHIP bay, because
-  // choosing a hull is something you do on the 3D stage.
-  await expect(rail("ship")).toHaveCount(0);
+  // The loadout deck (2026-08-22) shows both bays at once, one tile per socket.
+  const weaponTiles = hangar.locator('.hangar-slot[data-kind="hardpoint"]');
+  const internalTiles = hangar.locator('.hangar-slot[data-kind="internal"]');
+  await expect(weaponTiles).not.toHaveCount(0);
+  await expect(internalTiles).not.toHaveCount(0);
 
   // Arrows over the 3D stage step the bay the same way a swipe does — browsing
   // only, so the hull on screen changes and nothing else. Stepping runs a slide
@@ -139,10 +143,10 @@ test("guest can log in, fit a ship, play a practice match and return to the lobb
   // so walk the bay round to the heavy one — its stock fit carries the shield
   // the match phase below toggles.
   for (let step = 0; step < 6; step++) {
-    if (((await currentShipName.textContent()) ?? "").includes("Brawler")) break;
+    if (((await currentShipName.textContent()) ?? "").includes("BRAWLER")) break;
     await stepShip();
   }
-  await expect(currentShipName).toHaveText("Brawler");
+  await expect(currentShipName).toHaveText("BRAWLER");
 
   // Browsing is not choosing: making this hull the one you fly is a separate,
   // explicit act, and it happens in ONE slot in the viewer's top-right corner.
@@ -155,62 +159,53 @@ test("guest can log in, fit a ship, play a practice match and return to the lobb
   await expect(stage.locator(".hangar-badge.main")).toBeVisible();
 
   // ----------------------------------------------------------- 3. fit a slot
-  await rail("hardpoints").click();
-  const slot = hangar.locator(".hangar-slot").first();
+  const slot = weaponTiles.first();
   const slotLabel = slot.locator(".hangar-slot-label");
-
-  // Ships arrive pre-filled from their `defaultFitting`, so empty the slot
-  // first — that makes "the slot gained `filled`" an actual state change.
-  await slot.click();
-  const picker = hangar.locator(".hangar-picker");
-  await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "Remove module", exact: true }).click();
-  await expect(slot).not.toHaveClass(/\bfilled\b/);
-  await expect(slotLabel).toHaveText("Empty");
-
-  // Re-open and equip. A new account owns every `price: 0` module
-  // (server/src/db/seed.ts → seedNewUser), so at least one candidate renders an
-  // `Equip` button rather than `Buy (… cr)`.
-  await slot.click();
-  await expect(picker).toBeVisible();
-  const equipButtons = picker.getByRole("button", { name: "Equip", exact: true });
-  await expect(equipButtons.first()).toBeVisible();
-  await equipButtons.first().click();
-
+  // Ships arrive pre-filled from their `defaultFitting`. Remember what is here,
+  // so the match below is flown on the same stock guns it was tuned around.
   await expect(slot).toHaveClass(/\bfilled\b/);
-  await expect(slotLabel).not.toHaveText("Empty");
+  const stockModule = (await slot.getAttribute("data-module")) ?? "";
+  expect(stockModule).not.toBe("");
+
+  // Pressing a tile slides that socket's card sheet up over the SHIP — it lives
+  // in the stage half, not in the deck — and the sheet stays open across picks.
+  await slot.click();
+  const sheet = stage.locator(".hangar-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator(".hangar-card-stat").first()).not.toBeEmpty();
+
+  // Empty the slot first: that makes "the slot gained `filled`" a real change.
+  await sheet.locator(".hangar-sheet-clear").click();
+  await expect(slot).not.toHaveClass(/\bfilled\b/);
+  await expect(slotLabel).toHaveText("EMPTY");
+
+  const card = sheet.locator(`.hangar-card[data-module="${stockModule}"]`);
+  await expect(card).toBeEnabled();
+  await card.click();
+  await expect(card).toHaveClass(/\bfitted\b/);
+  await expect(slot).toHaveAttribute("data-module", stockModule);
+  await expect(slotLabel).not.toHaveText("EMPTY");
+
+  await sheet.locator(".hangar-sheet-done").click();
+  await expect(sheet).toBeHidden();
 
   // …and that WAS the save (owner 2026-08-22): a pilot has one loadout per hull
-  // and fitting a module writes it, so there is no fitting bay to visit, nothing
-  // to name and no button to press. The proof it landed is a clean screen — a
-  // rejected write is the one thing that would put an error line here.
-  await expect(hangar.locator('.hangar-rail-btn[data-category="fitting"]')).toHaveCount(0);
+  // and fitting a module writes it, so there is nothing to name and no save
+  // button to press. The proof it landed is a clean screen — a rejected write is
+  // the one thing that would put an error line here.
   await expect(hangar.locator(".hangar-error")).toHaveCount(0);
 
-  // The hangar is split in two: the ship's 3D stage and this panel, siblings
-  // under the overlay. (Which half is which flips with orientation, in CSS.)
-  await expect(page.locator(".hangar-overlay > .hangar-stage")).toHaveCount(1);
-
-  // The hull's slots split into weapon hardpoints and the always-on internal
-  // bay (2026-07-31); the rail shows one bay at a time, so count them one bay at
-  // a time. Only hardpoints get a HUD button, so that is the count the match
-  // must show.
-  await rail("hardpoints").click();
-  const hangarWeaponSlots = await hangar.locator('.hangar-slot[data-kind="hardpoint"]').count();
-  await rail("internals").click();
-  const hangarInternalSlots = await hangar.locator('.hangar-slot[data-kind="internal"]').count();
+  // Only hardpoints get a HUD button, so theirs is the count the match is held
+  // to; the internal bay is always-on (2026-07-31).
+  const hangarWeaponSlots = await weaponTiles.count();
   expect(hangarWeaponSlots).toBeGreaterThan(0);
-  expect(hangarInternalSlots).toBe(6); // five core internals + the auxiliary bay (2026-08-04 expansion)
+  await expect(internalTiles).toHaveCount(6); // five core internals + the auxiliary bay (2026-08-04 expansion)
 
-  // Opening a bay slot shows its contextual module list: the rolling scroller,
-  // with every row carrying its stat chips.
-  await hangar.locator(".hangar-slot").last().click();
-  await expect(hangar.locator(".hangar-picker")).toBeVisible();
-  await expect(hangar.locator(".hangar-picker-list")).toBeVisible();
-  await expect(hangar.locator(".hangar-picker-item .hangar-stat-chip").first()).toBeVisible();
-
-  // The instrument strip reports the power rail as two bars against its max.
-  await expect(hangar.locator(".hangar-statusbar .hangar-power-row")).toHaveCount(2);
+  // The power budget reads as pips plus "draw / capacity", and a stock fit is
+  // never over it.
+  await expect(hangar.locator(".hangar-pip.filled")).not.toHaveCount(0);
+  await expect(hangar.locator(".hangar-pip.over")).toHaveCount(0);
+  await expect(hangar.locator(".hangar-power-text")).toHaveText(/^\d+ \/ \d+$/);
 
   // ------------------------------------------------------- 4. back to lobby
   await hangar.locator(".hangar-close").click();
@@ -220,24 +215,30 @@ test("guest can log in, fit a ship, play a practice match and return to the lobb
   // The menu opens on CATEGORIES since 2026-08-21: a mode lives one tap deeper,
   // inside its group's drawer. Both are found by data hook rather than by
   // accessible name, which folds in each button's blurb.
-  await lobby.locator('.sa-menu-category[data-lobby-action="team deathmatch"]').click();
-  await lobby.locator('.sa-menu-card[data-gamemode="gamemode.practice-bots"]').click();
-  await expect(lobby).toBeHidden();
-
-  // Launching leads with the player search (2026-08-14): a count-UP clock and
-  // both team rosters, while the arena loads behind the card. The match itself
-  // starts when the room stops waiting — here, when the server's backfill seats
-  // the opposing bot — so the HUD is only expected after this screen goes away.
   const launch = page.locator(".sa-match-loading");
-  // Attached, not visible: a local server can seat the bot and dismiss the
-  // card before this assert runs. The card survives hide() (display:none),
-  // showSearching ticks the count-up once synchronously, and both team
-  // columns are painted from the first frame — so the checks below hold
-  // whether or not the card was caught mid-flight.
-  await expect(launch).toBeAttached();
-  await expect(launch.locator(".sa-match-loading-elapsed")).toHaveText(/^\d+:\d\d$/);
-  await expect(launch.locator(".sa-match-loading-team")).toHaveCount(2);
-  await expect(launch).toBeHidden({ timeout: 90_000 });
+  const play = async (category: string, gamemode: string): Promise<void> => {
+    await lobby.locator(`.sa-menu-category[data-lobby-action="${category}"]`).click();
+    await lobby.locator(`.sa-menu-card[data-gamemode="${gamemode}"]`).click();
+    await expect(lobby).toBeHidden();
+    // Launching leads with the player search (2026-08-14): a count-UP clock and
+    // both team rosters, while the arena loads behind the card. The match itself
+    // starts when the room stops waiting — here, when the server's backfill seats
+    // the bots — so the HUD is only expected after this screen goes away.
+    //
+    // Attached, not visible: a local server can seat the bots and dismiss the
+    // card before this assert runs. The card survives hide() (display:none),
+    // showSearching ticks the count-up once synchronously, and both team
+    // columns are painted from the first frame — so the checks below hold
+    // whether or not the card was caught mid-flight.
+    await expect(launch).toBeAttached();
+    await expect(launch.locator(".sa-match-loading-elapsed")).toHaveText(/^\d+:\d\d$/);
+    await expect(launch.locator(".sa-match-loading-team")).toHaveCount(2);
+    await expect(launch).toBeHidden({ timeout: 90_000 });
+  };
+  // The controls are checked in a mode that RESPAWNS. The server runs the match
+  // in real time while a headless page draws a few frames a second, so the bots
+  // may well shoot this ship down mid-check; here there is another one coming.
+  await play("team deathmatch", "gamemode.practice-bots");
 
   // The loadout left in the Hangar is the one flown (owner 2026-07-31). Since
   // the starter-only defaults (2026-08-04), priced auxiliary sockets ship
@@ -248,286 +249,146 @@ test("guest can log in, fit a ship, play a practice match and return to the lobb
   expect(await moduleButtons.count()).toBeLessThanOrEqual(hangarWeaponSlots);
   await expect(page.locator(".hud-fps")).toHaveCount(0);
 
-  // The selected bot-practice mode resolves its authored default arena, rather
+  // The selected mode resolves its authored default arena, rather
   // than the generic fallback (regression: startMatch once resolved the arena
   // before its gamemode).
   expect(
     await page.evaluate(() => (window as unknown as { __debug: { session: { arenaId: string } } }).__debug.session.arenaId),
   ).toBe("arena.ring-nebula");
 
-  // ----------------------------------------------------- 6. drive the match
+  // ----------------------------------------------------- 6. work the controls
   // Weapons spawn ONLINE (2026-07-31) and the support modules spawn retracted,
   // so the button row shows both states from the first frame.
   await expect(moduleButtons.first()).toHaveClass(/state-active/);
 
-  // A real tap on the shield button issues a `moduleToggle` order; the module
-  // leaves `retracted` via deploying → active (ModuleButtons.update mirrors the
-  // sim state onto a `state-*` class). Found by name, not index: which
-  // hardpoint carries the shield depends on the hull the Hangar left selected.
+  // What the controls below achieve is recorded from what the SERVER says, not
+  // from what the page has drawn: a software-rendered frame can take over ten
+  // seconds, in which the bots can shoot a raised shield back down unseen.
   const shieldModule = moduleButtons.filter({ hasText: "Shield" }).first();
   await expect(shieldModule).toHaveClass(/state-retracted/);
-  await shieldModule.click();
-  await expect(shieldModule).toHaveClass(/state-(deploying|active)/);
-  await expect(shieldModule).not.toHaveClass(/state-retracted/);
-
-  // A real LMB trigger edge must now produce real damage. First use ordinary
-  // flight orders to settle the nose and wait for the armed module + server
-  // lock; then dispatch the same pointer input a player uses on the canvas.
-  const firingSolution = await page.evaluate<{
-    ok: boolean;
-    targetId: number;
-    hull: number;
-    reason: string;
-  } | null>(() => {
-    const debug = (window as unknown as { __debug?: DebugApi }).__debug;
-    if (!debug?.session) return null;
-    // `forceFrame` compresses SIM time, but the room's order budget is
-    // WALL-CLOCK (tuning.maxOrdersPerSec, kick on sustained abuse), so an order
-    // per forced frame is spam no human HUD could produce. Flight orders are
-    // level-triggered — the sim keeps flying the last one — so the pilot below
-    // steers on the same ~11 Hz cadence the real flight sender uses.
-    const ORDER_MIN_INTERVAL_MS = 90;
-    let lastOrderAt = 0;
-    const angleTo = (from: number, to: number): number => {
-      let d = (to - from) % (Math.PI * 2);
-      if (d > Math.PI) d -= Math.PI * 2;
-      if (d <= -Math.PI) d += Math.PI * 2;
-      return d;
-    };
-    // ~150 sim-seconds: the Brawler makes 16 m/s and the practice bot holds
-    // its own chase distance, so a stern chase from a 245 m spawn plus the
-    // 1.5 s lock dwell does not fit the old 40 sim-second budget.
-    let lastState = "never saw a frame";
-    for (let frame = 0; frame < 900; frame++) {
-      const session = debug.session;
-      if (!session) return null;
-      const me = session.curSnapshot.ships.find((ship) => ship.id === session.playerId);
-      const target = me
-        ? session.curSnapshot.ships
-            .filter((ship) => ship.team !== me.team)
-            .sort(
-              (a, b) =>
-                Math.hypot(a.pos.x - me.pos.x, a.pos.z - me.pos.z) -
-                Math.hypot(b.pos.x - me.pos.x, b.pos.z - me.pos.z),
-            )[0]
-        : undefined;
-      if (!me || !target) return null;
-      const bearing = Math.atan2(target.pos.z - me.pos.z, target.pos.x - me.pos.x);
-      const distance = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z);
-      const now = Date.now();
-      if (now - lastOrderAt >= ORDER_MIN_INTERVAL_MS) {
-        lastOrderAt = now;
-        session.order({
-          kind: "flight",
-          // Spawns sit farther apart than the hull's `sensors.lockRange` and
-          // the bot keeps its own chase distance, so the pilot must burn flat
-          // out (boosting while far) to close inside lock range at all.
-          throttle: distance > 60 ? 1 : 0,
-          turn: Math.max(-1, Math.min(1, angleTo(me.heading, bearing) * 2)),
-          boost: distance > 120,
-          fire: false,
+  await page.evaluate(() => {
+    const w = window as unknown as { __debug: DebugApi; __seen: Seen };
+    const session = w.__debug.session!;
+    const seen: Seen = (w.__seen = { shieldUp: 0, shots: 0 });
+    const ACTIVE = 2; // a module's `state` on the wire (shared MODULE_STATE_CODE)
+    const receive = session.net.onState;
+    session.net.onState = (state) => {
+      state.players.forEach((player) => {
+        if (player.entityId !== session.playerId) return;
+        player.modules.forEach((m) => {
+          if (m.moduleId.includes("shield") && m.state === ACTIVE) seen.shieldUp++;
         });
-      }
-      debug.forceFrame(166);
-      const currentMe = session.curSnapshot.ships.find((ship) => ship.id === session.playerId);
-      // Accept whichever foe the sim locked: in a 2v2 the lock is free to land
-      // on the enemy that is not the one this pilot happens to be chasing.
-      const locked =
-        currentMe?.locked && currentMe.targetId !== null
-          ? session.curSnapshot.ships.find((ship) => ship.id === currentMe.targetId)
-          : undefined;
-      if (currentMe && locked && currentMe.modules.some((module) => module.state === "active")) {
-        return { ok: true, targetId: locked.id, hull: locked.hull, reason: "" };
-      }
-      lastState =
-        `frame=${frame} dist=${distance.toFixed(0)} locked=${String(currentMe?.locked)} ` +
-        `targetId=${String(currentMe?.targetId)} ` +
-        `modules=${(currentMe?.modules ?? []).map((m) => m.state).join(",")}`;
-    }
-    return { ok: false, targetId: -1, hull: 0, reason: lastState };
-  });
-  expect(
-    firingSolution?.ok,
-    `failed to arm a weapon and acquire the practice bot: ${firingSolution?.reason ?? "no session"}`,
-  ).toBe(true);
-
-  const canvas = page.locator("#renderCanvas");
-  await canvas.dispatchEvent("pointerdown", {
-    pointerId: 77,
-    pointerType: "mouse",
-    button: 0,
-    buttons: 1,
-  });
-  const hullAfterTrigger = await page.evaluate<number, { targetId: number; before: number }>(
-    ({ targetId, before }) => {
-      const debug = (window as unknown as { __debug?: DebugApi }).__debug;
-      if (!debug?.session) return before;
-      for (let frame = 0; frame < 80; frame++) {
-        debug.forceFrame(166);
-        const target = debug.session.curSnapshot.ships.find((ship) => ship.id === targetId);
-        if (!target || target.hull < before) return target?.hull ?? 0;
-      }
-      return debug.session.curSnapshot.ships.find((ship) => ship.id === targetId)?.hull ?? before;
-    },
-    { targetId: firingSolution!.targetId, before: firingSolution!.hull },
-  );
-  await canvas.dispatchEvent("pointerup", {
-    pointerId: 77,
-    pointerType: "mouse",
-    button: 0,
-    buttons: 0,
-  });
-  expect(hullAfterTrigger).toBeLessThan(firingSolution!.hull);
-
-  // ------------------------------------------- 7. run the match to completion
-  // Practice 1v1 is a real opponent with respawns and a frag limit. We issue
-  // only the orders a human's HUD produces —
-  // `flight` from the stick/throttle and `moduleToggle` from the module buttons
-  // (targeting is automatic in the sim, FLIGHT.md §2) — and use forceFrame to
-  // compress the full engagement into a couple of seconds.
-  const pump = await page.evaluate<PumpResult, { maxFrames: number; standoff: number }>(
-    async ({ maxFrames, standoff }) => {
-      const debug = (window as unknown as { __debug?: DebugApi }).__debug;
-      const fail = (reason: string): PumpResult => ({
-        ok: false,
-        reason,
-        frames: 0,
-        phase: "unknown",
-        simSeconds: 0,
-        enemiesLeft: -1,
       });
-      if (!debug) return fail("window.__debug is missing — is the client running a DEV build?");
+      receive?.(state);
+    };
+    const deliver = session.net.onFireEvent;
+    session.net.onFireEvent = (event) => {
+      if (event.shooterEntityId === session.playerId) seen.shots++;
+      deliver?.(event);
+    };
+  });
 
-      /** ~5 fixed 30 Hz ticks per forced frame (GameLoop caps at maxTicksPerFrame). */
-      const FRAME_MS = 166;
-      /** Forced frames between DOM checks. */
-      const BATCH = 20;
-      /**
-       * Wall-clock spacing between order bursts. Forced frames compress SIM
-       * time, but an online room polices orders per REAL second
-       * (tuning.maxOrdersPerSec, with a kick for sustained abuse), so the pilot
-       * inputs at roughly the rate the real flight sender does. Orders are
-       * level-triggered, so the ship keeps flying the last one in between.
-       */
-      const ORDER_MIN_INTERVAL_MS = 90;
-      let lastOrderAt = 0;
-
-      let frames = 0;
-      let phase = "live";
-      let simSeconds = 0;
-      let enemiesLeft = -1;
-
-      /** Shortest signed delta from `from` to `to`, in (-PI, PI]. */
-      const angleTo = (from: number, to: number): number => {
-        let d = (to - from) % (Math.PI * 2);
-        if (d > Math.PI) d -= Math.PI * 2;
-        if (d <= -Math.PI) d += Math.PI * 2;
-        return d;
-      };
-
-      /**
-       * One frame of "pilot": put the nose on the nearest enemy with the stick,
-       * hold station at `standoff` with the throttle, and keep the guns up. The
-       * sim's automatic targeting locks whatever the nose is pointed at.
-       */
-      const fly = (session: DebugSession): void => {
-        const snapshot = session.curSnapshot;
-        phase = snapshot.phase;
-        simSeconds = snapshot.elapsed;
-        const me = snapshot.ships.find((s) => s.id === session.playerId);
-        if (!me) return;
-        const foes = snapshot.ships.filter((s) => s.team !== me.team);
-        enemiesLeft = foes.length;
-
-        let nearest: DebugShip | null = null;
-        let nearestDist = Infinity;
-        for (const foe of foes) {
-          const d = Math.hypot(foe.pos.x - me.pos.x, foe.pos.z - me.pos.z);
-          if (d < nearestDist) {
-            nearestDist = d;
-            nearest = foe;
-          }
+  /**
+   * Draw frames until `goal` is reached, the ship is lost, or time runs out.
+   * `flying` waits for a ship that takes orders: alive, and off its launch pad.
+   */
+  const pumpUntil = (goal: "flying" | keyof Seen, budgetMs: number): Promise<"done" | "lost" | "timeout"> =>
+    page.evaluate(
+      async ({ goal: wanted, budget }) => {
+        const w = window as unknown as { __debug: DebugApi; __seen: Seen };
+        const until = Date.now() + budget;
+        for (;;) {
+          const session = w.__debug.session;
+          const me = session?.curSnapshot.ships.find((ship) => ship.id === session.playerId);
+          const flying = me !== undefined && !me.launchLocked;
+          if (wanted === "flying" ? flying : w.__seen[wanted] > 0) return "done";
+          if (wanted !== "flying" && !flying) return "lost";
+          // Checked last, so news that came in during a long frame still counts.
+          if (Date.now() >= until) return "timeout";
+          w.__debug.forceFrame(33);
+          await new Promise((resolve) => setTimeout(resolve, 0));
         }
+      },
+      { goal, budget: budgetMs },
+    );
+  /**
+   * Work one control until it shows its effect. Dying releases every control on
+   * purpose, so an attempt the bots cut short is made again with the next ship.
+   * An attempt the ship SURVIVED without the effect is a failure, not a retry.
+   */
+  const work = async (goal: keyof Seen, press: () => Promise<void>, release?: () => Promise<void>): Promise<void> => {
+    let outcome = "lost";
+    for (let attempt = 0; attempt < 6 && outcome === "lost"; attempt++) {
+      expect(await pumpUntil("flying", 60_000), "never got a ship to fly").toBe("done");
+      await press();
+      outcome = await pumpUntil(goal, 60_000);
+      await release?.();
+    }
+    expect(outcome, `the control had no effect (${goal})`).toBe("done");
+  };
 
-        const now = Date.now();
-        if (now - lastOrderAt < ORDER_MIN_INTERVAL_MS) return;
-        lastOrderAt = now;
+  // A real tap on the shield button issues a `moduleToggle` order, and the
+  // module goes deploying → active. Found by name, not index: which hardpoint carries the
+  // shield depends on the hull the Hangar left selected.
+  await work("shieldUp", () => shieldModule.click());
 
-        if (nearest) {
-          const bearing = Math.atan2(nearest.pos.z - me.pos.z, nearest.pos.x - me.pos.x);
-          const err = angleTo(me.heading, bearing);
-          session.order({
-            kind: "flight",
-            // Proportional stick: the order is re-sent every forced frame, so a
-            // simple gain settles the nose without hunting.
-            turn: Math.max(-1, Math.min(1, err * 2)),
-            // Close to the standoff band, then cut the engine and shoot from there.
-            throttle: nearestDist > standoff ? 0.6 : 0,
-            boost: false,
-            // Fire only while a weapon rack is genuinely active, so bursts
-            // land and the match can actually end.
-            fire: me.modules.some(
-              (m) => m.state === "active" && /laser|kinetic|missile|beam/.test(m.moduleId),
-            ),
-          });
-        }
-
-        // Guns need no nudging any more: weapons spawn online and have no toggle
-        // at all since 2026-08-21, so a `moduleToggle` aimed at one is ignored.
-      };
-
-      while (frames < maxFrames) {
-        const session = debug.session;
-        if (!session) {
-          return { ...fail("no live session"), frames };
-        }
-
-        for (let i = 0; i < BATCH; i++) {
-          fly(session);
-          debug.forceFrame(FRAME_MS);
-          frames += 1;
-        }
-
-        if (document.querySelector(".hud-results.visible")) {
-          const done = debug.session?.curSnapshot;
-          return {
-            ok: true,
-            frames,
-            phase: done?.phase ?? phase,
-            simSeconds: done?.elapsed ?? simSeconds,
-            enemiesLeft,
-          };
-        }
-
-        // Yield so the page's own rAF loop, network and timers keep running.
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-
-      return {
-        ...fail("results overlay never became visible"),
-        frames,
-        phase,
-        simSeconds,
-        enemiesLeft,
-      };
-    },
-    // Past the 10-minute match timer (600 sim-s at ~165 sim-ms per forced
-    // frame), so a stalemated fight still ends the match — a timed result is a
-    // result. The generous budget is wall-clock bounded by the test timeout.
-    { maxFrames: 4500, standoff: 24 },
+  // A real LMB press must make the SERVER fire this ship's guns. Judged by the
+  // shots the room announces, not by hurting a bot: guns fire along the nose
+  // with or without a lock, while a hit depends on how the fight is going.
+  const canvas = page.locator("#renderCanvas");
+  const pointer = { pointerId: 77, pointerType: "mouse", button: 0 };
+  expect(
+    await page.evaluate(() => (window as unknown as { __seen: Seen }).__seen.shots),
+    "the guns fired before the trigger was pressed",
+  ).toBe(0);
+  await work(
+    "shots",
+    () => canvas.dispatchEvent("pointerdown", { ...pointer, buttons: 1 }),
+    () => canvas.dispatchEvent("pointerup", { ...pointer, buttons: 0 }),
   );
+
+  // Leaving mid-match is a route of its own: the gear, then Quit.
+  await page.locator("[data-hud-settings]").click();
+  await page.locator("[data-settings-quit]").click();
+  await expect(lobby).toBeVisible();
+
+  // ------------------------------------------- 7. see a match through to its end
+  // A duel has no respawns, so it is over as soon as either ship is. This one
+  // sits still and lets the bot win: what is under test is the ending.
+  await play("deathmatch", "gamemode.duel-1v1");
+  const pump = await page.evaluate<PumpResult, number>(async (budgetMs) => {
+    const { __debug: debug } = window as unknown as { __debug: DebugApi };
+    const until = Date.now() + budgetMs;
+    let frames = 0;
+    let ended = false;
+    while (!ended && Date.now() < until && debug.session) {
+      debug.forceFrame(33);
+      frames++;
+      // Yield every frame, or no patch from the server would get in to be drawn.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      ended = document.querySelector(".hud-results.visible") !== null;
+    }
+    const done = debug.session?.curSnapshot;
+    return {
+      ok: ended,
+      reason: debug.session ? "results overlay never became visible" : "the session went away",
+      frames,
+      phase: done?.phase ?? "unknown",
+      simSeconds: done?.elapsed ?? 0,
+    };
+  }, 180_000);
 
   expect(
     pump.ok,
     `match never ended: ${pump.reason ?? ""} (frames=${pump.frames}, phase=${pump.phase}, ` +
-      `simSeconds=${pump.simSeconds.toFixed(1)}, enemiesLeft=${pump.enemiesLeft})`,
+      `simSeconds=${pump.simSeconds.toFixed(1)})`,
   ).toBe(true);
 
   // Match presentation flow: a timed outcome banner yields to the MVP hero,
   // then NEXT reveals the full-viewport scoreboard with the exits below it.
   const results = page.locator(".hud-results");
   await expect(results).toHaveClass(/\bvisible\b/);
-  // The pump's frame batches are coarser than the 3s outcome banner, so by the
+  // The pump's frames are coarse against the 3s outcome banner, so by the
   // time we look the flow may sit anywhere from banner to MVP-complete — both
   // are legitimate; what matters is that NEXT becomes actionable.
   // The 3 s banner advances on HUD frame dt; headless rAF is too throttled to

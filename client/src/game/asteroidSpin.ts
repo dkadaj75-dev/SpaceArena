@@ -1,4 +1,4 @@
-import { DEFAULT_ROCK_SPIN, rockOrientationAt, rockSpinFor, type RockSpin } from "@space-arena/shared";
+import { rockOrientationAt, rockSpinFor, type RockSpin } from "@space-arena/shared";
 
 /**
  * Asteroid tumble, as the renderer sees it.
@@ -19,12 +19,6 @@ import { DEFAULT_ROCK_SPIN, rockOrientationAt, rockSpinFor, type RockSpin } from
 export { rockSpinFor, rockOrientationAt };
 export type { RockSpin };
 
-/** Legacy alias for {@link RockSpin}. */
-export type AsteroidSpin = RockSpin;
-/** Legacy alias for {@link DEFAULT_ROCK_SPIN}. */
-export const DEFAULT_ASTEROID_SPIN = DEFAULT_ROCK_SPIN;
-/** Legacy alias for {@link rockSpinFor}. */
-export const asteroidSpinFor = rockSpinFor;
 
 export interface MutableQuaternion {
   x: number;

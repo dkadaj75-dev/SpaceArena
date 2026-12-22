@@ -1,5 +1,5 @@
 // Why does tapping the Sustained Beam card equip the Pulse Laser instead?
-import { launchBrowser, openClient, dismissFullscreen, ensureAccount, sleep, tapEl, shot, centreOf } from "./rig.mjs";
+import { launchBrowser, openClient, dismissFullscreen, ensureAccount, sleep, tapEl, shot } from "./rig.mjs";
 
 const browser = await launchBrowser();
 const A = await openClient(browser, "hangarcheck");

@@ -725,11 +725,6 @@ export class MenuDiorama {
     }
   }
 
-  /** The camera the menu renders through, so the caller can activate it. */
-  get dioramaCamera(): TargetCamera {
-    return this.camera;
-  }
-
   /** Point the diorama camera at the scene; call when the menu becomes visible. */
   activate(): void {
     this.scene.activeCamera = this.camera;

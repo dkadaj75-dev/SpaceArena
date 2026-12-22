@@ -8,6 +8,6 @@
   "target": "ship.brawler",
   "textures": {
     "body": "ships/textures/brawler/standard/body.jpg",
-    "emissive": "ships/textures/brawler/standard/body.jpg"
+    "emissive": "ships/textures/brawler/standard/emissive.jpg"
   }
 }

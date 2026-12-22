@@ -106,24 +106,6 @@ export const cosmeticSchema = z
 
 export type CosmeticConfig = z.infer<typeof cosmeticSchema>;
 
-/** Whether this cosmetic is an authored texture pack rather than a legacy paint. */
-export function isTextureSkin(cosmetic: Pick<CosmeticConfig, "kind">): boolean {
-  return cosmetic.kind === "skin";
-}
-
-/**
- * The albedo image this skin puts on `element`, or `undefined` for "keep the
- * GLB's own". Total by design — a legacy paint answers `undefined` everywhere,
- * so callers never have to branch on `kind` before asking.
- */
-export function skinTextureFor(
-  cosmetic: Pick<CosmeticConfig, "kind" | "textures">,
-  element: SkinElement,
-): string | undefined {
-  if (cosmetic.kind !== "skin" || element === "propulsion") return undefined;
-  return cosmetic.textures?.[element];
-}
-
 /**
  * The emissive LIGHT map for this (hull, skin) pair: the skin's own if it
  * authors one, else the hull's, else none.

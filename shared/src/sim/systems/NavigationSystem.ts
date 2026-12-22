@@ -2,6 +2,10 @@ import type { ModuleConfig } from "../../schemas/index.js";
 import type { EntityId } from "../components.js";
 import { clamp, len3 } from "../math.js";
 import { advanceFrame, type FrameAttitude } from "../frame.js";
+import { pitchTuningOf } from "../tuningDefaults.js";
+import { slowMultiplierFor } from "./AbilitySystem.js";
+import { carriedFlagOf } from "./CtfSystem.js";
+import type { World } from "../World.js";
 
 /** Scratch frame — the sim loops over every ship each tick, so reuse one. */
 const scratchFrame: FrameAttitude = { heading: 0, pitch: 0, up: { x: 0, y: 1, z: 0 } };
@@ -14,10 +18,6 @@ const scratchFrame: FrameAttitude = { heading: 0, pitch: 0, up: { x: 0, y: 1, z:
  * change it when the tick rate changes.
  */
 const DRAG_REFERENCE_TICK_RATE = 30;
-import { pitchTuningOf } from "../tuningDefaults.js";
-import { slowMultiplierFor } from "./AbilitySystem.js";
-import { carriedFlagOf } from "./CtfSystem.js";
-import type { World } from "../World.js";
 
 /**
  * Boost speed multiplier for one ship this tick: 1 unless a fitted boost module

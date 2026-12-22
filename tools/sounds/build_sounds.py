@@ -1,0 +1,583 @@
+"""Render the combat/UI sound set into content/sounds/sfx.
+
+The direction is EVE Online / Elite Dangerous: weight below 120 Hz, dark tails,
+a slow attack on anything electrical, no bright arcade zaps. Weapons, hits and
+explosions are layered from real recordings (firearms, fireworks, struck metal,
+debris) slowed down, with a real outdoor echo and several takes each; engine,
+shield and console sounds are mostly synthesized.
+
+    python tools/sounds/build_sounds.py
+
+Needs numpy and ffmpeg on PATH. Sources are in `layers/` (all CC0, see its
+README) plus AutocannonFire.wav / laser.ogg / Shield.ogg in content/sounds.
+Output is deterministic (seeded noise), so a re-run only changes what was edited.
+
+One-shots are stereo MP3 (iOS decodes no Ogg before 18.4). Loops are mono WAV:
+MP3 pads its ends, which clicks at every loop seam.
+"""
+import subprocess
+import zlib
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+SR = 44100
+LOOP_SR = 22050
+ROOT = Path(__file__).resolve().parents[2]
+SOUNDS = ROOT / "content" / "sounds"
+OUT = SOUNDS / "sfx"
+LAYERS = Path(__file__).resolve().parent / "layers"
+rng = np.random.default_rng(7)
+
+
+# --- building blocks ---------------------------------------------------------
+def t(sec):
+    return np.arange(int(sec * SR)) / SR
+
+
+@lru_cache(maxsize=None)
+def decode(name):
+    path = SOUNDS / name if (SOUNDS / name).exists() else LAYERS / f"{name}.ogg"
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+        capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).astype(float)
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def load(name, rate=1.0, sec=None):
+    """A mono layer, resampled by `rate` (0.5 = an octave down, twice as long)."""
+    x = decode(name)
+    x = np.interp(np.arange(0, len(x) - 1, rate), np.arange(len(x)), x)
+    return fade(x[: int(sec * SR)], out=0.05) if sec else x
+
+
+def fade(x, inn=0.002, out=0.02):
+    x = x.copy()
+    a, b = min(len(x), int(inn * SR)), min(len(x), int(out * SR))
+    x[:a] *= np.linspace(0, 1, a)
+    x[len(x) - b:] *= np.linspace(1, 0, b)
+    return x
+
+
+def band(x, lo=0.0, hi=SR / 2, order=2):
+    """Zero-phase band limit with Butterworth-shaped skirts."""
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    g = 1 / np.sqrt(1 + (f / hi) ** (2 * order))
+    if lo > 0:
+        g = g * (1 - 1 / np.sqrt(1 + (f / lo) ** (2 * order)))
+    return np.fft.irfft(np.fft.rfft(x) * g, len(x))
+
+
+def sweep_lp(x, f0, f1, curve=1.0):
+    """Low-pass whose cutoff glides f0 -> f1 (overlap-add)."""
+    n, hop = 1024, 256
+    win = np.hanning(n + 1)[:n]
+    pad = np.concatenate([np.zeros(n), x, np.zeros(n)])
+    out = np.zeros(len(pad))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    for i in range(0, len(pad) - n, hop):
+        p = np.clip((i - n / 2) / max(1, len(x)), 0, 1) ** curve
+        fc = f0 * (f1 / f0) ** p
+        out[i:i + n] += np.fft.irfft(np.fft.rfft(pad[i:i + n] * win) / np.sqrt(1 + (f / fc) ** 4), n) * win
+    return out[n:n + len(x)] / 1.5
+
+
+def noise(sec):
+    return rng.standard_normal(int(sec * SR)) * 0.3
+
+
+def tone(sec, f0, f1=None, curve=6.0):
+    """Sine gliding f0 -> f1; most of the glide happens early, like a real impact."""
+    x = t(sec)
+    f1 = f0 if f1 is None else f1
+    f = f1 + (f0 - f1) * np.exp(-curve * x / sec)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR)
+
+
+def decay(x, tau, attack=0.002):
+    s = np.arange(len(x)) / SR
+    return x * np.exp(-s / tau) * np.minimum(1, s / attack)
+
+
+def swell(x, up, down):
+    s = np.arange(len(x)) / SR
+    total = len(x) / SR
+    return x * np.sin(np.pi / 2 * np.clip(s / up, 0, 1)) ** 2 * np.sin(np.pi / 2 * np.clip((total - s) / down, 0, 1)) ** 2
+
+
+def modal(sec, partials, tau):
+    """Struck plate: inharmonic partials, higher ones dying sooner."""
+    base = partials[0]
+    return sum(decay(tone(sec, f), tau * (base / f) ** 0.7) / (i + 1) ** 0.5 for i, f in enumerate(partials))
+
+
+def mix(*layers):
+    """(signal, gain, start seconds) tuples summed onto one timeline."""
+    layers = [(l + (0.0,))[:3] for l in layers]
+    out = np.zeros(max(len(x) + int(at * SR) for x, _, at in layers))
+    for x, g, at in layers:
+        i = int(at * SR)
+        out[i:i + len(x)] += x * g
+    return out
+
+
+def drive(x, amount):
+    """Soft saturation. Adds the harmonics that let a sub be heard on phone speakers."""
+    peak = np.abs(x).max() + 1e-9
+    return np.tanh(x / peak * amount) / np.tanh(amount) * peak
+
+
+def space(x, wet, sec, dark=1800, predelay=0.012):
+    """Mono dry in the centre plus a wide, darkening tail -> stereo."""
+    n = int(sec * SR)
+    s = np.arange(n) / SR
+    out = []
+    for _ in range(2):
+        ir = sweep_lp(rng.standard_normal(n) * np.exp(-s * 6.9 / sec), dark, dark * 0.22)
+        ir /= np.sqrt((ir ** 2).sum())
+        m = len(x) + n
+        size = 1 << (m - 1).bit_length()
+        tail = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)[:m]
+        d = int(predelay * SR)
+        y = np.zeros(m + d)
+        y[: len(x)] += x
+        y[d:] += tail * wet
+        out.append(y)
+    return np.stack(out)
+
+
+def hp(x, lo):
+    return band(x, lo)
+
+
+def outdoors(x, wet, sec, dark):
+    """Real space: distant gunshots are near-perfect impulse responses, so their
+    echoes, one mix per ear, stand in for the synthetic tail `space` makes."""
+    a, b = (load(n, 0.8)[int(0.04 * SR):] for n in ("far_1", "far_4"))
+    n = min(len(a), len(b), int(sec * SR))
+    m = len(x) + n
+    size = 1 << (m - 1).bit_length()
+    out = []
+    for ir in (0.8 * a[:n] + 0.35 * b[:n], 0.35 * a[:n] + 0.8 * b[:n]):
+        ir = band(ir, 70, dark) * np.exp(-np.arange(n) / SR * 4.5 / sec)
+        ir = fade(ir, 0.004, 0.1) / np.sqrt((ir ** 2).sum())
+        y = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)[:m] * wet
+        y[: len(x)] += x
+        out.append(y)
+    return np.stack(out)
+
+
+def freeze(names, sec, rate, lo, hi):
+    """A steady drone with a recording's own spectrum; periodic, so it loops cleanly."""
+    n = int(sec * SR)
+    spec = 0
+    for name in names:
+        x = load(name, rate)
+        m = np.abs(np.fft.rfft(x, 1 << 16))
+        m = np.convolve(m, np.ones(5) / 5, "same")
+        spec = spec + np.interp(np.fft.rfftfreq(n, 1 / SR), np.fft.rfftfreq(1 << 16, 1 / SR), m) / m.max()
+    x = band(np.fft.irfft(spec * np.exp(2j * np.pi * rng.random(len(spec))), n), lo, hi)
+    return x / x.std()
+
+
+def grains(name, sec, count, lo, hi):
+    """Short recorded snaps scattered around the loop, wrapping past its end."""
+    src, n = band(load(name, 0.7), lo, hi), int(sec * SR)
+    out = np.zeros(n)
+    for _ in range(count):
+        k = int(rng.uniform(0.03, 0.12) * SR)
+        a = rng.integers(0, len(src) - k)
+        g = src[a:a + k] * np.hanning(k) * rng.uniform(0.2, 1)
+        np.add.at(out, (rng.integers(n) + np.arange(k)) % n, g)
+    return out / out.std()
+
+
+def periodic_noise(sec, lo, hi, order=2):
+    """Noise built in the frequency domain: its end meets its start exactly."""
+    n = int(sec * SR)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    g = 1 / np.sqrt(1 + (f / hi) ** (2 * order)) * (1 - 1 / np.sqrt(1 + (f / max(lo, 1)) ** (2 * order)))
+    x = np.fft.irfft(g * np.exp(2j * np.pi * rng.random(len(f))), n)
+    return x / x.std()
+
+
+def loop_tone(sec, f, phase=0.0):
+    """Sine snapped to a whole number of cycles so the loop has no seam."""
+    return np.sin(2 * np.pi * (round(f * sec) / sec * t(sec) + phase))
+
+
+def loop_layer(name, sec, rate=1.0):
+    """A recorded texture made seamless by crossfading its end into its start."""
+    x = load(name, rate)
+    n, c = int(sec * SR), int(0.5 * SR)
+    x = np.tile(x, 1 + (n + c) // len(x)) if len(x) < n + c else x
+    y = x[:n].copy()
+    w = np.sin(np.pi / 2 * np.linspace(0, 1, c))
+    y[:c] = y[:c] * w + x[n:n + c] * w[::-1]
+    return y / y.std()
+
+
+# --- one-shots: (stereo signal, target loudness dBFS) --------------------------
+def laser_fire(v):
+    # A struck guy-wire is the classic film blaster; here it rides on a real rifle shot.
+    # Fired up to 5x a second: heavy front, short tail.
+    wire = [("spring_07", 0.62), ("spring_02", 0.9), ("spring_07", 0.55), ("spring_08", 0.7)][v]
+    return outdoors(mix(
+        (hp(load(f"crack_{v + 1}", 0.6, 0.35), 90), 0.7),
+        (load(f"heavy_close_{v + 1}", 0.62, 0.5), 0.75),
+        (decay(load(f"boom_{v % 3 + 1}", 0.7, 0.4), 0.13), 0.6),
+        (decay(band(load(*wire), 120, 3400), 0.11), 0.6),
+        (sweep_lp(load("laser.ogg", 0.6 + 0.03 * v), 3600, 600), 0.32),
+    ), 0.5, 0.7, 2600), -12.5
+
+
+def kinetic_fire(v):
+    # Up to 8x a second: almost no tail, or the burst turns to mush.
+    return outdoors(mix(
+        (load(f"rifle_close_{v + 1}", 0.74, 0.3), 1.0),
+        (decay(load(f"boom_{v % 3 + 1}", 0.85, 0.25), 0.07), 0.55),
+        (decay(load(f"slam_0{(2, 3, 4, 7)[v]}", 0.9, 0.2), 0.05), 0.35),
+        (decay(band(load("AutocannonFire.wav", 0.86, 0.25), 0, 2600), 0.1), 0.3),
+        (decay(hp(load("metal_hit_03", 1.1, 0.2), 500), 0.05), 0.12, 0.035),
+    ), 0.35, 0.4, 2200), -11.5
+
+
+def missile_fire(v):
+    # Clamp release, launch charge, then a motor burning away from the ship.
+    motor = np.concatenate([load("crackle", 0.42), load("fizz", 0.4)])
+    motor = motor[: int(2.4 * SR)]
+    env = np.sqrt(np.convolve(motor ** 2, np.hanning(2600) / 1300, "same"))
+    motor = sweep_lp(motor / (env + 0.02) * 0.25, 3800, 320, 0.6)  # a steady burn, not a firework's pops
+    return outdoors(mix(
+        (load("slam_03", 0.6), 0.55),
+        (load(f"shotgun_{v + 1}", 0.5, 1.4), 0.8, 0.05),
+        (load(f"boom_{v + 2}", 0.55, 1.2), 0.7, 0.05),
+        (swell(motor, 0.12, 1.7), 0.9, 0.06),
+        (decay(band(load("thrusterFire_003", 0.8, 2.2), 90, 900), 0.8, 0.1), 0.4, 0.06),
+    ), 0.6, 1.8, 2000), -14.5
+
+
+def hit_thud(v):
+    # Heard through the hull: plate taking the blow, then loose things rattling.
+    plate = ("metal_08", "metal_09", "metal_12")[v]
+    return outdoors(mix(
+        (band(load(plate, 0.55), 0, 1900), 0.8),
+        (load(("slam_02", "slam_03", "hit_02")[v], 0.6), 0.9),
+        (decay(load(f"boom_{v + 1}", 0.6, 0.6), 0.16), 0.7),
+        (band(load(("metal_falling_01", "falling_05", "metal_falling_02")[v], 0.7), 150, 2200), 0.16, 0.12),
+    ), 0.3, 0.7, 1200), -14.5
+
+
+def shield_hit(v):
+    # The round bursting on the field, and the field ringing with it.
+    return outdoors(mix(
+        (band(load(f"cannon_0{(1, 2, 4)[v]}", 0.8, 0.6), 80, 2200), 0.7),
+        (decay(load(("gong_02", "gong_01", "metal_07")[v], (0.7, 0.42, 0.6)[v]), 0.3), 0.45),
+        (decay(band(load("glass_breaking_04", 0.3), 300, 2600), 0.25), 0.22, 0.015),
+        (decay(load("forceField_002", 0.9), 0.16), 0.22),
+    ), 0.5, 0.9, 2600), -16.5
+
+
+def shield_up():
+    field = load("Shield.ogg", 0.8)
+    return space(mix(
+        (swell(field, 0.25, 0.5), 0.6),
+        (swell(tone(1.3, 38, 82, 2.0), 0.45, 0.6), 0.6),
+        (swell(tone(1.2, 196), 0.5, 0.6), 0.14, 0.1),
+        (swell(tone(1.2, 294.5), 0.6, 0.5), 0.10, 0.15),
+        (swell(band(noise(1.2), 500, 2400), 0.5, 0.6), 0.16),
+    ), 0.5, 1.3, 2200), -17.5
+
+
+def shield_down():
+    field = sweep_lp(load("Shield.ogg", 1.0)[::-1].copy(), 2400, 200)
+    return space(mix(
+        (fade(field, 0.01, 0.4), 0.55),
+        (decay(tone(1.1, 230, 44, 3.5), 0.4, 0.02), 0.65),
+        (decay(tone(0.9, 345, 66, 3.5), 0.25, 0.02), 0.16),
+    ), 0.45, 1.1, 1300), -17.5
+
+
+def tether_fire():
+    # A cable going taut and being dragged down, with arcing over it.
+    arc = band(load("crackle", 0.5, 1.6), 250, 2200)
+    return outdoors(mix(
+        (sweep_lp(load("spring_02", 0.42, 1.7), 2600, 300), 0.8),
+        (decay(load("gong_01", 0.3, 1.7), 0.7, 0.05), 0.5),
+        (decay(arc, 0.5, 0.05), 0.45),
+        (decay(load("boom_3", 0.5, 0.9), 0.3), 0.5),
+    ), 0.5, 1.2, 1800), -16.5
+
+
+def repair_pulse():
+    chord = sum(swell(tone(1.5, f), 0.5, 0.8) * g for f, g in ((110, 1), (164.8, 0.7), (220, 0.5), (329.6, 0.28)))
+    return space(mix((chord, 0.4), (swell(band(noise(1.4), 700, 2800), 0.6, 0.7), 0.12)), 0.6, 1.5, 2200), -18.5
+
+
+def boost_engage():
+    burn = sweep_lp(load("thrusterFire_001", 0.75, 2.0), 700, 1900, 0.5)
+    return space(drive(mix(
+        (decay(tone(0.7, 95, 34), 0.24), 1.0),
+        (decay(load("lowFrequency_explosion_001", 0.8), 0.3), 0.55),
+        (decay(band(burn, 100), 0.6, 0.1), 1.8),
+    ), 1.6), 0.35, 1.3, 1100), -15.5
+
+
+def boost_disengage():
+    return space(mix(
+        (decay(sweep_lp(noise(1.0), 1500, 140), 0.3, 0.02), 0.9),
+        (decay(tone(0.9, 85, 32, 3), 0.3, 0.02), 0.7),
+    ), 0.35, 0.9, 900), -18.5
+
+
+def scatter(names, count, span, rate, lo, hi):
+    """Debris: many small recorded hits thrown across time and the stereo field, thinning out."""
+    out = np.zeros((2, int((span + 1.5) * SR)))
+    for _ in range(count):
+        x = band(load(names[rng.integers(len(names))], rate * rng.uniform(0.75, 1.3), 1.2), lo, hi)
+        at, side = int(span * rng.random() ** 1.8 * SR), rng.uniform(0.15, 0.85)
+        gain = rng.uniform(0.3, 1) * (1 - 0.8 * at / (span * SR))
+        out[0, at:at + len(x)] += x * gain * np.sqrt(1 - side)
+        out[1, at:at + len(x)] += x * gain * np.sqrt(side)
+    return out
+
+
+METAL_DEBRIS = ["metal_falling_01", "metal_falling_02", "metal_hit_02", "falling_01", "falling_04", "breaking_03", "metal_04"]
+ROCK_DEBRIS = ["rock_breaking_01", "rock_falling_01", "rock_falling_03", "falling_05"]
+
+
+def blast(v, scale, sec, debris, count, debris_gain):
+    """Several real detonations slowed down together. Smaller `scale` = bigger blast."""
+    near = (("cannon_01", "cannon_04", "cannon_02"), ("cannon_02", "bang_04", "cannon_01"), ("bang_03", "cannon_01", "bang_10"))[v]
+    body = mix(
+        (hp(load(f"heavy_close_{v + 1}", scale * 1.1, 0.5), 60), 0.45),
+        (load(near[0], scale), 0.9),
+        (load(near[1], scale * 0.75), 0.8, 0.035),
+        (load(near[2], scale * 0.55), 0.7, 0.11),
+        (load(f"boom_{v + 1}", scale * 0.62, sec), 1.1, 0.01),
+        (swell(load(f"far_{v + 1}", scale * 0.7, sec), 0.02, sec * 0.7), 0.7, 0.05),
+        # Fire: a long crackle burning down under the echo.
+        (swell(sweep_lp(load("crackle", 0.4, sec), 2600, 240), 0.1, sec * 0.8), 0.35, 0.08),
+    )
+    out = outdoors(body, 0.75, sec, 1900)
+    bits = scatter(debris, count, sec * 0.7, 0.62, 140, 3000) * debris_gain * np.abs(body).max()
+    at = int(0.12 * SR)
+    n = max(out.shape[1], bits.shape[1] + at)
+    out = np.pad(out, ((0, 0), (0, n - out.shape[1])))
+    out[:, at:at + bits.shape[1]] += bits
+    return out
+
+
+def explosion_light(v):
+    return blast(v, 0.8, 1.5, METAL_DEBRIS, 7, 0.16), -14.5
+
+
+def explosion_ship(v):
+    return blast(v, 0.58, 2.6, METAL_DEBRIS, 14, 0.15), -13
+
+
+def explosion_heavy(v):
+    first, second = blast(v, 0.44, 3.4, METAL_DEBRIS, 22, 0.14), blast(1 - v, 0.55, 2.6, METAL_DEBRIS, 8, 0.12)
+    at = int((0.42 + 0.13 * v) * SR)  # the reactor going after the hull
+    n = max(first.shape[1], at + second.shape[1])
+    out = np.zeros((2, n))
+    out[:, : first.shape[1]] += first
+    out[:, at:at + second.shape[1]] += second * 0.7
+    return out, -12.5
+
+
+def explosion_rock(v):
+    return blast(v, 0.72, 1.4, ROCK_DEBRIS, 16, 0.4), -15
+
+
+def launch_thrust():
+    s = t(3.0)
+    roar = sweep_lp(loop_layer("thrusterFire_001", 3.0, 0.7) * 0.25, 220, 1500)
+    ramp = np.sin(np.pi / 2 * np.clip(s / 1.3, 0, 1)) ** 2 * np.clip((3.0 - s) / 1.4, 0, 1) ** 1.5
+    spool = tone(3.0, 42, 128, 2.2)
+    return space(drive(mix(
+        (roar * ramp, 1.1),
+        (spool * ramp, 0.7),
+        (tone(3.0, 84, 256, 2.2) * ramp, 0.18),
+        (decay(load("impactMetal_001", 0.55), 0.3), 0.7),
+    ), 1.6), 0.4, 1.5, 1000), -14.5
+
+
+# Console sounds: quiet, low, rounded. Information, not reward jingles.
+def ui(notes, sec=0.5, wet=0.3, loud=-21.0):
+    """(freq, start, tau) notes, each a sine with a faint octave and a soft contact click."""
+    layers = []
+    for f, at, tau in notes:
+        layers += [(decay(tone(sec, f), tau, 0.006), 0.5, at),
+                   (decay(tone(sec, f * 2.003), tau * 0.6, 0.006), 0.11, at),
+                   (decay(band(noise(0.03), 400, 2600), 0.004, 0.001), 0.35, at)]
+    return space(mix(*layers), wet, 0.7, 2400), loud
+
+
+def lock_acquired():
+    return ui([(523, 0, 0.05), (784, 0.085, 0.13)], loud=-20)
+
+
+def lock_lost():
+    return ui([(523, 0, 0.05), (349, 0.085, 0.13)], loud=-21.5)
+
+
+def fire_blocked():
+    return ui([(196, 0, 0.045), (165, 0.1, 0.07)], loud=-20)
+
+
+def kill_confirm():
+    x, _ = ui([(220, 0, 0.35), (330, 0.09, 0.4), (440, 0.18, 0.5)], 1.3, 0.55)
+    sub = decay(tone(0.8, 90, 44), 0.25) * 0.45
+    x[:, : len(sub)] += sub
+    return x, -18
+
+
+def boundary_warn():
+    return ui([(233, 0, 0.11), (175, 0.17, 0.11), (233, 0.42, 0.11), (175, 0.59, 0.13)], 0.6, 0.3, -18.5)
+
+
+def countdown_tick():
+    return ui([(294, 0, 0.09)], loud=-19.5)
+
+
+def countdown_go():
+    x, _ = ui([(294, 0, 0.3), (440, 0.02, 0.45), (587, 0.04, 0.5)], 1.4, 0.5)
+    sub = decay(tone(1.2, 110, 40), 0.35) * 0.8
+    x[:, : len(sub)] += sub
+    return x, -16.5
+
+
+def hangar_countdown_tick():
+    x, loud = ui([(147, 0, 0.12)], loud=-18.5)
+    clank = decay(load("impactMetal_004", 0.6), 0.09) * 0.3
+    x[:, : len(clank)] += clank
+    return x, loud
+
+
+def hangar_countdown_go():
+    clank = load("impactMetal_003", 0.5)
+    return space(mix((clank, 0.6), (swell(tone(1.4, 147), 0.1, 1.1), 0.3), (swell(tone(1.4, 220), 0.15, 1.1), 0.2)),
+                 0.6, 1.6, 1300), -16.5
+
+
+# --- loops ---------------------------------------------------------------------
+def engine_hum():
+    """Always-on reactor/cockpit drone; the game bends its pitch with throttle."""
+    n = 8.0
+    beat = 1 + 0.12 * loop_tone(n, 0.25) + 0.07 * loop_tone(n, 0.625, 0.3)
+    core = sum(loop_tone(n, f, p) * g for f, p, g in
+               ((41, 0, 1), (41.5, .4, .7), (82.25, .1, .6), (123.5, .7, .34), (165, .2, .2), (247, .5, .1), (330.5, .9, .05)))
+    air = periodic_noise(n, 90, 420) * 0.3
+    return (core * beat + air + loop_layer("spaceEngineLow_002", n, 0.9) * 0.35), -20
+
+
+def engine_thrust():
+    """The roar on top of the hum, faded in by throttle and boost."""
+    n = 6.0
+    flutter = 1 + 0.16 * band(np.tile(periodic_noise(n, 1, 9), 3), 0, 9)[int(n * SR):int(2 * n * SR)]
+    body = periodic_noise(n, 45, 240) + periodic_noise(n, 200, 900) * 0.32
+    return (body * flutter + loop_layer("thrusterFire_003", n, 0.7) * 0.4), -19
+
+
+def beam_fire():
+    n = 4.0
+    am = 1 + 0.2 * loop_tone(n, 11) + 0.12 * loop_tone(n, 17.5, 0.3)
+    hum = freeze(["gong_02", "spring_05", "boom_1"], n, 0.5, 45, 700)
+    ring = freeze(["gong_01", "spring_07"], n, 0.6, 250, 2200)
+    core = loop_tone(n, 55) + 0.6 * loop_tone(n, 110, 0.2) + 0.3 * loop_tone(n, 165.5, 0.6)
+    return (hum * 0.9 + core * 0.45 + ring * 0.3) * am + grains("crackle", n, 70, 300, 3200) * 0.4, -16
+
+
+ONE_SHOTS = [laser_fire, kinetic_fire, missile_fire, hit_thud, shield_hit, shield_up, shield_down, tether_fire,
+             repair_pulse, boost_engage, boost_disengage, explosion_light, explosion_ship, explosion_heavy,
+             explosion_rock, launch_thrust, lock_acquired, lock_lost, fire_blocked, kill_confirm, boundary_warn,
+             countdown_tick, countdown_go, hangar_countdown_tick, hangar_countdown_go]
+LOOPS = [engine_hum, engine_thrust, beam_fire]
+# Takes per sound (each function gets the take index). Keep in step with `takes` in samples.ts.
+TAKES = {laser_fire: 4, kinetic_fire: 4, missile_fire: 2, hit_thud: 3, shield_hit: 3,
+         explosion_light: 3, explosion_ship: 3, explosion_heavy: 2, explosion_rock: 2}
+RECORDED = {*TAKES, tether_fire}
+
+
+# --- levelling and output -------------------------------------------------------
+def loudness(x):
+    """Loudest 100 ms, with sub-bass discounted the way small speakers and ears do."""
+    x = np.atleast_2d(x)
+    y = np.mean([band(c, 70, 9000, 1) ** 2 for c in x], axis=0)
+    w = min(len(y), int(0.1 * SR))
+    c = np.cumsum(np.concatenate([[0], y]))
+    return 10 * np.log10(((c[w:] - c[:-w]) / w).max() + 1e-12)
+
+
+def tilt(x, cut_db):
+    """Trade sub for low-mid: laptops and phones reproduce little under 120 Hz."""
+    f = np.fft.rfftfreq(x.shape[-1], 1 / SR)
+    shelf = 10 ** (-cut_db / 20 / (1 + (f / 120) ** 4))
+    rumble = 1 / np.sqrt(1 + (26 / np.maximum(f, 1e-3)) ** 6)
+    return np.fft.irfft(np.fft.rfft(x) * shelf * rumble, x.shape[-1])
+
+
+def presence(x):
+    """Slowing a recording down drags its whole body into the 200-400 Hz box and
+    leaves no edge. Thin the box and lift what is left of the attack."""
+    f = np.maximum(np.fft.rfftfreq(x.shape[-1], 1 / SR), 1e-3)
+    box = -5 * np.exp(-(np.log2(f / 260) / 0.9) ** 2)
+    edge = 11 / (1 + (1100 / f) ** 2)
+    return np.fft.irfft(np.fft.rfft(x) * 10 ** ((box + edge) / 20), x.shape[-1])
+
+
+def level(x, target):
+    x = x * 10 ** ((target - loudness(x)) / 20)
+    peak = np.abs(x).max()
+    if peak > 0.84:  # soft ceiling at -1.5 dBFS, leaving the MP3 encoder headroom
+        knee = 0.5
+        a = np.abs(x)
+        x = np.sign(x) * np.where(a < knee, a, knee + (0.84 - knee) * np.tanh((a - knee) / (0.84 - knee)))
+    return x
+
+
+def encode(x, sr, path, args):
+    x = np.atleast_2d(x)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", str(len(x)), "-i", "-",
+                    "-ar", str(sr), "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+                    *args, str(path)], input=x.T.astype(np.float32).tobytes(), check=True)
+
+
+def render(job):
+    """One sound, seeded by its own name so editing one never changes another."""
+    global rng
+    name, take = job
+    file = name if take is None else f"{name}_{take + 1}"
+    rng = np.random.default_rng(zlib.crc32(file.encode()))
+    x, target = globals()[name]() if take is None else globals()[name](take)
+    if globals()[name] in LOOPS:
+        x = level(tilt(x, 5), target)
+        encode(x, LOOP_SR, OUT / f"{name}.wav", ["-c:a", "pcm_s16le"])
+        return
+    # Room for the zero-phase filter to ring, or it wraps from the start onto the tail.
+    recorded = globals()[name] in RECORDED
+    y = tilt(np.pad(x, ((0, 0), (0, SR // 2))), 4 if recorded else 9)
+    x = (presence(y) if recorded else y)[:, : x.shape[1]]
+    if recorded:  # recordings carry a few ms of lead-in; a trigger pull must not
+        peak = np.abs(x).max(axis=0)
+        x = x[:, max(0, int(np.argmax(peak > 0.12 * peak.max())) - 90):]
+    x = level(x, target)
+    # Trim the inaudible end of the tail, then close it.
+    loud = np.where(np.abs(x).max(axis=0) > 0.0016)[0]
+    x = np.stack([fade(c[: loud[-1] + 1], 0.001, 0.08) for c in x])
+    encode(x, SR, OUT / f"{file}.mp3", ["-c:a", "libmp3lame", "-b:a", "128k"])
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(max_workers=6) as pool:
+        jobs = [(fn.__name__, take) for fn in ONE_SHOTS + LOOPS for take in (range(TAKES[fn]) if fn in TAKES else [None])]
+        list(pool.map(render, jobs))
+
+
+if __name__ == "__main__":
+    main()

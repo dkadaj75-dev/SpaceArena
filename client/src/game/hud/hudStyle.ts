@@ -1093,7 +1093,7 @@ const CSS = `
   font-size: 0.6875em;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--hud-neutral, var(--sa-n-400));
+  color: color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 55%, var(--sa-white));
   background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 52%, transparent);
   padding: 3px 12px;
   clip-path: polygon(7px 0%, calc(100% - 7px) 0%, 100% 100%, 0% 100%);
@@ -1410,7 +1410,6 @@ const CSS = `
      does not have. The hull still gets the larger half of the screen. */
   .hud-results--mvp .hud-results-panel { width:min(440px, 48vw); gap:6px; padding:min(14px, 2.4vh) min(22px, 2.8vw); }
   .hud-results--mvp .hud-results-btn { min-width:84px; padding:6px 12px; }
-  .hud-results--mvp .hud-results-mvp-badge { font-size:clamp(1rem, 2.6vw, 1.6rem); }
   .hud-results--mvp .hud-results-stat { padding:5px 4px 4px; }
   .hud-results--mvp .hud-results-stat-value { font-size:1.25em; }
   .hud-results--mvp .hud-results-rewards-line { font-size:1em; }
@@ -1441,7 +1440,7 @@ const CSS = `
   align-self:flex-end;
   padding:3px 9px;
   border-right:2px solid currentColor;
-  color:var(--hud-neutral, var(--sa-n-400));
+  color:color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 55%, var(--sa-white));
   background:color-mix(in srgb, currentColor 9%, transparent);
   font:700 .62em/1.4 var(--hud-font-display, system-ui, sans-serif);
   letter-spacing:.16em;
@@ -1458,7 +1457,9 @@ const CSS = `
   clip-path:polygon(50% 0, 88% 12%, 100% 50%, 88% 88%, 50% 100%, 12% 88%, 0 50%, 12% 12%);
   color:var(--hud-bg, var(--sa-n-900));
   background:var(--mvp-team, var(--hud-primary, var(--sa-blue-500)));
-  font:900 clamp(1.5rem, 4vw, 2.5rem)/1 var(--hud-font-display, system-ui, sans-serif);
+  /* Sized off the badge, not the viewport: the display face is wide enough that
+     three glyphs at 2.5rem ran past the clipped edge and read "MVF". */
+  font:900 calc(var(--hud-mvp-badge-size, 112px) * .23)/1 var(--hud-font-display, system-ui, sans-serif);
   letter-spacing:.08em;
   filter:drop-shadow(0 0 calc(24px * var(--hud-glow)) var(--mvp-team, var(--hud-primary, var(--sa-blue-500))));
   animation:hud-mvp-badge var(--hud-mvp-badge-ms, 520ms) cubic-bezier(.16, 1.35, .32, 1) both;
@@ -1557,7 +1558,7 @@ const CSS = `
   font-size: 0.75em;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--hud-neutral, var(--sa-n-400));
+  color: color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 55%, var(--sa-white));
 }
 .hud-results-sub:empty { display: none; }
 .hud-results-participants {
@@ -1588,7 +1589,7 @@ const CSS = `
 .hud-results-stat:nth-child(2) { --chip-delay:80ms; }
 .hud-results-stat:nth-child(3) { --chip-delay:160ms; }
 .hud-results-stat-value { color:var(--hud-text, var(--sa-white)); font:800 1.45em/1 var(--hud-font-display, system-ui, sans-serif); font-variant-numeric:tabular-nums; }
-.hud-results-stat-label { margin-top:4px; color:var(--hud-neutral, var(--sa-n-400)); font-size:.56em; letter-spacing:.12em; }
+.hud-results-stat-label { margin-top:4px; color:color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 55%, var(--sa-white)); font-size:.56em; letter-spacing:.12em; }
 @keyframes hud-mvp-chip { from { opacity:0; transform:translateY(10px) scale(.94); } to { opacity:1; transform:none; } }
 /* The line that says the numbers below belong to YOU, not to the MVP whose
    name and stat tiles are above them. A quiet rule-and-label, deliberately
@@ -1598,7 +1599,7 @@ const CSS = `
   margin-top: 2px;
   padding-top: 6px;
   border-top: 1px solid color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 34%, transparent);
-  color: var(--hud-neutral, var(--sa-n-400));
+  color: color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 55%, var(--sa-white));
   font: 600 0.6em/1.3 var(--hud-font-display, system-ui, sans-serif);
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -1740,6 +1741,23 @@ const CSS = `
   display: flex;
   animation: hud-countdown-beat 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+.hud-connection {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 84vw;
+  padding: 12px 22px;
+  text-align: center;
+  pointer-events: none;
+  color: var(--hud-danger, var(--sa-red-500));
+  background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 86%, transparent);
+  font-family: var(--hud-font-display, var(--hud-font-body, system-ui, sans-serif));
+  font-size: clamp(14px, 2.6vw, 20px);
+  letter-spacing: 0.06em;
+  z-index: 3;
+}
+.hud-connection[hidden] { display: none; }
 .hud-lobby-waiting {
   position: absolute;
   inset: 0;

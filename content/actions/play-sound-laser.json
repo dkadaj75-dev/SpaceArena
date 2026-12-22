@@ -4,5 +4,8 @@
   "version": 1,
   "name": "Play Laser Sound",
   "kind": "play_sound",
-  "params": { "sound": "[SOUND: laser_fire]", "volume": 0.8 }
+  "params": {
+    "sound": "[SOUND: laser_fire]",
+    "volume": 0.8
+  }
 }

@@ -3,14 +3,10 @@ import type { ModuleConfig } from "@space-arena/shared";
 import {
   deckCompareRows,
   deckPower,
-  groupModuleLines,
   moduleCode,
   moduleLineKey,
   moduleLineName,
-  radialLayout,
-  radialScale,
   slotLabel,
-  RADIAL_STAGGER_MS,
 } from "./hangarDeck.js";
 import type { HangarStatPanel } from "./hangarStats.js";
 
@@ -49,45 +45,12 @@ describe("module codes", () => {
 });
 
 describe("module lines", () => {
-  const line = (id: string, name: string, level: number) => ({ id, name, level });
-
-  it("collapses a ladder of marks into one line", () => {
-    const lines = groupModuleLines([
-      line("module.laser-mk1", "Pulse Laser Mk I", 1),
-      line("module.laser-mk3", "Pulse Laser Mk III", 3),
-      line("module.laser-mk2", "Pulse Laser Mk II", 2),
-    ]);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ key: "module.laser", name: "Pulse Laser", code: "PL" });
-    // Lowest mark first — a line is read as a ladder, not as an alphabet.
-    expect(lines[0]!.tiers.map((t) => t.id)).toEqual([
-      "module.laser-mk1",
-      "module.laser-mk2",
-      "module.laser-mk3",
-    ]);
-  });
-
   it("reads every tier suffix the content pack uses", () => {
     expect(moduleLineKey({ id: "module.alloy-earth-p4" })).toBe("module.alloy-earth");
     expect(moduleLineKey({ id: "module.engine-earth-eng2" })).toBe("module.engine-earth");
     expect(moduleLineKey({ id: "module.sensors-common-mk3" })).toBe("module.sensors-common");
     // No suffix is a line of one, not a line called "".
     expect(moduleLineKey({ id: "module.kinetic-longbarrel" })).toBe("module.kinetic-longbarrel");
-  });
-
-  it("keeps lines that only look alike apart", () => {
-    const lines = groupModuleLines([
-      line("module.alloy-earth-p1", "Earth Alloy Purity I", 1),
-      line("module.alloy-lunar-p1", "Lunar Alloy Purity I", 1),
-      line("module.laser-burst", "Burst Pulse Laser", 1),
-    ]);
-    // Same level, so the order is the name order the picker has always used.
-    expect(lines.map((l) => l.key)).toEqual([
-      "module.laser-burst",
-      "module.alloy-earth",
-      "module.alloy-lunar",
-    ]);
-    expect(lines.map((l) => l.name)).toEqual(["Burst Pulse Laser", "Earth Alloy", "Lunar Alloy"]);
   });
 
   it("never strips a name down to nothing", () => {
@@ -192,56 +155,3 @@ describe("power pips", () => {
 });
 
 // --- radial geometry --------------------------------------------------------
-
-describe("radial layout", () => {
-  it("fans a small menu upward, exactly as the design specifies", () => {
-    const { seats, outerRadiusPx } = radialLayout(5);
-    expect(seats).toHaveLength(5);
-    // radius = max(92, ceil((n + 1) * 76 / π))
-    expect(outerRadiusPx).toBe(146);
-    // Every seat is ABOVE the centre (screen y grows downward) and they run
-    // left to right.
-    expect(seats.every((s) => s.yPx <= 0)).toBe(true);
-    expect(seats.map((s) => s.xPx)).toEqual([...seats.map((s) => s.xPx)].sort((a, b) => a - b));
-    // The middle item sits straight up.
-    expect(seats[2]).toMatchObject({ xPx: 0, yPx: -146 });
-  });
-
-  it("staggers the entrance by 25ms per item, in order", () => {
-    expect(radialLayout(4).seats.map((s) => s.delayMs)).toEqual([0, 25, 50, 75].map((d) => (d / 25) * RADIAL_STAGGER_MS));
-  });
-
-  it("keeps adjacent centres at least one item apart", () => {
-    for (const n of [2, 3, 5, 8, 9]) {
-      const { seats } = radialLayout(n);
-      for (let i = 1; i < seats.length; i++) {
-        const dx = seats[i]!.xPx - seats[i - 1]!.xPx;
-        const dy = seats[i]!.yPx - seats[i - 1]!.yPx;
-        expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(74); // 76px, less rounding
-      }
-    }
-  });
-
-  it("wraps a big menu onto concentric arcs instead of one enormous fan", () => {
-    // A hardpoint accepts six families, so the real catalogue can offer twenty
-    // candidates — a single fan would want a 508px radius.
-    const { seats, outerRadiusPx } = radialLayout(20);
-    expect(seats).toHaveLength(20);
-    expect(outerRadiusPx).toBeLessThan(508);
-    const radii = new Set(seats.map((s) => Math.round(Math.hypot(s.xPx, s.yPx))));
-    expect(radii.size).toBeGreaterThan(1);
-  });
-
-  it("has nothing to place for an empty menu", () => {
-    expect(radialLayout(0).seats).toEqual([]);
-  });
-});
-
-describe("radial scale", () => {
-  it("never blows the design's sizes up, only down to fit", () => {
-    expect(radialScale(146, 900, 800)).toBe(1);
-    const cramped = radialScale(146, 420, 300);
-    expect(cramped).toBeLessThan(1);
-    expect(cramped).toBeGreaterThan(0);
-  });
-});

@@ -4,18 +4,37 @@
   "version": 1,
   "name": "Engine Trail",
   "base": {
-    "capacity": 200,
+    "capacity": 300,
     "emitRate": 0,
-    "lifeMin": 0.15,
-    "lifeMax": 0.4,
-    "sizeMin": 0.15,
-    "sizeMax": 0.4,
-    "speedMin": 4,
-    "speedMax": 8,
-    "color1": "#57d8ff",
-    "color2": "#2f6fb8",
-    "direction": [0, 0, -1],
-    "gravity": 0
+    "lifeMin": 2,
+    "lifeMax": 3,
+    "sizeMin": 0.55,
+    "sizeMax": 0.85,
+    "speedMin": 0.6,
+    "speedMax": 1.6,
+    "color1": "#b9c6d8",
+    "color2": "#8d99aa",
+    "direction": [
+      0,
+      0,
+      -1
+    ],
+    "gravity": 0,
+    "smoke": {
+      "growth": 3.2,
+      "opacity": 0.3,
+      "spread": 0.16,
+      "trail": true,
+      "scatter": 1.4
+    }
   },
-  "params": ["emitRate", "lifeMin", "lifeMax", "sizeMin", "sizeMax", "speedMin", "speedMax"]
+  "params": [
+    "emitRate",
+    "lifeMin",
+    "lifeMax",
+    "sizeMin",
+    "sizeMax",
+    "speedMin",
+    "speedMax"
+  ]
 }

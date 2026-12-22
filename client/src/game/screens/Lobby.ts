@@ -73,8 +73,8 @@ const ONLINE_LOCKED_NOTE =
 /**
  * Main menu (ROADMAP §7 2.8 client, restyled by §10 5.8).
  *
- * Structure is deliberately data-first: the *sections* are fixed (Practice /
- * Online / Fleet) but their buttons are generated from the gamemode configs, so
+ * Structure is deliberately data-first: the layout is fixed but
+ * the mode cards in the Play list are generated from the gamemode configs, so
  * a content pack that adds a mode gets a menu entry with no code change. The
  * look — nebula backdrop, cyan/orange accents, title treatment — comes from
  * `theme.menu` through {@link applyMenuTheme}, and hot-reloads with the theme.
@@ -531,11 +531,6 @@ export class Lobby {
       canPlayOnline && count !== undefined && count > 0
         ? `${count} pilot${count === 1 ? "" : "s"} online`
         : "";
-  }
-
-  /** Whether the lobby currently believes the game server is reachable. */
-  get serverReachable(): boolean {
-    return this.serverHealth.current.online;
   }
 
   /**

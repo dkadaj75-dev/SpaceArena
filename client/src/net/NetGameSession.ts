@@ -32,6 +32,7 @@ import {
   type GamemodeConfig,
   type ModuleConfig,
   type Order,
+  type OrderRejectReason,
   type ShipConfig,
   type Attitude,
   type ShipSnapshot,
@@ -44,8 +45,9 @@ import {
   type FrameAttitude,
 } from "@space-arena/shared";
 import { GameSession } from "../game/GameSession.js";
+import { findShip } from "../game/snapshotLookup.js";
 import { KineticTracerField } from "./kineticTracers.js";
-import { NetClient, type ArenaJoinOptions } from "./NetClient.js";
+import { NetClient, type ArenaJoinOptions, type ConnectionState } from "./NetClient.js";
 import type { SeatReservation } from "colyseus.js";
 import {
   adaptiveRenderDelay,
@@ -63,6 +65,8 @@ import {
 } from "./interpolation.js";
 
 const log = createLogger("NetGameSession");
+/** What the player is told when a match goes away underneath them. */
+export const CONNECTION_LOST_MESSAGE = "Lost connection to the match";
 /**
  * Snapshot buffer depth. Sized in PATCHES, so it scales with the patch cadence:
  * 64 at the 60 Hz cadence is ~1.07 s of history — it must comfortably cover the
@@ -222,10 +226,45 @@ export class FlightReconciler {
     return false;
   }
 
+  /** Forget everything: this link's orders are history (teardown, or a rejoined room). */
   clear(): void {
     this.inFlight.clear();
+    this.predicted = null;
+    this.accepted = null;
+    this.acceptedSeq = -1;
+    this.newestSeq = -1;
+    this.rolledBack = false;
   }
 }
+
+/**
+ * The input the local predictor integrates this frame, or null for "none".
+ *
+ * While the server flies the hull out of its bay (`launchLocked`) the pilot's
+ * own input is NOT what is moving it: the sim drops their orders and pins the
+ * axes ({@link ArenaSimulation.tickLaunchSequences}). Predicting the held stick
+ * through that window swung the hull and dragged it off its pad for the whole
+ * launch, with the correction blend hauling it back every frame. So the
+ * predictor mirrors what the sim is really applying: the replicated throttle
+ * and nothing else.
+ */
+export function predictedInput(
+  phase: Snapshot["phase"],
+  player: Pick<ShipSnapshot, "launchLocked" | "throttle">,
+  held: PredictedFlight | null,
+): PredictedFlight | null {
+  // Frozen through the start countdown exactly as the sim freezes its own
+  // integration: the server is storing our held flight state without moving the
+  // ship, so a predictor that integrated it would run away from truth for three
+  // whole seconds and then be dragged back.
+  if (phase !== "live") return null;
+  if (!player.launchLocked) return held;
+  launchInput.throttle = player.throttle;
+  return launchInput;
+}
+
+/** Scratch for {@link predictedInput} — it runs every drawn frame. */
+const launchInput: PredictedFlight = { throttle: 0, turn: 0, pitchStick: 0, boost: false, fire: false };
 
 /**
  * Move the predictor bodily onto an authoritative sample. Velocity is REPLACED,
@@ -379,8 +418,6 @@ export function correctPrediction(
   return { x: errX, y: errY, z: errZ, snapped: false };
 }
 
-
-
 /**
  * Snap distance while the player is steering: the base blunder threshold plus the
  * positional lag a hard manoeuvre legitimately opens between the predictor and a
@@ -474,8 +511,8 @@ export class NetGameSession extends GameSession {
   /**
    * Maps the server's `matchTimer` onto the local playback timeline, so the
    * buffer is spaced by SIMULATED time rather than by receive time. See
-   * {@link stampSnapshot} — this is what stops remote hulls surging 1.33x/0.67x
-   * at 10 Hz because the room ticks at 30 Hz and patches at 20 Hz.
+   * {@link stampSnapshot} — without it, a room whose ticks and patches drift
+   * against each other makes remote hulls surge and stall.
    */
   private readonly snapClock = createSnapshotClock();
   /**
@@ -561,7 +598,14 @@ export class NetGameSession extends GameSession {
   predictionRollbacks = 0;
   private patchWindowStart = performance.now();
   private patchWindowCount = 0;
-  onOrderRejected: ((reason: string) => void) | null = null;
+  onOrderRejected: ((reason: OrderRejectReason, kind: Order["kind"] | undefined) => void) | null = null;
+  /** The link dropped, came back, or is gone for good (see {@link ConnectionState}). */
+  onConnection: ((state: ConnectionState) => void) | null = null;
+  /** Current link state — `connected` from the moment {@link join} resolves. */
+  connection: ConnectionState = "connected";
+  /** Settles once the room is gone for good; never rejects. */
+  readonly lost: Promise<void>;
+  private noteLost: () => void = () => {};
   /** Per-player progression summary sent once, after the match ends (auth'd participants only). */
   onMatchRewards: ((event: Extract<SimEventMessage, { type: "matchRewards" }>) => void) | null = null;
   /**
@@ -576,12 +620,14 @@ export class NetGameSession extends GameSession {
 
   /** Artificial inbound latency (?fakelag=ms) for netcode testing. */
   private readonly fakeLagMs: number;
-  private readonly lagQueue: { at: number; fn: () => void }[] = [];
 
   private constructor(configs: ConfigService, arenaId: string, gamemodeId: string) {
     // `bots: null` — online ships (including server bots) all arrive via room
     // state; the local shell sim must not spawn or drive any of its own.
     super(configs, arenaId, gamemodeId, 1, { bots: null });
+    this.lost = new Promise((resolve) => {
+      this.noteLost = resolve;
+    });
     this.previous = super.curSnapshot;
     this.current = this.previous;
     this.arena = configs.get<ArenaConfig>("arena", arenaId)!;
@@ -659,7 +705,10 @@ export class NetGameSession extends GameSession {
           session.ordersRejected++;
           log.warn(`order ${ack.seq} rejected: ${ack.reason ?? "unknown"}`);
           if (kind === "moduleToggle") session.pendingToggles.clear();
-          session.onOrderRejected?.(ack.reason ?? "rejected");
+          // Everything else that refuses a flight order also takes the controls
+          // away (dead, not live), and getting them back restates the input.
+          if (kind === "flight" && ack.reason === "rate-limited") session.onFlightInputLost?.();
+          session.onOrderRejected?.(ack.reason ?? "malformed", kind);
         }
       });
     session.net.onFireEvent = (event) =>
@@ -703,22 +752,64 @@ export class NetGameSession extends GameSession {
       }
       if (message.deltas) for (const delta of message.deltas) session.matchStats.applyDelta(delta);
     });
-    const room = await session.net.connect(options, undefined, reservation);
-
     // Resolve only once the first state patch has been decoded so playerId and
     // snapshots are valid before views/HUD are constructed around this session.
-    await new Promise<void>((resolve) => {
-      let first = true;
-      room.onStateChange((state) => {
-        session.deferred(() => session.receiveState(state));
-        if (first) {
-          first = false;
-          // The deferred decode may still be lag-queued; resolve after it runs.
-          session.deferred(resolve);
-        }
-      });
+    let noteFirstState: () => void = () => {};
+    const firstState = new Promise<void>((resolve) => {
+      noteFirstState = resolve;
     });
+    session.net.onState = (state) =>
+      session.deferred(() => {
+        session.receiveState(state);
+        noteFirstState();
+      });
+    session.net.onConnection = (state) => session.handleConnection(state);
+    // A finished match closes its room on purpose; there is nothing to rejoin.
+    session.net.shouldReconnect = () => session.rosterSnapshot.phase !== "ended";
+    try {
+      await session.net.connect(options, undefined, reservation);
+      // Raced: a room that dies before it says anything would otherwise leave
+      // the launch screen waiting on a patch that can never come.
+      await Promise.race([
+        firstState,
+        session.lost.then(() => {
+          throw new Error(CONNECTION_LOST_MESSAGE);
+        }),
+      ]);
+    } catch (err) {
+      session.dispose();
+      throw err;
+    }
     return session;
+  }
+
+  private handleConnection(state: ConnectionState): void {
+    const rejoined = this.connection === "reconnecting" && state === "connected";
+    this.connection = state;
+    if (rejoined) this.resetForRejoin();
+    if (state === "closed") this.noteLost();
+    this.onConnection?.(state);
+    // Last: this sends, and the server has been flying us on neutral controls.
+    if (rejoined) this.onFlightInputLost?.();
+  }
+
+  /**
+   * Back in the room after a drop. Whatever the buffers hold is from before the
+   * gap, and blending across it would sweep every hull through seconds of travel
+   * in one segment — so the next patch starts the timeline afresh, exactly as
+   * the first one did.
+   */
+  private resetForRejoin(): void {
+    this.snapshots.length = 0;
+    this.lastPatchAt = null;
+    this.predActive = false;
+    this.flight.clear();
+    this.pendingToggles.clear();
+    this.seqSentAt.clear();
+    this.seqKinds.clear();
+    this.kineticTracers.clear();
+    this.extrapolation.clear();
+    this.flagTrails.clear();
   }
 
   /**
@@ -754,13 +845,14 @@ export class NetGameSession extends GameSession {
    */
   override get rosterSnapshot(): Snapshot { return this.latest ?? this.current; }
   override get isEnded(): boolean { return this.current.phase === "ended"; }
-  override teamOf(id: EntityId): number | undefined { return this.current.ships.find((ship) => ship.id === id)?.team; }
-  override get playerTeam(): number { return this.teamOf(this.playerId) ?? 0; }
+  override teamOf(id: EntityId): number | undefined { return findShip(this.current, id)?.team; }
   override shipConfigIdFor(id: EntityId): string | undefined { return this.shipIds.get(id); }
   override displayNameFor(id: EntityId): string | undefined { return this.displayNames.get(id); }
   override isBotFor(id: EntityId): boolean { return this.botEntities.has(id); }
 
   override order(order: Order): void {
+    // Nobody is listening. The flight input is restated once the link is back.
+    if (!this.net.canSend) return;
     const seq = this.seq++;
     this.seqSentAt.set(seq, performance.now());
     this.seqKinds.set(seq, order.kind);
@@ -782,14 +874,39 @@ export class NetGameSession extends GameSession {
       // Keyed by hardpointIndex, not array position — the modules array is
       // sparse-safe (spawn.ts) so a fitting like {0: laser, 2: shield} never
       // has an entry at array index 2.
-      const mod = this.current.ships
-        .find((s) => s.id === this.playerId)
+      const mod = findShip(this.current, this.playerId)
         ?.modules.find((m) => m.hardpointIndex === order.hardpointIndex);
       if (mod) {
-        const retracting = mod.state === "active" || mod.state === "deploying";
+        // A SECOND press inside one RTT must not read `mod.state`: by now
+        // `applyPendingToggles` has overwritten it with the first press's
+        // optimistic state, so storing that as `fromState` made the overlay's
+        // server-truth check fail on the very next frame — the entry was
+        // deleted and the bubble flickered back to whatever the server last said.
+        //
+        // So a live entry (unexpired) is chained instead:
+        //   - `fromState` stays the PREVIOUS entry's — the last state the server
+        //     actually reported, which is what the overlay must keep matching to
+        //     survive until the echo lands;
+        //   - `optimistic` is the REVERSE of the previous optimistic direction,
+        //     because that is what the pilot is looking at and pressing against
+        //     (raise → press again → lower). Parity falls out of it: an even
+        //     number of presses shows a lowering/raising sweep back toward where
+        //     the server started, an odd number the opposite — and the server,
+        //     which applies the same presses in order, ends up the same way.
+        // The echo of the first press still ends the overlay (the server moved
+        // off `fromState`), after which the replicated state is shown as-is
+        // until the later presses' echoes arrive — that is server truth, not a
+        // guess, and no overlay can outlive the state it was predicated on.
+        const now = performance.now();
+        const prev = this.pendingToggles.get(order.hardpointIndex);
+        const live = prev !== undefined && now - prev.sentAt <= PENDING_TOGGLE_MS;
+        const fromState = live ? prev.fromState : mod.state;
+        const retracting = live
+          ? prev.optimistic === "deploying"
+          : mod.state === "active" || mod.state === "deploying";
         this.pendingToggles.set(order.hardpointIndex, {
-          sentAt: performance.now(),
-          fromState: mod.state,
+          sentAt: now,
+          fromState,
           optimistic: retracting ? "retracting" : "deploying",
         });
       }
@@ -815,12 +932,13 @@ export class NetGameSession extends GameSession {
     this.disposed = true;
     this.net.dispose();
     this.onSnapshot = null;
+    this.onConnection = null;
+    this.onFlightInputLost = null;
     this.onOrderRejected = null;
     this.onMatchRewards = null;
     this.snapshots.length = 0;
     this.events.length = 0;
     this.kineticTracers.clear();
-    this.lagQueue.length = 0;
     this.flight.clear();
     this.flagTrails.clear();
     this.extrapolation.clear();
@@ -833,17 +951,20 @@ export class NetGameSession extends GameSession {
   get correctionError(): number { return Math.hypot(this.errX, this.errY, this.errZ); }
   get bufferDepth(): number { return this.snapshots.length; }
 
-  /** Run `fn` now, or after the artificial latency window when ?fakelag= is set. */
+  /**
+   * Run `fn` now, or after the artificial latency window when ?fakelag= is set.
+   *
+   * On a timer, not on the render clock: the launch screen waits on decoded
+   * state before anything is drawing this session. Equal delays fire in order.
+   */
   private deferred(fn: () => void): void {
-    // A disposed session accepts no more work — including the fakelag queue,
-    // whose entries would otherwise fire minutes after the match ended.
+    // A disposed session accepts no more work — including anything already
+    // delayed, which would otherwise land after the match ended.
     if (this.disposed) return;
     if (this.fakeLagMs <= 0) return fn();
-    this.lagQueue.push({ at: performance.now() + this.fakeLagMs, fn });
-  }
-
-  private drainLagQueue(now: number): void {
-    while (this.lagQueue.length && this.lagQueue[0]!.at <= now) this.lagQueue.shift()!.fn();
+    setTimeout(() => {
+      if (!this.disposed) fn();
+    }, this.fakeLagMs);
   }
 
   private receiveState(state: any): void {
@@ -854,7 +975,7 @@ export class NetGameSession extends GameSession {
     // browser is running, which decodes as a screen full of silent `?? 0`.
     //
     // Latched to the first patch on purpose. `receiveState` is the netcode's
-    // hot path at 20 Hz; an Object.keys walk per patch would allocate on every
+    // hot path at the patch rate; an Object.keys walk per patch would allocate on every
     // one of them to re-answer a question whose answer cannot change inside a
     // single room connection. Reported rather than thrown for the same reason:
     // a schema mismatch is a broken HUD, but a throw here is a dead client.
@@ -924,7 +1045,6 @@ export class NetGameSession extends GameSession {
   }
 
   private renderAt(now: number): void {
-    this.drainLagQueue(now);
     const dt = Math.max(0, Math.min(0.1, (now - this.lastRenderMs) / 1000));
     this.lastRenderMs = now;
     // Adapt the render delay to the patch cadence actually observed — a fixed
@@ -955,7 +1075,7 @@ export class NetGameSession extends GameSession {
     const [a, z, t, leadMs] = b;
     // The samples flanking the bracketed segment feed the C1 position curve for
     // remote ships (see `interpolate`). Identity lookup, not a re-search: these
-    // are the very objects `bracket` just returned, and the buffer is ≤32 long.
+    // are the very objects `bracket` just returned, and the buffer is MAX_SNAPSHOTS long.
     const ia = this.snapshots.indexOf(a);
     const iz = this.snapshots.indexOf(z);
     const before = ia > 0 ? this.snapshots[ia - 1]! : null;
@@ -989,13 +1109,13 @@ export class NetGameSession extends GameSession {
    * from the module config. Display-only — damage stays entirely the sim's.
    */
   private spawnKineticTracer(shooterId: EntityId, targetId: EntityId | null, moduleId: string): void {
-    const shooter = this.current.ships.find((s) => s.id === shooterId);
+    const shooter = findShip(this.current, shooterId);
     if (!shooter) return; // shooter not displayed yet — nothing to launch from
     const fire = this.netConfigs.get<ModuleConfig>("module", moduleId)?.fire;
     const speed = fire?.projectile?.speed ?? 60;
     const lifetime = fire?.projectile?.lifetime ?? 1.5;
     const ttlSec = Math.min(lifetime, fire?.range !== undefined && speed > 0 ? fire.range / speed : lifetime);
-    const target = targetId === null ? undefined : this.current.ships.find((s) => s.id === targetId);
+    const target = targetId === null ? undefined : findShip(this.current, targetId);
     const dir = { x: 0, y: 0, z: 0 };
     if (target) {
       dir.x = target.pos.x - shooter.pos.x;
@@ -1041,7 +1161,7 @@ export class NetGameSession extends GameSession {
    * (a pre-velocity server, a hull decoded as an all-zero triple).
    */
   private trackServerVelocity(a: TimedSnapshot, z: TimedSnapshot): void {
-    const to = z.snapshot.ships.find((s) => s.id === this.playerId);
+    const to = findShip(z.snapshot, this.playerId);
     let v = to?.velocity;
     if (!v && to) {
       // Fallback differencing, against a baseline at least
@@ -1059,7 +1179,7 @@ export class NetGameSession extends GameSession {
         }
       }
       from ??= a !== z ? a : null;
-      const fromShip = from?.snapshot.ships.find((s) => s.id === this.playerId);
+      const fromShip = from ? findShip(from.snapshot, this.playerId) : undefined;
       if (from && fromShip) v = sampledVelocity(fromShip.pos, to.pos, (z.time - from.time) / 1000);
     }
     this.serverVel.x = v?.x ?? 0;
@@ -1081,7 +1201,7 @@ export class NetGameSession extends GameSession {
    * starve left, exactly as it does after any patch gap.
    */
   private applyPrediction(dt: number, leadMs: number): void {
-    const player = this.current.ships.find((s) => s.id === this.playerId);
+    const player = findShip(this.current, this.playerId);
     if (!player) {
       this.predActive = false;
       return;
@@ -1111,11 +1231,11 @@ export class NetGameSession extends GameSession {
     // (FLIGHT.md §5).
     const engine = this.resolvedEngine(cfg, player);
 
-    // Suspended during the start countdown exactly as the sim suspends its own
-    // integration: the server is storing our held flight state without moving
-    // the ship, so a predictor that integrated it would run away from truth for
-    // three whole seconds and then be dragged back by the correction blend.
-    const held = this.current.phase === "live" ? this.flight.current : null;
+    // Nothing to predict while the link is down: the server has already let go of
+    // our controls, and flying on alone would only be snapped back on rejoin.
+    const held = this.net.connected
+      ? predictedInput(this.current.phase, player, this.flight.current)
+      : null;
     if (held) {
       flightStep(
         this.pred,
@@ -1130,7 +1250,7 @@ export class NetGameSession extends GameSession {
           // can see it — without it a slowed local player would predict full
           // speed for the whole four seconds and be dragged back by the
           // correction blend the entire time (FLIGHT.md §5).
-          boostMult: (held.boost ? this.predBoostMult(player) : 1) * (1 - (player.slowFactor ?? 0)),
+          boostMult: (held.boost ? boostMult(this.netConfigs, player.modules) : 1) * (1 - (player.slowFactor ?? 0)),
         },
         engine,
         dt,
@@ -1142,7 +1262,8 @@ export class NetGameSession extends GameSession {
     // while the buffer is starved — see the method doc.
     if (leadMs <= 0) {
       const err = correctPrediction(this.pred, player, this.serverVel, {
-        steering: held !== null,
+        // The launch run is flown by the server, so its attitude is not ours to keep.
+        steering: held !== null && !player.launchLocked,
         dt,
         correctionRate: this.correctionRate,
       });
@@ -1215,24 +1336,10 @@ export class NetGameSession extends GameSession {
     return this.statsEngine;
   }
 
-  /**
-   * Boost multiplier for the predictor. The sim only grants boost while the
-   * module is `active` WITH energy headroom (`resolveBoostMult`), so
-   * gate on the replicated module state too — an unspent boost request would
-   * otherwise predict a speed the server never gives. Energy headroom is
-   * left to the correction blend: it is a per-tick server-side condition, and
-   * predicting it wrong costs a fraction of a tick, not a persistent offset.
-   */
-  private predBoostMult(player: ShipSnapshot): number {
-    const active: string[] = [];
-    for (const m of player.modules) if (m.state === "active") active.push(m.moduleId);
-    return boostMult(this.netConfigs, active);
-  }
-
   /** Optimistic module button feedback until the server echoes the change. */
   private applyPendingToggles(now: number): void {
     if (this.pendingToggles.size === 0) return;
-    const player = this.current.ships.find((s) => s.id === this.playerId);
+    const player = findShip(this.current, this.playerId);
     if (!player) return;
     for (const [idx, pending] of this.pendingToggles) {
       // Keyed by hardpointIndex, not array position — see the moduleToggle
@@ -1340,11 +1447,22 @@ export class NetGameSession extends GameSession {
  * `defaultFitting` is only what a fresh spawn starts with; a saved fitting
  * (Hangar, task 4.5) can swap the boost module or drop it entirely, so this
  * must read the actual replicated module ids, not the ship config's default.
+ *
+ * The sim only grants boost while the module is `active` WITH energy headroom
+ * (`resolveBoostMult`), so this gates on the replicated state too — an unspent
+ * boost request would otherwise predict a speed the server never gives. Energy
+ * headroom is left to the correction blend: it is a per-tick server-side
+ * condition, and predicting it wrong costs a fraction of a tick, not a
+ * persistent offset.
  */
-export function boostMult(configs: ConfigService, fittedModuleIds: readonly string[]): number {
-  for (const modId of fittedModuleIds) {
-    const mod = configs.get<import("@space-arena/shared").ModuleConfig>("module", modId);
-    if (mod?.boost) return mod.boost.speedMult;
+export function boostMult(
+  configs: ConfigService,
+  modules: readonly Pick<ShipSnapshot["modules"][number], "moduleId" | "state">[],
+): number {
+  for (const m of modules) {
+    if (m.state !== "active") continue;
+    const boost = configs.get<ModuleConfig>("module", m.moduleId)?.boost;
+    if (boost) return boost.speedMult;
   }
   return 1;
 }
@@ -1439,7 +1557,7 @@ export function interpolate(
   const live = extrapolate ? new Set<EntityId>() : null;
   const ships = b.snapshot.ships.map((s) => {
     live?.add(s.id);
-    const p = a.snapshot.ships.find((x) => x.id === s.id) ?? s;
+    const p = findShip(a.snapshot, s.id) ?? s;
     const pos = { x: 0, y: 0, z: 0 };
     if (s.id === localPlayerId) {
       // The ORIENTATION is interpolated as one frame (nose + up nlerp'd and
@@ -1452,8 +1570,8 @@ export function interpolate(
       pos.y = p.pos.y + (s.pos.y - p.pos.y) * t;
       pos.z = p.pos.z + (s.pos.z - p.pos.z) * t;
     } else {
-      const pPrev = before?.snapshot.ships.find((x) => x.id === s.id);
-      const pNext = after?.snapshot.ships.find((x) => x.id === s.id);
+      const pPrev = before ? findShip(before.snapshot, s.id) : undefined;
+      const pNext = after ? findShip(after.snapshot, s.id) : undefined;
       // The two segment endpoints hand their REPLICATED velocity to the curve,
       // which uses `M = v·h` in place of a finite difference wherever it has
       // one. `pPrev`/`pNext` still travel because a sample that carries no

@@ -25,7 +25,7 @@ const info = await page.evaluate(() => {
   let gl = null;
   try {
     gl = eng?._gl ?? null;
-  } catch {}
+  } catch { /* best effort */ }
   const rect = c?.getBoundingClientRect();
   const mid = rect ? document.elementFromPoint(rect.width / 2, rect.height / 2) : null;
   return {

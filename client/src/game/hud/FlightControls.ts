@@ -11,6 +11,7 @@ import {
   type TuningConfig,
 } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
+import { findShip } from "../snapshotLookup.js";
 import { VirtualJoystick } from "./VirtualJoystick.js";
 import { ThrottleStrip } from "./ThrottleStrip.js";
 import { BoostButton, type BoostButtonState } from "./BoostButton.js";
@@ -39,6 +40,8 @@ import { FlightOrderSender, type FlightOrderPolicy } from "./flightOrders.js";
 
 const log = createLogger("FlightControls");
 const DEFAULT_MAX_ORDERS_PER_SEC = 20;
+/** The space bar, as {@link flightKeyOf} spells it. */
+const FIRE_KEY = " ";
 
 /** Pushed at the BOOST control by a fitting that has no boost module. */
 const NO_BOOST_FITTED: BoostButtonState = {
@@ -105,9 +108,8 @@ export interface FlightHudBinding {
 }
 
 /**
- * The flight HUD: relative steering + reusable joystick, throttle,
- * reticle, enemy arrows, desktop keys, and the `flight` order sender.
- * orders.
+ * The flight HUD: relative steering + reusable joystick, throttle, reticle,
+ * enemy arrows, desktop keys, and the `flight` order sender.
  *
  * It owns the *aggregation*, not the feel: every threshold, dimension and curve
  * arrives through the resolved {@link FlightHudLayout}, and the pure mapping
@@ -155,9 +157,12 @@ export class FlightControls {
   private utilitySlots: HudSlotCounts | null = null;
   /** Keys currently held, normalized by {@link flightKeyOf}. */
   private readonly heldKeys = new Set<string>();
-  /**
-   * Player pitch-invert preference (`sa.controls.invertPitch`, 5.8).
-   */
+  /** True while the sim is flying the player's ship out of its bay. */
+  private launchLocked = false;
+  /** Where the lever stood when the launch took over, to tell a touched one from an idle one. */
+  private leverAtLaunch = 0;
+  /** The throttle the launch run is flying on, which the pilot inherits. */
+  private launchThrottle = 0;
 
   // Per-frame scratch — this runs every render frame, so nothing here allocates.
   private readonly input: FlightInputState = {
@@ -182,7 +187,6 @@ export class FlightControls {
   private zoneCone = Number.NaN;
   private zoneFov = Number.NaN;
   private zoneBeta = Number.NaN;
-  private zonePitch = Number.NaN;
   private zoneWidth = Number.NaN;
   private zoneHeight = Number.NaN;
   /** Resolved `sensors.coneDeg`, cached against the fit that produced it. */
@@ -191,9 +195,16 @@ export class FlightControls {
   private coneModuleCount = -1;
 
   private readonly onKeyDown = (ev: KeyboardEvent): void => {
-    if (!this.enabled || ev.repeat || isTextEntry(ev.target)) return;
+    if (ev.repeat || isTextEntry(ev.target)) return;
     const key = flightKeyOf(ev.key);
     if (!key) return;
+    if (!this.enabled) {
+      // Through "3-2-1" and the respawn wait. Remembered, so a throttle key held
+      // into GO bites on GO instead of needing a second press; nothing sends an
+      // order until then. Never the trigger: a pilot does not spawn shooting.
+      if (key !== FIRE_KEY) this.heldKeys.add(key);
+      return;
+    }
     this.heldKeys.add(key);
     if (key === "shift" && this.boostHardpointIndex !== null) {
       this.toggleBoost(this.boostHardpointIndex);
@@ -257,6 +268,7 @@ export class FlightControls {
       (order) => this.session.order(order),
       this.orderPolicy(layout),
     );
+    session.onFlightInputLost = () => this.sender.resync();
 
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
@@ -297,8 +309,14 @@ export class FlightControls {
     if (this.enabled === enabled) return;
     this.enabled = enabled;
     this.container.classList.toggle("hidden", !enabled);
-    if (!enabled) {
-      this.heldKeys.clear();
+    if (enabled) {
+      // A new hull (or a new life) starts with no held input at all.
+      this.sender.resync();
+    } else {
+      // Throttle keys stay: keyup is always listened for, so whatever is in here
+      // is genuinely still held.
+      this.heldKeys.delete(FIRE_KEY);
+      this.launchLocked = false;
       this.fireWasHeld = false;
       this.boostHardpointIndex = null;
       this.boostActive = false;
@@ -335,11 +353,6 @@ export class FlightControls {
     return this.sender.lastSent;
   }
 
-  /** Off-screen enemy arrows drawn this frame — debug overlays and tests. */
-  get enemyArrowCount(): number {
-    return this.enemyArrows.visibleCount;
-  }
-
   /**
    * One render frame. `alpha` is the render-loop interpolation factor, used for
    * the target bracket so it tracks the same interpolated ship the 3D view draws
@@ -352,6 +365,7 @@ export class FlightControls {
     this.setEnabled(ship !== undefined && cur.phase === "live");
     if (!this.enabled || !ship) return;
 
+    this.trackLaunch(ship);
     const keys = keyAxesFrom(this.heldKeys);
 
     // Throttle: the lever is authoritative; the keys ramp it while held and the
@@ -403,6 +417,28 @@ export class FlightControls {
     // here) nor a match-clock window — see SpeedReadout's doc. `cur.elapsed` is
     // still passed for signature compatibility and is ignored.
     this.speedReadout.update(ship, cur.elapsed, nowMs);
+  }
+
+  /**
+   * Hand the ship over cleanly when a hangar launch ends.
+   *
+   * Until then the sim throws our orders away and flies the hull itself, so at
+   * the hand-over it is holding ITS throttle and not the lever's: the ship
+   * cruised out of the bay at full speed under a lever reading 0 %. A lever the
+   * pilot left alone picks up the speed the ship is really doing; one they moved
+   * during the run is what they want. Either way it is then stated to the sim.
+   */
+  private trackLaunch(ship: ShipSnapshot): void {
+    if (ship.launchLocked) {
+      if (!this.launchLocked) this.leverAtLaunch = this.throttleStrip.throttle;
+      this.launchLocked = true;
+      this.launchThrottle = ship.throttle;
+      return;
+    }
+    if (!this.launchLocked) return;
+    this.launchLocked = false;
+    if (this.throttleStrip.throttle === this.leverAtLaunch) this.throttleStrip.setThrottle(this.launchThrottle);
+    this.sender.resync();
   }
 
   /** Zone circle + target bracket for this frame. */
@@ -494,19 +530,13 @@ export class FlightControls {
 
   /**
    * Re-derive the zone circle when (and only when) something it depends on
-   * moved: the resolved cone, the camera's fov/tilt, the SHIP's pitch (the cone
-   * is facing-relative, so the tilt that matters is the camera's relative to the
-   * nose — see {@link reticleRadiusPx}), or the viewport. The projection is a
-   * handful of trig calls, but it also allocates a result object.
-   *
-   * The pitch does move on most frames of a climb, unlike the other inputs — but
-   * the camera's own beta moves with it, so this check was never going to elide
-   * those frames anyway.
+   * moved: the resolved cone, the camera's fov/tilt, or the viewport. The
+   * projection is a handful of trig calls, but it also allocates a result object.
    */
   private updateZone(ship: ShipSnapshot): void {
     const cone = this.resolveConeDeg(ship);
     const viewport = this.layout.viewport;
-    // ZERO, deliberately. `reticleRadiusPx` sizes the lock cone from the angle
+    // The ship pitch handed to `reticleRadiusPx` is ZERO, deliberately. It sizes the lock cone from the angle
     // between the camera axis and the nose, which it computes as
     // `view.betaRad - shipPitchRad`. The chase rig rolls with the ship
     // (BUBBLE.md §A), so its orbit beta is now expressed in the SHIP's frame,
@@ -515,12 +545,10 @@ export class FlightControls {
     // double-count. That makes the effective tilt constant, which is exactly the
     // behaviour `reticleRadiusPx` documents for a rig that looks down the nose:
     // the ring no longer breathes at all through a climb or a loop.
-    const pitch = 0;
     if (
       cone === this.zoneCone &&
       this.view.fovRad === this.zoneFov &&
       this.view.betaRad === this.zoneBeta &&
-      pitch === this.zonePitch &&
       viewport.width === this.zoneWidth &&
       viewport.height === this.zoneHeight
     ) {
@@ -529,10 +557,9 @@ export class FlightControls {
     this.zoneCone = cone;
     this.zoneFov = this.view.fovRad;
     this.zoneBeta = this.view.betaRad;
-    this.zonePitch = pitch;
     this.zoneWidth = viewport.width;
     this.zoneHeight = viewport.height;
-    const size = reticleRadiusPx(cone, this.view, viewport, this.layout.reticle, pitch);
+    const size = reticleRadiusPx(cone, this.view, viewport, this.layout.reticle, 0);
     this.reticle.setZone(size.radiusPx, size.clamped);
   }
 
@@ -679,6 +706,7 @@ export class FlightControls {
   }
 
   dispose(): void {
+    this.session.onFlightInputLost = null;
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
@@ -693,12 +721,6 @@ export class FlightControls {
     this.speedReadout.dispose();
     this.container.remove();
   }
-}
-
-/** Indexed scan (no per-frame closure allocation) for a ship by id. */
-function findShip(snap: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snap.ships.length; i++) if (snap.ships[i]!.id === id) return snap.ships[i];
-  return undefined;
 }
 
 /**

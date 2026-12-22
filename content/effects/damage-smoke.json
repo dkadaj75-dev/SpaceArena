@@ -6,16 +6,34 @@
   "base": {
     "capacity": 120,
     "emitRate": 0,
-    "lifeMin": 0.6,
-    "lifeMax": 1.4,
+    "lifeMin": 1,
+    "lifeMax": 2.2,
     "sizeMin": 0.3,
     "sizeMax": 0.9,
     "speedMin": 1,
     "speedMax": 3,
-    "color1": "#5a5a5a",
-    "color2": "#1c1c1c",
-    "direction": [0, 1, 0],
-    "gravity": -2
+    "color1": "#5a5550",
+    "color2": "#1f1c1a",
+    "direction": [
+      0,
+      1,
+      0
+    ],
+    "gravity": 0,
+    "smoke": {
+      "growth": 3.2,
+      "opacity": 0.5,
+      "spread": 0.5,
+      "trail": false
+    }
   },
-  "params": ["emitRate", "lifeMin", "lifeMax", "sizeMin", "sizeMax", "speedMin", "speedMax"]
+  "params": [
+    "emitRate",
+    "lifeMin",
+    "lifeMax",
+    "sizeMin",
+    "sizeMax",
+    "speedMin",
+    "speedMax"
+  ]
 }

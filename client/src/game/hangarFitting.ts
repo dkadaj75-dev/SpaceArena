@@ -1,4 +1,4 @@
-import { hardpointsOf, type HardpointMap, type FittableSocket, type ModuleFamily, type ShipConfig } from "@space-arena/shared";
+import { hardpointsOf, type HardpointMap, type ModuleFamily, type ShipConfig } from "@space-arena/shared";
 
 /** One fitted slot in the Hangar's fitting grid UI. */
 export interface HangarSlot {
@@ -89,9 +89,4 @@ export function fittedModuleIdsOf(slots: readonly HangarSlot[]): (string | null)
 /** Whether `moduleId`'s family is accepted by this slot (client-side pre-check; server re-validates). */
 export function slotAccepts(slot: HangarSlot, family: ModuleFamily): boolean {
   return slot.accepts.includes(family);
-}
-
-/** Re-derive a slot's `FittableSocket` from a ship config (for accepts/label lookups after a change). */
-export function socketFor(ship: ShipConfig, hardpointIndex: number): FittableSocket | undefined {
-  return hardpointsOf(ship)[hardpointIndex];
 }

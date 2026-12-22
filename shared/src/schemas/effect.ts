@@ -25,6 +25,31 @@ const effectBase = z.object({
   direction: z.tuple([z.number(), z.number(), z.number()]).optional(),
   /** Optional constant gravity along -Y. */
   gravity: z.number().optional(),
+  /**
+   * Present = this effect is SMOKE: alpha-blended cloudy puffs that grow and
+   * thin out, instead of additive glowing dots. `color1`/`color2` are then the
+   * colour range of fresh smoke.
+   */
+  smoke: z
+    .object({
+      /** Size at the end of life, as a multiple of the birth size. */
+      growth: z.number().positive(),
+      /** Peak opacity. */
+      opacity: z.number().positive().max(1),
+      /** Random sideways share of the emission direction (0 = a straight jet). */
+      spread: z.number().nonnegative().optional(),
+      /**
+       * Length of hull wake each puff is scattered over, behind the emitter.
+       * Without it a fast ship lays evenly spaced beads instead of a streak.
+       */
+      scatter: z.number().nonnegative().optional(),
+      /**
+       * A long-lived ship trail: budgeted by the tier's `maxTrailCapacity`, and
+       * left to drift and fade on its own when the ship that laid it is gone.
+       */
+      trail: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type EffectBase = z.infer<typeof effectBase>;
 

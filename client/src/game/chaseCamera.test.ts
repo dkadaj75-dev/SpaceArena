@@ -9,8 +9,6 @@ import {
 import {
   angleDeltaTo,
   approachDirection,
-  approachHeading,
-  approachPitch,
   chaseAlphaFor,
   chaseOffsetForFrame,
   chaseSettingsOf,
@@ -215,38 +213,6 @@ describe("the rolled chase rig (BUBBLE.md §A)", () => {
   });
 });
 
-describe("approachPitch", () => {
-  it("DOES take the short way round, now that a looping ship wraps its pitch", () => {
-    // The inverse of what this asserted while pitch was clamped. Free pitch
-    // (BUBBLE.md §A) makes −3.0 and 3.0 genuine neighbours 0.28 rad apart, which
-    // a ship crosses every revolution of a loop; going "the long way" between
-    // them would spin the camera through a whole turn at the top of every loop.
-    // The rig feeds this the CANONICAL elevation, bounded by ±π/2, so the two
-    // never differ by more than π and the short way is always well defined.
-    expect(approachPitch(-3, 3, 1, 1 / 60)).toBe(3);
-    const stepped = approachPitch(-3, 3, 0.5, 1 / 60);
-    expect(stepped).toBeLessThan(-3); // toward −π and out the other side
-    expect(stepped).toBe(approachHeading(-3, 3, 0.5, 1 / 60)); // same rule as yaw now
-  });
-
-  it("snaps when lag is 1 and freezes when lag is 0", () => {
-    expect(approachPitch(0, 1.2, 1, 1 / 60)).toBe(1.2);
-    expect(approachPitch(0, 1.2, 0, 1 / 60)).toBe(0);
-  });
-
-  it("is frame-rate independent: two 60 Hz steps ≈ one 30 Hz step", () => {
-    const oneBig = approachPitch(0, 1, 0.2, 2 / 60);
-    const twoSmall = approachPitch(approachPitch(0, 1, 0.2, 1 / 60), 1, 0.2, 1 / 60);
-    expect(twoSmall).toBeCloseTo(oneBig, 9);
-  });
-
-  it("converges without overshooting", () => {
-    let p = 0;
-    for (let i = 0; i < 600; i++) p = approachPitch(p, -1.4, 0.1, 1 / 60);
-    expect(p).toBeCloseTo(-1.4, 6);
-  });
-});
-
 /**
  * The one mapping that silently inverts the whole game if it is wrong. Derived
  * here from the rig's geometry (independently of `chaseCamera.ts`'s reasoning)
@@ -281,29 +247,10 @@ describe("stick-right ⇒ turn sign (FLIGHT.md §4)", () => {
   });
 });
 
-describe("approachHeading / angleDeltaTo", () => {
+describe("angleDeltaTo", () => {
   it("takes the short way round a ±π wrap", () => {
     // 3.0 → -3.0 is +0.283 rad the short way, not -6.0.
     expect(angleDeltaTo(3.0, -3.0)).toBeCloseTo(2 * Math.PI - 6.0, 9);
-    const next = approachHeading(3.0, -3.0, 0.5, 1 / 60);
-    expect(next).toBeGreaterThan(3.0);
-  });
-
-  it("snaps when lag is 1 and freezes when lag is 0", () => {
-    expect(approachHeading(0, 2, 1, 1 / 60)).toBe(2);
-    expect(approachHeading(0, 2, 0, 1 / 60)).toBe(0);
-  });
-
-  it("is frame-rate independent: two 60 Hz steps ≈ one 30 Hz step", () => {
-    const oneBig = approachHeading(0, 1, 0.2, 2 / 60);
-    const twoSmall = approachHeading(approachHeading(0, 1, 0.2, 1 / 60), 1, 0.2, 1 / 60);
-    expect(twoSmall).toBeCloseTo(oneBig, 9);
-  });
-
-  it("converges on the target without overshooting", () => {
-    let h = 0;
-    for (let i = 0; i < 600; i++) h = approachHeading(h, 1.2, 0.12, 1 / 60);
-    expect(h).toBeCloseTo(1.2, 6);
   });
 });
 

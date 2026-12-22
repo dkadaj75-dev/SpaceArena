@@ -30,6 +30,8 @@ import type { AssetRegistry } from "../core/AssetRegistry.js";
 import { propulsionEffectFor } from "./shipPaint.js";
 import { applyParticleParam } from "./particleParams.js";
 import { getParticleTexture } from "./particleTexture.js";
+import { getSmokeTexture, getWispTexture, SMOKE_SPRITE } from "./smokeTexture.js";
+import { EnginePlumes } from "./juice/EnginePlume.js";
 import { deployProgressFor, hardpointPose } from "./juice/deployAnim.js";
 import { DEFAULT_JUICE_SETTINGS, type JuiceSettings, type ViewRelation } from "./juice/juiceSettings.js";
 import { ShieldBubble } from "./juice/ShieldBubble.js";
@@ -95,6 +97,46 @@ interface EmitterAttachment {
   effect: EffectConfig;
   bindings: ReturnType<typeof emittersOf>[number]["bindings"];
   running: boolean;
+  /** Highest rate its capacity can sustain; beyond it a trail breaks into gaps. */
+  maxRate: number;
+}
+
+/**
+ * Dress a particle system as smoke: cloudy sprites, alpha-blended so they veil
+ * rather than glow, growing and thinning over their life. Sizes come from the
+ * gradient, so a binding on `sizeMin`/`sizeMax` has no effect on a smoke effect.
+ */
+function applySmokeStyle(system: ParticleSystem, effect: EffectConfig, scene: Scene): void {
+  const smoke = effect.base.smoke;
+  if (!smoke) return;
+  system.particleTexture = smoke.trail ? getWispTexture(scene) : getSmokeTexture(scene);
+  system.isAnimationSheetEnabled = true;
+  system.spriteCellWidth = system.spriteCellHeight = SMOKE_SPRITE.cell;
+  system.startSpriteCellID = 0;
+  system.endSpriteCellID = SMOKE_SPRITE.count - 1;
+  system.spriteRandomStartCell = true;
+  system.spriteCellChangeSpeed = 0;
+  system.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+  system.minInitialRotation = 0;
+  system.maxInitialRotation = Math.PI * 2;
+  system.minAngularSpeed = -0.25;
+  system.maxAngularSpeed = 0.25;
+  const { sizeMin, sizeMax } = effect.base;
+  const grown = 1 + (smoke.growth - 1) * 0.55;
+  system.addSizeGradient(0, sizeMin, sizeMax);
+  system.addSizeGradient(0.35, sizeMin * grown, sizeMax * grown);
+  system.addSizeGradient(1, sizeMin * smoke.growth, sizeMax * smoke.growth);
+  const a = hexToColor4(effect.base.color1);
+  const b = hexToColor4(effect.base.color2);
+  const at = (c: Color4, share: number): Color4 => new Color4(c.r, c.g, c.b, smoke.opacity * share);
+  system.addColorGradient(0, at(a, 0), at(b, 0));
+  system.addColorGradient(0.05, at(a, 1), at(b, 0.8));
+  system.addColorGradient(0.4, at(a, 0.5), at(b, 0.4));
+  system.addColorGradient(1, at(a, 0), at(b, 0));
+  if (smoke.scatter) system.minEmitBox = new Vector3(0, 0, -smoke.scatter);
+  const spread = smoke.spread ?? 0;
+  system.direction1.addInPlaceFromFloats(-spread, -spread, -spread);
+  system.direction2.addInPlaceFromFloats(spread, spread, spread);
 }
 
 export interface ShipEffectPolicyInput {
@@ -132,6 +174,7 @@ export class ShipSocketRig {
   private readonly particleQuality: ParticleQuality;
   private juice: JuiceSettings;
   private readonly shieldBubble: ShieldBubble;
+  private readonly plumes: EnginePlumes | null;
   private nextEmitterUpdateMs = 0;
   private emittersBuilt = false;
   private effectsVisible = false;
@@ -171,6 +214,34 @@ export class ShipSocketRig {
       // The shell's panel count rides the tier's particle budget — one dial for
       // how much decoration this machine is willing to draw.
       this.particleQuality.budgetMultiplier,
+    );
+    this.plumes = this.buildPlumes();
+  }
+
+  /** The model's own engine flames, plus the livery's propulsion colours if it has any. */
+  private buildPlumes(): EnginePlumes | null {
+    const exhaust = this.ship.render.exhaust;
+    if (!exhaust || !this.particleQuality.enabled) return null;
+    const engine = emittersOf(this.ship).find((s) => propulsionEffectFor(this.ship, this.cosmetic, s.id));
+    const id = engine && propulsionEffectFor(this.ship, this.cosmetic, engine.id);
+    const livery = id ? this.configs.get<EffectConfig>("effect", id) : undefined;
+    return new EnginePlumes(
+      this.scene,
+      this.root,
+      exhaust,
+      this.particleQuality.budgetMultiplier,
+      livery ? { core: livery.base.color1, flame: livery.base.color2 } : undefined,
+    );
+  }
+
+  /** Per-frame engine flame. Call after {@link updateEmitters}, which refreshes the culling verdict. */
+  updatePlumes(cur: ShipSnapshot, prev: ShipSnapshot | undefined, dtMs: number): void {
+    if (!this.plumes) return;
+    this.plumes.update(
+      evalSignal("throttle", cur, prev),
+      evalSignal("boostActive", cur, prev),
+      dtMs,
+      this.effectsVisible || this.effectOptions.isLocal === true,
     );
   }
 
@@ -270,9 +341,12 @@ export class ShipSocketRig {
       // Tier budget: cap first (absolute ceiling), then scale. At least one
       // particle so a live emitter never becomes a zero-capacity no-op.
       const budget = this.particleQuality;
+      const trailCap = effect.base.smoke?.trail ? budget.maxTrailCapacity : undefined;
       const capacity = Math.max(
         1,
-        Math.round(Math.min(effect.base.capacity, budget.maxEmitterCapacity) * budget.budgetMultiplier),
+        trailCap !== undefined
+          ? Math.min(effect.base.capacity, trailCap)
+          : Math.round(Math.min(effect.base.capacity, budget.maxEmitterCapacity) * budget.budgetMultiplier),
       );
       const system = new ParticleSystem(`fx.${this.ship.id}.${socket.id}`, capacity, this.scene);
       system.particleTexture = getParticleTexture(this.scene);
@@ -295,10 +369,14 @@ export class ShipSocketRig {
       system.direction2 = new Vector3(dir[0], dir[1], dir[2]);
       system.blendMode = ParticleSystem.BLENDMODE_ADD;
       system.disposeOnStop = false;
+      applySmokeStyle(system, effect, this.scene);
+      const maxRate = effect.base.smoke
+        ? capacity / Math.max(0.1, (effect.base.lifeMin + effect.base.lifeMax) / 2)
+        : Number.POSITIVE_INFINITY;
 
       // Dormant by construction. A live signal starts it on the first 15 Hz
       // update; zero-rate systems never enter Babylon's per-frame animation.
-      this.emitters.push({ system, effect, bindings: socket.bindings, running: false });
+      this.emitters.push({ system, effect, bindings: socket.bindings, running: false, maxRate });
     }
     this.emittersBuilt = true;
   }
@@ -349,15 +427,25 @@ export class ShipSocketRig {
    * pool alone put a bubble around every hull that merely *carried* a shield.
    */
   updateShield(ship: ShipSnapshot, dtMs: number): void {
+    const shellUp = shieldShellUp(ship);
+    // The particle cull (`effectsVisible`, a 15 Hz frustum + distance refresh)
+    // must NOT gate the LOCAL ship's bubble: the chase camera can clip its own
+    // hull out of the frustum for a refresh or two, and every such dip used to
+    // tear down and re-assemble a raised shield with no input from the pilot.
+    // Remote ships keep the gate — an off-screen or distant shell is not worth
+    // its panels — but see `broken` below for why a cull dip never shatters.
+    const up = shellUp && (this.effectsVisible || this.effectOptions.isLocal === true);
     // `broken` is only ever READ on the frame the shell goes down, and it is
-    // what tells a flameout from a stand-down: a reservoir shot flat leaves the
-    // module deployed, a pilot retracting it does not. See `shieldBrokenBy`.
-    this.shieldBubble.update(
-      shieldShellUp(ship) && this.effectsVisible,
-      dtMs,
-      shieldBrokenBy(ship.modules),
-    );
+    // what tells a collapse from a stand-down (see `shieldBrokenBy`). It is
+    // forced false while the SIM still has the shell up, so a remote ship merely
+    // culled from view plays the quiet stand-down sweep, never a shatter.
+    const broken = !shellUp && shieldBrokenBy(ship.modules, this.isShieldModule);
+    this.shieldBubble.update(up, dtMs, broken);
   }
+
+  /** A module is a shield iff its config carries a `mitigation` block. */
+  private readonly isShieldModule = (moduleId: string): boolean =>
+    this.configs.get<ModuleConfig>("module", moduleId)?.mitigation !== undefined;
 
   /**
    * Paint this ship's shield bubble for the side it flies for (enemy = the
@@ -383,11 +471,6 @@ export class ShipSocketRig {
     return this.shieldBubble.isVisible;
   }
 
-  /** Which side this ship's bubble is painted for (dev probe / tests). */
-  get shieldRelation(): ViewRelation {
-    return this.shieldBubble.shownRelation;
-  }
-
   /** Throttled (~15 Hz) signal → curve → particle-param update for every emitter socket. */
   updateEmitters(cur: ShipSnapshot, prev: ShipSnapshot | undefined, nowMs: number): void {
     if (nowMs < this.nextEmitterUpdateMs) return;
@@ -410,11 +493,14 @@ export class ShipSocketRig {
         // The tier budget also throttles *live* signal-driven emit rates, or a
         // low-tier ship would ramp straight back to full rate under boost.
         const scaled =
-          binding.param === "emitRate" ? mapped * this.particleQuality.budgetMultiplier : mapped;
+          binding.param === "emitRate" && !em.effect.base.smoke?.trail
+            ? mapped * this.particleQuality.budgetMultiplier
+            : mapped;
         applyParticleParam(em.system, em.effect.base, binding.param, scaled, (msg) =>
           log.warn(`${em.system.name}: ${msg}`),
         );
       }
+      em.system.emitRate = Math.min(em.system.emitRate, em.maxRate);
       this.setEmitterRunning(em, em.system.emitRate > 0);
     }
   }
@@ -445,8 +531,29 @@ export class ShipSocketRig {
     else em.system.stop();
   }
 
+  /**
+   * Hand over the smoke this ship has already laid, so it drifts and fades on
+   * its own instead of vanishing with the hull. Each released system frees
+   * itself when its last puff is gone; `into` lets the owner free them sooner.
+   */
+  releaseTrails(into: Set<ParticleSystem>): void {
+    for (let i = this.emitters.length - 1; i >= 0; i--) {
+      const { system, effect } = this.emitters[i]!;
+      if (!effect.base.smoke?.trail || system.particles.length === 0) continue;
+      system.emitter = (system.emitter as AbstractMesh).getAbsolutePosition().clone();
+      system.stop();
+      into.add(system);
+      system.onAnimationEnd = () => {
+        into.delete(system);
+        system.dispose(false);
+      };
+      this.emitters.splice(i, 1);
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
+    this.plumes?.dispose();
     for (const hp of this.hardpoints) hp.instance?.dispose();
     this.hardpoints.length = 0;
     // The radial sprite is scene-shared (ships, dust and explosion pools all

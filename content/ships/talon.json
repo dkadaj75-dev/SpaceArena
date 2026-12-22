@@ -57,9 +57,9 @@
       "id": "hp-wing-l",
       "transform": {
         "pos": [
-          -1,
-          -0.0526,
-          -0.9474
+          -0.3315,
+          -0.2392,
+          1.3926
         ]
       },
       "kind": "hardpoint",
@@ -76,9 +76,9 @@
       "id": "hp-wing-r",
       "transform": {
         "pos": [
-          1,
-          -0.0526,
-          -0.9474
+          0.3315,
+          -0.2392,
+          1.3926
         ]
       },
       "kind": "hardpoint",
@@ -165,9 +165,9 @@
       "id": "eng-l",
       "transform": {
         "pos": [
-          -0.1053,
-          -0.0737,
-          -1.9684
+          -0.06,
+          -0.0237,
+          -2.0517
         ],
         "rot": [
           0,
@@ -188,22 +188,16 @@
               0
             ],
             [
-              1,
-              120
-            ]
-          ]
-        },
-        {
-          "source": "boostActive",
-          "param": "speedMax",
-          "curve": [
+              0.1,
+              0
+            ],
             [
-              0,
-              8
+              0.4,
+              50
             ],
             [
               1,
-              16
+              90
             ]
           ]
         }
@@ -213,9 +207,9 @@
       "id": "eng-r",
       "transform": {
         "pos": [
-          0.1053,
-          -0.0737,
-          -1.9684
+          0.06,
+          -0.0237,
+          -2.0517
         ],
         "rot": [
           0,
@@ -236,22 +230,16 @@
               0
             ],
             [
-              1,
-              120
-            ]
-          ]
-        },
-        {
-          "source": "boostActive",
-          "param": "speedMax",
-          "curve": [
+              0.1,
+              0
+            ],
             [
-              0,
-              8
+              0.4,
+              50
             ],
             [
               1,
-              16
+              90
             ]
           ]
         }
@@ -294,8 +282,8 @@
       "transform": {
         "pos": [
           0,
-          -0.0737,
-          -2.1579
+          -0.0237,
+          -2.1
         ]
       },
       "kind": "emitter",
@@ -311,21 +299,7 @@
             ],
             [
               1,
-              140
-            ]
-          ]
-        },
-        {
-          "source": "speedFraction",
-          "param": "sizeMax",
-          "curve": [
-            [
-              0,
-              0.5
-            ],
-            [
-              1,
-              1
+              60
             ]
           ]
         }
@@ -380,17 +354,181 @@
       "accent": "#6ff2c8"
     },
     "model": "ships/talon_light_lod0.glb",
-    "modelScale": 4.11,
-    "modelRotationY": 0
+    "modelScale": 0.663,
+    "modelRotationY": 0,
+    "lods": [
+      {
+        "model": "ships/talon_light_lod1.glb",
+        "distance": 40
+      },
+      {
+        "model": "ships/talon_light_lod2.glb",
+        "distance": 90
+      }
+    ],
+    "exhaust": {
+      "preset": "ion",
+      "nozzles": [
+        {
+          "pos": [
+            0.0,
+            -0.0237,
+            -2.0517
+          ],
+          "radius": 0.1359,
+          "length": 1.7901
+        }
+      ]
+    },
+    "breakup": {
+      "model": "ships/talon_light_parts.glb",
+      "parts": [
+        {
+          "name": "Belly",
+          "offset": [
+            0.0,
+            -0.7624,
+            0.0
+          ]
+        },
+        {
+          "name": "Carapace",
+          "offset": [
+            0.0,
+            1.1271,
+            0.0
+          ]
+        },
+        {
+          "name": "Core",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "DorsalSpine",
+          "offset": [
+            0.0,
+            0.5304,
+            0.0
+          ]
+        },
+        {
+          "name": "Flank",
+          "offset": [
+            0.0,
+            -0.2321,
+            -0.0663
+          ]
+        },
+        {
+          "name": "FrameRails",
+          "offset": [
+            0.0,
+            0.8288,
+            0.0
+          ]
+        },
+        {
+          "name": "Hardpoint_L",
+          "offset": [
+            -0.4641,
+            -0.5635,
+            0.7956
+          ]
+        },
+        {
+          "name": "Hardpoint_R",
+          "offset": [
+            0.4641,
+            -0.5635,
+            0.7956
+          ]
+        },
+        {
+          "name": "RearDeck",
+          "offset": [
+            0.0,
+            0.7293,
+            -0.5967
+          ]
+        },
+        {
+          "name": "SideCowl",
+          "offset": [
+            0.0,
+            0.5635,
+            0.8619
+          ]
+        },
+        {
+          "name": "Skids",
+          "offset": [
+            0.0,
+            -1.1603,
+            0.0
+          ]
+        },
+        {
+          "name": "Thruster",
+          "offset": [
+            0.0,
+            0.0,
+            -0.9945
+          ]
+        },
+        {
+          "name": "Wing_L",
+          "offset": [
+            -0.7293,
+            0.1658,
+            0.0
+          ]
+        },
+        {
+          "name": "Wing_R",
+          "offset": [
+            0.7293,
+            0.1658,
+            0.0
+          ]
+        },
+        {
+          "name": "WingMech_L",
+          "offset": [
+            -0.7293,
+            -0.1658,
+            0.0
+          ]
+        },
+        {
+          "name": "WingMech_R",
+          "offset": [
+            0.7293,
+            -0.1658,
+            0.0
+          ]
+        }
+      ]
+    },
+    "emissiveGlow": {
+      "material": "ALIEN_INTERCEPTOR_ENGINE_GLOW",
+      "source": "throttle"
+    }
   },
   "skin": {
     "body": [
-      "material"
+      "ALIEN_INTERCEPTOR_SKIN"
     ],
     "propulsion": [
       "eng-l",
       "eng-r",
       "boost-plume"
+    ],
+    "emissive": [
+      "ALIEN_INTERCEPTOR_ENGINE_GLOW"
     ]
   },
   "collider": {

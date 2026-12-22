@@ -300,6 +300,17 @@ describe("scripted 60 s engagements — per-module energy regression bands", () 
   // module its own 55-point boost tank. A held trigger still costs nothing —
   // the curve is the emptiest module tank, and what spends tanks now is BOOST
   // (the engine reserve) and a raised shield.
+  //
+  // RE-RECORDED 2026-11-13 (brawler + support rows) for the owner's ship
+  // retune 81ffa50, whose `shield-mk1` went 40 → 150 capacity and 4 → 10
+  // recharge/s against an unchanged 4/s upkeep (plus rearmAbove /
+  // collapseCooldownSec made explicit). Both shield-carrying hulls ride
+  // shield-mk1, so their curves stop bottoming out: the deeper tank drains
+  // on upkeep without ever emptying inside the minute, and the floor that used to
+  // be 0 is now 0.404 (brawler) / 0.638 (support). The interceptor carries no
+  // shield and its rows did not move. (The same-day ×4 tanks on
+  // shield-mk2/mk3/skirmish are not fitted on any stock hull, so this bench
+  // does not see them.)
   it("interceptor, sustained brawl (both racks held, boost pulses)", () => {
     const t = runEngagement("ship.interceptor", SUSTAINED);
     // Since the engine module carries a boost tank, the light hull's curve is
@@ -323,16 +334,18 @@ describe("scripted 60 s engagements — per-module energy regression bands", () 
     const t = runEngagement("ship.brawler", SUSTAINED, "ship.interceptor");
     // Two tanks trade the minimum now: the shield (raised at t=3, drains on
     // upkeep, refills while down, raised again at t=24) and the engine's boost
-    // reserve during the pulse window.
-    expectWithinBand("brawler sustained energy", t.energy, [1, 0.579, 0.311, 1, 0.124, 0.743, 1]);
-    expectNear("brawler sustained energy floor", t.energyFloor, 0);
+    // reserve during the pulse window. Since the 150-point mk1 tank
+    // (2026-11-13) neither one empties: the shield drains slowly and the
+    // floor is no longer 0.
+    expectWithinBand("brawler sustained energy", t.energy, [1, 0.888, 0.646, 0.405, 0.98, 0.815, 0.573]);
+    expectNear("brawler sustained energy floor", t.energyFloor, 0.404);
     expect(t.hullLost).toBe(0);
   });
 
   it("support, sustained brawl (cool hull, deep tanks)", () => {
     const t = runEngagement("ship.support", SUSTAINED, "ship.interceptor");
-    expectWithinBand("support sustained energy", t.energy, [1, 0.744, 0.193, 0.598, 1, 0.579, 0.027]);
-    expectNear("support sustained energy floor", t.energyFloor, 0);
+    expectWithinBand("support sustained energy", t.energy, [1, 0.932, 0.785, 0.639, 1, 0.888, 0.741]);
+    expectNear("support sustained energy floor", t.energyFloor, 0.638);
     expect(t.hullLost).toBe(0);
   });
 
@@ -614,17 +627,36 @@ describe("TTK sanity bounds (default fittings, weapons hot)", () => {
   // crossed the floor and is now recorded in {@link BELOW_FLOOR}. The debt is
   // the ×2.4 interceptor rate profile, not the tick rate: the fix merely
   // stopped the tick grid from hiding ~5% of the profile's heat.
+  //
+  // RE-RECORDED 2026-11-13, for the owner's ship retune (81ffa50 "Update
+  // ships"): hull base +25% interceptor (120 → 150), +13% brawler (195 → 220),
+  // +21% support (145 → 175), and the interceptor's `core.combat.rateOfFire`
+  // profile cooled from kinetic 2.45 / energy 2.4 / hybrid 0.45 to 2.25 / 1.25 /
+  // 1.25. No defender raises its shield here, so the same-day shield-tank
+  // changes (mk1 150-point tank; mk2/mk3/skirmish ×4) do not touch the matrix.
+  // Every cell got SLOWER, and the rows separate by what moved on the attacker:
+  //
+  //  - The INTERCEPTOR row moves furthest (+77% to +154%). Its laser — the
+  //    whole of its bare-hull output alongside the missile — lost ~48% of its
+  //    rate, and the hybrid missile's tripled rate cannot make that up at a
+  //    multi-second warhead cycle. The mirror stacks that on the +25% light hull
+  //    (2.533 → 6.433) and climbs back OVER the floor: the "×2.4 rate profile"
+  //    debt recorded on 2026-08-24 is paid by the owner's own retune.
+  //  - The BRAWLER and SUPPORT rows move only by the defenders' new hull
+  //    (+4% to +25%; their own combat profiles are unchanged). Brawler > support
+  //    (2.5 → 2.75) also clears the floor and leaves {@link BELOW_FLOOR};
+  //    brawler > light (1.867 → 2.167) stays under it, still the cell to watch.
   const MATRIX: Array<[attacker: string, defender: string, range: number, recorded: number]> = [
-    // laser ×2 / missile ×3@¼ rate → cannon ×0.8 / laser ×1.3 → heat deleted → hull combat profiles → 60 Hz + authored cadence
-    ["ship.interceptor", "ship.interceptor", 22, 2.533], //   8.333 → 4.833 → 4.833 → 2.833 → 2.533  ⚠ under floor
-    ["ship.interceptor", "ship.brawler", 22, 6.333], //      16.1   → 11     → 10.133 → 6.333
-    ["ship.interceptor", "ship.support", 22, 4.7], //        10.133 →  9.933 →  8.033 → 4.7
-    ["ship.brawler", "ship.interceptor", 22, 1.867], //       3.367 →  3.233 →  1.533 → 1.867  ⚠ under floor
-    ["ship.brawler", "ship.brawler", 22, 3.5], //             9.467 →  9.333 →  3.167 → 3.5
-    ["ship.brawler", "ship.support", 22, 2.5], //             4.833 →  4.833 →  2     → 2.5    ⚠ under floor
-    ["ship.support", "ship.interceptor", 22, 4.833], //       6.433 →  4.833 →  4.833 → 4.833
-    ["ship.support", "ship.brawler", 22, 9.1], //            14.2   → 11     → 10.133 → 9.1
-    ["ship.support", "ship.support", 22, 7.133], //          10.133 →  8.033 →  8.033 → 7.133
+    // laser ×2 / missile ×3@¼ rate → cannon ×0.8 / laser ×1.3 → heat deleted → hull combat profiles → 60 Hz + authored cadence → owner ship retune 81ffa50
+    ["ship.interceptor", "ship.interceptor", 22, 6.433], //   8.333 → 4.833 → 4.833 → 2.833 → 2.533 → 6.433
+    ["ship.interceptor", "ship.brawler", 22, 11.233], //     16.1   → 11     → 10.133 → 6.333 → 11.233
+    ["ship.interceptor", "ship.support", 22, 8.833], //      10.133 →  9.933 →  8.033 → 4.7   → 8.833
+    ["ship.brawler", "ship.interceptor", 22, 2.167], //       3.367 →  3.233 →  1.533 → 1.867 → 2.167  ⚠ under floor
+    ["ship.brawler", "ship.brawler", 22, 3.65], //            9.467 →  9.333 →  3.167 → 3.5   → 3.65
+    ["ship.brawler", "ship.support", 22, 2.75], //            4.833 →  4.833 →  2     → 2.5   → 2.75
+    ["ship.support", "ship.interceptor", 22, 6.033], //       6.433 →  4.833 →  4.833 → 4.833 → 6.033
+    ["ship.support", "ship.brawler", 22, 10.533], //         14.2   → 11     → 10.133 → 9.1   → 10.533
+    ["ship.support", "ship.support", 22, 8.033], //          10.133 →  8.033 →  8.033 → 7.133 → 8.033
   ];
 
   /**
@@ -639,12 +671,10 @@ describe("TTK sanity bounds (default fittings, weapons hot)", () => {
    */
   const BELOW_FLOOR = new Set([
     "ship.brawler>ship.interceptor",
-    "ship.brawler>ship.support",
-    // 2026-08-24: crossed the floor when the cycle-timer residual fix put the
-    // ×2.4-rate interceptor profile on its authored cadence (see the matrix
-    // note above). The knob owed is the interceptor's `core.combat.rateOfFire`
-    // test profile, already recorded as intentionally hot on 2026-08-22.
-    "ship.interceptor>ship.interceptor",
+    // 2026-11-13: "ship.brawler>ship.support" (2.5 → 2.75 s) and
+    // "ship.interceptor>ship.interceptor" (2.533 → 6.433 s) DELETED — both
+    // climbed back over the floor with the owner's ship retune 81ffa50 (hulls
+    // up, the interceptor's rate profile cooled). Debt paid; see the matrix note.
   ]);
 
   it.each(MATRIX)("%s vs %s at %i units", (attacker, defender, range, recorded) => {

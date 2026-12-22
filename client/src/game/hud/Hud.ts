@@ -9,6 +9,7 @@ import type {
 } from "@space-arena/shared";
 import { createLogger } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
+import { findShip } from "../snapshotLookup.js";
 import { ModuleButtons } from "./ModuleButtons.js";
 import { VitalArcs } from "./VitalArcs.js";
 import { Minimap } from "./Minimap.js";
@@ -106,6 +107,8 @@ export class Hud {
   /** Match-start 3-2-1-GO numerals, driven by the sim-authoritative countdown. */
   private readonly countdown: CountdownOverlay;
   private readonly lobbyWaiting: LobbyWaitingOverlay;
+  /** Shown while the link to an online match is down (see {@link setReconnecting}). */
+  private readonly connectionNotice: HTMLDivElement;
   private readonly killAnnouncements: KillAnnouncements;
   private readonly killFeed: KillFeed;
   private readonly scoreboard: Scoreboard;
@@ -164,6 +167,12 @@ export class Hud {
     this.matchStatus = new MatchStatus(this.root, session);
     this.countdown = new CountdownOverlay(this.root, options.playSound ?? null);
     this.lobbyWaiting = new LobbyWaitingOverlay(this.root, configs);
+    this.connectionNotice = document.createElement("div");
+    this.connectionNotice.className = "hud-connection hud-frame";
+    this.connectionNotice.setAttribute("role", "alert");
+    this.connectionNotice.textContent = "Connection lost — reconnecting…";
+    this.connectionNotice.hidden = true;
+    this.root.appendChild(this.connectionNotice);
     this.killAnnouncements = new KillAnnouncements(this.root, playerId);
     this.killFeed = new KillFeed(this.root, session, playerId);
     this.scoreboard = new Scoreboard(this.root, session, callbacks);
@@ -270,16 +279,6 @@ export class Hud {
     }
   }
 
-  /** The flight layout currently driving the controls — debug hook / tests. */
-  get currentFlightLayout(): FlightHudLayout {
-    return this.flightLayout;
-  }
-
-  /** The layout currently driving the HUD — exposed for the one-thumb audit / debug hook. */
-  get currentLayout(): HudLayout {
-    return this.layout;
-  }
-
   /**
    * Call once per render frame after events have been drained for the frame.
    * `alpha` is the render loop's interpolation factor between `prev` and `cur`;
@@ -312,15 +311,14 @@ export class Hud {
     // The rail carries the weapon triggers now (2026-08-21), so it needs the same
     // live-and-alive gate the flight controls apply to themselves — a pilot who
     // dies mid-burst must not respawn with a bit still held down.
-    this.moduleButtons.setEnabled(
-      !presenting && cur.phase === "live" && cur.ships.some((s) => s.id === this.playerId),
-    );
+    const player = findShip(cur, this.playerId);
+    this.moduleButtons.setEnabled(!presenting && cur.phase === "live" && player !== undefined);
     this.moduleButtons.update(cur);
     this.minimap.update(cur, dtMs);
     this.matchStatus.update(cur);
     // Flag calls are phrased from the viewer's side, so the announcer needs to
     // know which team that is; it can change across a match (respawn, rejoin).
-    this.killAnnouncements.setPlayerTeam(cur.ships.find((s) => s.id === this.playerId)?.team ?? null);
+    this.killAnnouncements.setPlayerTeam(player?.team ?? null);
     this.countdown.update(cur, dtMs, this.playerId);
     this.lobbyWaiting.update(cur);
     this.notifications.update(dtMs);
@@ -329,6 +327,15 @@ export class Hud {
     this.resultsOverlay.update(cur, dtMs);
     this.killFeed.update(dtMs);
     this.scoreboard.update(cur);
+  }
+
+  /**
+   * Say that the link to the match is down, for as long as it is. Not a toast:
+   * those expire, and a frozen world with nothing on it explaining why reads as a
+   * crash.
+   */
+  setReconnecting(reconnecting: boolean): void {
+    this.connectionNotice.hidden = !reconnecting;
   }
 
   /** Direct toast for client-side feedback (e.g. rejected online orders). */

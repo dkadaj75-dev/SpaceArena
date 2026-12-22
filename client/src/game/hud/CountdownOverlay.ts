@@ -1,5 +1,6 @@
 import type { Snapshot } from "@space-arena/shared";
 import { HANGAR_LAUNCH_SOUNDS } from "../../audio/soundIds.js";
+import { findShip } from "../snapshotLookup.js";
 
 /**
  * How long the "GO" flash stays up after the countdown reaches zero, in ms. Not
@@ -66,7 +67,7 @@ export class CountdownOverlay {
     // The match's own 3-2-1, or — once live — this pilot's pad hold: a respawn
     // sits its launch hold out in the bay and gets the same three beats and GO.
     const ownHold = ownShipId === undefined ? 0
-      : cur.ships.find((s) => s.id === ownShipId)?.launchHold ?? 0;
+      : findShip(cur, ownShipId)?.launchHold ?? 0;
     const matchCountdown = cur.phase === "countdown" && cur.countdownRemaining > 0;
     const remaining = matchCountdown ? cur.countdownRemaining : ownHold;
     if (remaining > 0) {

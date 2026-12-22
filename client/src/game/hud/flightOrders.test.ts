@@ -341,4 +341,22 @@ describe("FlightOrderSender — weapon triggers", () => {
     }
     expect(h.orders).toHaveLength(2);
   });
+
+  it("restates an unchanged input once after a resync, still behind the rate floor", () => {
+    const h = harness();
+    h.feed({ throttle: 0.8 });
+    h.sender.resync();
+    h.tick(10);
+    h.feed({}); // inside minIntervalMs: due, not immediate
+    expect(h.orders).toHaveLength(1);
+    h.tick(POLICY.minIntervalMs);
+    h.feed({});
+    expect(h.orders).toHaveLength(2);
+    expect(h.orders[1]).toEqual({ ...NEUTRAL, throttle: 0.8 });
+    for (let i = 0; i < 60; i++) {
+      h.tick(16);
+      h.feed({});
+    }
+    expect(h.orders).toHaveLength(2); // once
+  });
 });

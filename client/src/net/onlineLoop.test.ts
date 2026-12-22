@@ -280,7 +280,7 @@ describe("a loop flown through the ONLINE path (wire + latency + reconciliation)
   });
 
   it("keeps the predicted attitude a legal wrapped angle throughout", () => {
-    // A `lerpHeading` result is deliberately unwrapped, so the correction has to
+    // Interpolated angles are deliberately unwrapped, so the correction has to
     // re-wrap or the predictor drifts off the circle and every consumer that
     // assumes (-PI, PI] — the codec included — starts clamping.
     const { rendered } = flyOnline({ pitchStick: 1, turn: 0.3, ticks: 600 });

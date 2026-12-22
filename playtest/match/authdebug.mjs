@@ -1,4 +1,4 @@
-import { launchBrowser, openClient, dismissFullscreen, settle, shot, sleep, centreOf } from "./rig.mjs";
+import { launchBrowser, openClient, dismissFullscreen, shot, sleep, centreOf } from "./rig.mjs";
 
 const browser = await launchBrowser();
 const A = await openClient(browser, "authdebug");

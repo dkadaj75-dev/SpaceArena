@@ -1,5 +1,3 @@
-import { angleDeltaTo } from "./chaseCamera.js";
-
 /**
  * BUBBLE.md §C — the view layer's orientation conventions, as pure math so they
  * are testable without a scene.
@@ -41,17 +39,6 @@ export function meshPitchFor(pitch: number): number {
 }
 
 /**
- * Signed turn rate (rad/s) between two snapshots of one ship's heading, taking
- * the short way round so a wrap past ±π reads as a small turn instead of a
- * violent one. `dtSec <= 0` (the same snapshot twice, a paused sim) reports 0 —
- * callers that would rather hold the last bank check `dtSec` themselves.
- */
-export function headingRatePerSec(prevHeading: number, curHeading: number, dtSec: number): number {
-  if (dtSec <= 0) return 0;
-  return angleDeltaTo(prevHeading, curHeading) / dtSec;
-}
-
-/**
  * Visual bank angle for a ship turning at `ratePerSec` (radians of roll).
  *
  * Derived from the OBSERVED rotation rather than from stick input, so it reads
@@ -80,7 +67,7 @@ export function bankRollFor(ratePerSec: number, maxRad: number, referenceRateRad
 /**
  * Frame-rate-independent exponential approach of the drawn roll toward the bank
  * the current turn rate asks for. Same `1 − (1 − lag)^(dt·60)` curve the camera
- * follow and `chaseCamera.approachPitch` use; roll does not wrap (it is bounded
+ * follow uses; roll does not wrap (it is bounded
  * by `maxRad`), so this is a plain linear approach. `lag >= 1` snaps.
  */
 export function approachRoll(current: number, target: number, lag: number, dtSec: number): number {

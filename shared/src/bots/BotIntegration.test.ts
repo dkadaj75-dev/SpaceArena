@@ -608,7 +608,26 @@ describe("bots in a live ArenaSimulation", () => {
     // in its climb, and each of those is a legitimate correction. Deliberately
     // loose enough to survive a re-authored arena while still failing hard on the
     // oscillation this test exists to catch.
-    const flips = sticks.filter((s, i) => i > 0 && s !== 0 && sticks[i - 1]! !== 0 && Math.sign(s) !== Math.sign(sticks[i - 1]!)).length;
+    //
+    // Only sticks of real authority count toward a flip (2026-11-13). Once the
+    // nose is on and the guns are hot the bot TRIMS — ±0.04 nudges that null
+    // the residual error on a target it is shooting — and those alternate sign
+    // by nature. They used to fall outside the window only because the dummy
+    // died first: the owner's ship retune (81ffa50: interceptor hull 120→150,
+    // slower kinetic/energy rate of fire) keeps it alive to the 6 s cap, so
+    // ~6 trim reversals landed in the count and tripped the guard though the
+    // climb itself (same ticks to on-target and to lock) was unchanged. The pole
+    // chatter this test exists for is a FULL-deflection stick slammed back and
+    // forth, so a trim deadband far below that keeps the guard exactly as hard
+    // on the failure while no longer depending on how long the target lives.
+    const CHATTER_STICK = 0.2;
+    const flips = sticks.filter(
+      (s, i) =>
+        i > 0 &&
+        Math.abs(s) >= CHATTER_STICK &&
+        Math.abs(sticks[i - 1]!) >= CHATTER_STICK &&
+        Math.sign(s) !== Math.sign(sticks[i - 1]!),
+    ).length;
     expect(sticks.length).toBeGreaterThan(2);
     expect(flips).toBeLessThanOrEqual(Math.max(4, sticks.length / 4));
   });

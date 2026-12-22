@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AudioManager, VOLUME_MASTER_KEY, VOLUME_MUSIC_KEY, VOLUME_SFX_KEY } from "./AudioManager.js";
-import { SAMPLED_SOUND_IDS, SOUND_SAMPLES } from "./samples.js";
+import { SAMPLED_SOUND_IDS, SOUND_SAMPLES, sampleFiles } from "./samples.js";
 import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "./soundIds.js";
 import { SOUND_IDS, SOUND_SYNTHS } from "./synths.js";
 
@@ -58,6 +60,7 @@ class FakeContext {
   createBufferSource(): Record<string, unknown> {
     const source = this.node("bufferSource", {
       buffer: null,
+      playbackRate: param(1),
       start: (t: number) => this.started.push(`buf@${t}`),
       stop: (t?: number) => this.stopped.push(`buf@${t ?? 0}`),
     });
@@ -75,6 +78,20 @@ class FakeContext {
 
   createBiquadFilter(): Record<string, unknown> {
     return this.node("biquad", { type: "lowpass", frequency: param(1000), Q: param(1) });
+  }
+
+  createStereoPanner(): Record<string, unknown> {
+    const panner = this.node("panner", { pan: param(0) });
+    this.panners.push(panner as unknown as { pan: FakeParam });
+    return panner;
+  }
+
+  panners: { pan: FakeParam }[] = [];
+
+  createDynamicsCompressor(): Record<string, unknown> {
+    return this.node("compressor", {
+      threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(),
+    });
   }
 
   createBuffer(_channels: number, length: number, _rate: number): { getChannelData: () => Float32Array } {
@@ -271,15 +288,15 @@ describe("AudioManager", () => {
     h.audio.unlock();
     // kinetic_fire is sampled, but the default loader never resolves.
     expect(h.audio.play("kinetic_fire")).toBe(true);
-    expect(h.requested).toEqual([SOUND_SAMPLES["kinetic_fire"]!.src]);
+    expect(h.requested).toEqual(sampleFiles(SOUND_SAMPLES["kinetic_fire"]!));
     expect(h.audio.isSampleLoaded("kinetic_fire")).toBe(false);
     // The synth's own oscillator + noise burst, not a decoded buffer.
     expect(h.ctx.count("oscillator")).toBeGreaterThan(0);
     expect(h.ctx.bufferSources.some((s) => (s["buffer"] as { kind?: string })?.kind === "decoded")).toBe(false);
-    // ...and the file is only ever asked for once, however often we fire.
+    // ...and each take is only ever asked for once, however often we fire.
     h.advance(1000);
     expect(h.audio.play("kinetic_fire")).toBe(true);
-    expect(h.requested).toHaveLength(1);
+    expect(h.requested).toHaveLength(SOUND_SAMPLES["kinetic_fire"]!.takes!);
   });
 
   it("stays on the synth forever when the sample fails to load", async () => {
@@ -290,7 +307,7 @@ describe("AudioManager", () => {
     expect(broken.audio.isSampleLoaded("kinetic_fire")).toBe(false);
     broken.advance(1000);
     expect(broken.audio.play("kinetic_fire")).toBe(true); // audible, just synthesized
-    expect(broken.requested).toHaveLength(1); // a dead file is not re-fetched every shot
+    expect(broken.requested).toHaveLength(SOUND_SAMPLES["kinetic_fire"]!.takes!); // a dead file is not re-fetched every shot
   });
 
   it("plays the decoded sample through the same per-voice gain once it is ready", async () => {
@@ -392,9 +409,85 @@ describe("AudioManager", () => {
   it("keeps a synth fallback registered for every sampled id", () => {
     expect(SAMPLED_SOUND_IDS.length).toBeGreaterThan(0);
     for (const id of SAMPLED_SOUND_IDS) {
-      expect(SOUND_SYNTHS[id], `sampled id ${id} needs a synth fallback`).toBeTypeOf("function");
-      expect(SOUND_SAMPLES[id]!.src).toMatch(/^content\/sounds\/.+\.(wav|mp3)$/);
+      const spec = SOUND_SAMPLES[id]!;
+      // A bed only ever loops, so there is no one-shot for a synth to stand in for.
+      if (!spec.bed) expect(SOUND_SYNTHS[id], `sampled id ${id} needs a synth fallback`).toBeTypeOf("function");
+      expect(spec.src).toMatch(/^content\/sounds\/.+\.(wav|mp3)$/);
+      for (const src of sampleFiles(spec)) {
+        expect(existsSync(path.resolve(import.meta.dirname, "../../..", src)), `${src} is missing`).toBe(true);
+      }
     }
+  });
+
+  it("gives every synthesized id an authored recording", () => {
+    expect(SOUND_IDS.filter((id) => !SOUND_SAMPLES[id])).toEqual([]);
+  });
+
+  it("plays a file named directly by content, and refuses paths outside content/sounds", async () => {
+    const h2 = makeAudio({}, new FakeStorage(), loadsInstantly);
+    h2.audio.unlock();
+    h2.audio.play("sounds/laser.ogg"); // no synth: the first call only starts the load
+    await settle();
+    h2.advance(1000);
+    expect(h2.audio.play("sounds/laser.ogg")).toBe(true);
+    expect(h2.requested).toEqual(["content/sounds/laser.ogg"]);
+    expect(h2.audio.unknownIdCount).toBe(0);
+    expect(h2.audio.play("sounds/../ships/x.ogg")).toBe(false);
+    expect(h2.audio.unknownIdCount).toBe(1);
+  });
+
+  it("routes a placed sound through a muffling filter and panner, and a cockpit one through neither", () => {
+    h.audio.unlock();
+    h.audio.play("countdown_tick");
+    expect(h.ctx.panners).toHaveLength(0);
+    h.audio.play("lock_acquired", 1, { muffle: 1, pan: -0.5 });
+    expect(h.ctx.panners.map((p) => p.pan.value)).toEqual([-0.5]);
+    expect(h.ctx.count("biquad")).toBe(1);
+  });
+
+  it("preloads every sample once unlocked, and nothing while muted", () => {
+    h.audio.preload();
+    expect(h.requested).toHaveLength(0);
+    h.audio.unlock();
+    h.audio.preload();
+    h.audio.preload();
+    const files = Object.values(SOUND_SAMPLES).flatMap(sampleFiles);
+    expect([...h.requested].sort()).toEqual(files.sort());
+    const muted = makeAudio();
+    muted.audio.setSfxVolume(0);
+    muted.audio.unlock();
+    muted.audio.preload();
+    expect(muted.requested).toHaveLength(0);
+  });
+
+  it("never plays the same take twice running, and survives a missing take", async () => {
+    const takes = SOUND_SAMPLES["laser_fire"]!.takes!;
+    const h2 = makeAudio({ maxVoices: 99 }, new FakeStorage(), (src) =>
+      src.includes("_1.") ? Promise.reject(new Error("404")) : loadsInstantly(),
+    );
+    h2.audio.unlock();
+    h2.audio.play("laser_fire");
+    await settle();
+    const played: unknown[] = [];
+    for (let i = 0; i < 40; i++) {
+      h2.advance(100);
+      expect(h2.audio.play("laser_fire")).toBe(true);
+      played.push(h2.ctx.bufferSources.at(-1)!["buffer"]);
+    }
+    expect(new Set(played).size).toBe(takes - 1);
+    for (let i = 1; i < played.length; i++) expect(played[i]).not.toBe(played[i - 1]);
+  });
+
+  it("bends a running loop's pitch without restarting it", async () => {
+    const h2 = makeAudio({}, new FakeStorage(), loadsInstantly);
+    h2.audio.unlock();
+    h2.audio.playLoop("engine", "engine_hum", 0.3);
+    await settle();
+    h2.audio.playLoop("engine", "engine_hum", 0.3, undefined, 0.9);
+    const count = h2.ctx.bufferSources.length;
+    h2.audio.playLoop("engine", "engine_hum", 0.3, undefined, 1.2);
+    expect(h2.ctx.bufferSources).toHaveLength(count);
+    expect((h2.ctx.bufferSources.at(-1)!["playbackRate"] as FakeParam).value).toBe(1.2);
   });
 
   it("builds a working node graph for every registered sound id", () => {

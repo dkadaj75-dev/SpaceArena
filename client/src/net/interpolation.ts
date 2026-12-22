@@ -7,13 +7,6 @@ import {
   type FrameAttitude,
 } from "@space-arena/shared";
 
-export function lerpHeading(a: number, b: number, t: number): number {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2;
-  if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * t;
-}
-
 /**
  * Phase of `renderTime` inside the segment `[a, b]`, clamped to 0..1.
  *
@@ -87,10 +80,6 @@ export function bracket<T extends { time: number }>(items: readonly T[], renderT
   const last = items[items.length - 1]!;
   const prev = items[items.length - 2]!;
   return [prev, last, 1, Math.min(renderTime - last.time, MAX_EXTRAPOLATION_MS)];
-}
-
-export function decayCorrection(offset: number, dtSeconds: number, rate: number, snapDistance = 3): number {
-  return Math.abs(offset) > snapDistance ? 0 : offset * Math.exp(-rate * dtSeconds);
 }
 
 /** Mutable 3-vector, shape-compatible with snapshot `pos` objects. */
@@ -637,8 +626,7 @@ const RESIDUAL_EPSILON = 0.001;
  * different position: a respawn, a bounce off a rock the extrapolation flew
  * straight through, a teleport. Blending across it would drag the hull through
  * the arena for half a second, so it is dropped outright and the ship appears
- * where the server says it is — the same judgement `decayCorrection` makes with
- * its `snapDistance`, and for the same reason.
+ * where the server says it is.
  */
 const RESIDUAL_SNAP_DISTANCE = 12;
 

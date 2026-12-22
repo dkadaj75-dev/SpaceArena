@@ -1,6 +1,7 @@
-import type { ConfigService, EntityId, EventBus, ConfigEvents, ModuleConfig, ModuleFamily, ModuleSnapshot, ShipSnapshot, Snapshot, ModuleState, ThemeConfig } from "@space-arena/shared";
+import type { ConfigService, EntityId, EventBus, ConfigEvents, ModuleConfig, ModuleFamily, ModuleSnapshot, Snapshot, ModuleState, ThemeConfig } from "@space-arena/shared";
 import { abilityOf, createLogger, isInternalFamily } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
+import { findShip } from "../snapshotLookup.js";
 import { HUD_CONTROL_ATTR } from "../inputGuards.js";
 import { resolveHudLayout, type HudLayout } from "./hudLayout.js";
 import { anchoredOffset, type FlightHudLayout } from "./flightHudLayout.js";
@@ -87,9 +88,17 @@ export function moduleSlotTypeLabel(
  * snapshot, so the left cluster is one cluster even though three objects draw it.
  */
 export interface HudSlotCounts {
-  /** Right cluster: every fitted weapon. */
+  /**
+   * Right cluster: every HARDPOINT ACTION — each fitted weapon and, since
+   * 2026-11-13, each fitted shield (see {@link isRightClusterModule}). The
+   * field keeps its name because the cluster does: `"weapons"` is the right
+   * thumb's side, not a promise that every button on it is a trigger.
+   */
   weapons: number;
-  /** Left cluster: deployables that get their own module button. */
+  /**
+   * Left cluster: core/utility modules that get their own module button
+   * (support pulses, slowing rays, …). Shields left this count on 2026-11-13.
+   */
   utilityModules: number;
   /** BOOST's index inside the utility cluster, or null when none is fitted. */
   boostSlot: number | null;
@@ -98,7 +107,8 @@ export interface HudSlotCounts {
   /** Total left-cluster slots — what the diameter ramp is fed. */
   utilities: number;
   /**
-   * `hardpointIndex` → the circle that WEAPON owns in the right cluster.
+   * `hardpointIndex` → the circle that weapon or shield owns in the right
+   * cluster, numbered in hardpoint order across both kinds.
    *
    * See {@link HudSlotCounts.utilitySlots} for why the assignment lives here
    * rather than in the widget that draws it.
@@ -157,6 +167,37 @@ export function isBoostModule(cfg: Pick<ModuleConfig, "family" | "boost"> | unde
 }
 
 /**
+ * Whether a buttonable module's circle lives in the RIGHT cluster.
+ *
+ * GEOMETRY only (owner request, 2026-11-13). The right thumb carries the
+ * HARDPOINT ACTIONS — every weapon (a `fire` block) and every shield, because a
+ * shield is a hardpoint mount like the guns beside it and the owner wants it
+ * under the same thumb. The left thumb keeps the core/utility modules, then
+ * BOOST, then JETTISON.
+ *
+ * This is deliberately NOT the behaviour predicate. Whether a button is a
+ * TRIGGER (press-and-hold, a bit in the flight order's mask) or a TAP (one
+ * `moduleToggle` order) is still `cfg.fire !== undefined` — `isWeapon` in
+ * {@link ModuleButtons} — as is the weapon-only `unpowered` reading. A shield on
+ * the right cluster is still a toggle: it must never enter the trigger mask,
+ * which the sim would read as "fire hardpoint N" on a module that cannot fire.
+ *
+ * The shield test is the family, with the `mitigation` block as a backstop: every
+ * shipped shield authors both, but the block is what makes a module a shield to
+ * the sim, so a future shield that forgot its family still lands with the rest.
+ *
+ * Used at EVERY geometry site — the slot assignment in
+ * {@link resolveHudSlotCounts}, the side pick and DOM order in the rail's
+ * rebuild — because two predicates for one split is how controls end up
+ * sharing a circle (see {@link HudSlotCounts.utilitySlots}).
+ */
+export function isRightClusterModule(
+  cfg: Pick<ModuleConfig, "family" | "fire" | "mitigation"> | undefined,
+): boolean {
+  return cfg?.fire !== undefined || cfg?.family === "shield" || cfg?.mitigation !== undefined;
+}
+
+/**
  * Resolve {@link HudSlotCounts} for one ship's fitting. Pure over the configs.
  *
  * THE ONLY PLACE a circle is assigned. Every widget on either cluster — the
@@ -181,7 +222,7 @@ export function resolveHudSlotCounts(
     if (isBoostModule(cfg)) hasBoost = true;
     if (cfg?.jettison) hasJettison = true;
     if (!isButtonableFamily(cfg?.family)) continue;
-    (cfg?.fire !== undefined ? weaponHardpoints : utilityHardpoints).push(m.hardpointIndex);
+    (isRightClusterModule(cfg) ? weaponHardpoints : utilityHardpoints).push(m.hardpointIndex);
   }
   weaponHardpoints.sort(ascending);
   utilityHardpoints.sort(ascending);
@@ -283,8 +324,14 @@ interface ButtonEntry {
  *
  * Two clusters, one per thumb, both packed into their bottom corner:
  *
- *  - **right — every weapon hardpoint**, in hardpoint order;
- *  - **left — every utilitarian skill**: deployables, then BOOST, then JETTISON.
+ *  - **right — every hardpoint action**: weapons and (since 2026-11-13) shields,
+ *    interleaved in hardpoint order — see {@link isRightClusterModule};
+ *  - **left — every core/utility skill**: deployables, then BOOST, then JETTISON.
+ *
+ * Which cluster a button sits in says nothing about how it behaves. A weapon is
+ * a TRIGGER wherever it is drawn and a shield stays a TAP toggle even though it
+ * now sits among the triggers — the `trigger` class, not the side, is what the
+ * theme and the input code key off.
  *
  * Inside a cluster every button is the SAME circle, sized by that side's mount
  * count ({@link import("./slotCluster.js").slotSizePx}) and placed in staggered
@@ -309,7 +356,12 @@ export class ModuleButtons {
   private entries = new Map<number, ButtonEntry>();
   /** Build order: the weapon cluster's slots, then the utility cluster's. */
   private ordered: ButtonEntry[] = [];
-  private builtForModuleCount = -1;
+  /**
+   * False until the first {@link rebuild}. The fitting check in {@link update}
+   * compares against {@link entries}, and an empty map would otherwise "match" a
+   * first snapshot that carries no buttonable module at all.
+   */
+  private built = false;
   /** Left-cluster slots taken by BOOST/JETTISON, which this component does not draw. */
   private utilityExtras = 0;
   /**
@@ -465,16 +517,14 @@ export class ModuleButtons {
 
   update(cur: Snapshot): void {
     // Indexed scan, not `Array.find` — per-frame hot path, no closure.
-    const ship = findShipSnapshot(cur, this.playerId);
+    const ship = findShip(cur, this.playerId);
     if (!ship) return;
 
-    // Module count only changes on a fresh spawn (fitting is fixed for the
-    // match), so this cheap length check is enough to detect a rebuild is
-    // needed — the per-module work below stays keyed by hardpointIndex.
-    const counts = resolveHudSlotCounts(this.configs, ship.modules);
-    const buttonable = counts.weapons + counts.utilityModules;
-    if (buttonable !== this.builtForModuleCount || counts.utilities - counts.utilityModules !== this.utilityExtras) {
-      this.rebuild(ship.modules, counts);
+    // Rebuild on any change to the fitting's IDENTITY, not merely its size —
+    // see `matchesBuiltFitting`. Resolving the counts only on a mismatch also
+    // keeps the steady-state frame free of the Maps that resolution allocates.
+    if (!this.matchesBuiltFitting(ship.modules)) {
+      this.rebuild(ship.modules, resolveHudSlotCounts(this.configs, ship.modules));
     }
 
     for (const m of ship.modules) {
@@ -623,6 +673,42 @@ export class ModuleButtons {
     }
   }
 
+  /**
+   * Whether `modules` is the fitting the current buttons were built for: the
+   * same `hardpointIndex → moduleId` pairs on every buttonable module, and the
+   * same number of BOOST/JETTISON extras on the left cluster.
+   *
+   * Replaces a COUNT check (2026-11-13). Counting buttonable modules per frame
+   * caught a fitting that grew or shrank but not one that was REDISTRIBUTED at
+   * an equal total — a respawn that swaps a shield for a gun, or moves a module
+   * to another hardpoint, kept the old buttons on their old sides and circles,
+   * wired to whatever hardpoint they were built for. Every slot assignment is a
+   * function of these pairs ({@link resolveHudSlotCounts}), so comparing the
+   * pairs is comparing everything the layout depends on.
+   *
+   * Pairwise against {@link entries} — which already holds exactly the built
+   * `hardpointIndex → moduleId` map — rather than against a composed signature
+   * string, so the per-frame check allocates nothing. Order-insensitive, as it
+   * must be: a snapshot's `modules` is sparse-safe but not order-safe.
+   */
+  private matchesBuiltFitting(modules: readonly ModuleSnapshot[]): boolean {
+    if (!this.built) return false;
+    let buttonable = 0;
+    let hasBoost = false;
+    let hasJettison = false;
+    for (let i = 0; i < modules.length; i++) {
+      const m = modules[i]!;
+      const cfg = this.configs.get<ModuleConfig>("module", m.moduleId);
+      if (isBoostModule(cfg)) hasBoost = true;
+      if (cfg?.jettison) hasJettison = true;
+      if (!isButtonableFamily(cfg?.family)) continue;
+      buttonable++;
+      if (this.entries.get(m.hardpointIndex)?.moduleId !== m.moduleId) return false;
+    }
+    if (buttonable !== this.entries.size) return false;
+    return (hasBoost ? 1 : 0) + (hasJettison ? 1 : 0) === this.utilityExtras;
+  }
+
   private rebuild(modules: readonly ModuleSnapshot[], counts: HudSlotCounts): void {
     // Old buttons are about to be discarded; drop anything they were holding, or
     // a respawn with a different fitting could leave a phantom bit set.
@@ -637,30 +723,36 @@ export class ModuleButtons {
     this.entries = new Map(
       [...modules]
         .filter((m) => isButtonableFamily(this.configs.get<ModuleConfig>("module", m.moduleId)?.family))
-        // Weapons first so the DOM order matches the way the clusters read
-        // (right cluster, then left); equal kinds stay in hardpoint order so a
-        // fitting never shuffles mid-match.
+        // Right-cluster modules first so the DOM order matches the way the
+        // clusters read (right cluster, then left); equal sides stay in
+        // hardpoint order so a fitting never shuffles mid-match. Same predicate
+        // as the slot assignment, so DOM order and circle numbering agree.
         .sort((a, b) => {
-          const aWeapon = this.configs.get<ModuleConfig>("module", a.moduleId)?.fire ? 0 : 1;
-          const bWeapon = this.configs.get<ModuleConfig>("module", b.moduleId)?.fire ? 0 : 1;
-          return aWeapon - bWeapon || a.hardpointIndex - b.hardpointIndex;
+          const aRight = isRightClusterModule(this.configs.get<ModuleConfig>("module", a.moduleId)) ? 0 : 1;
+          const bRight = isRightClusterModule(this.configs.get<ModuleConfig>("module", b.moduleId)) ? 0 : 1;
+          return aRight - bRight || a.hardpointIndex - b.hardpointIndex;
         })
         .map((m) => {
         const hardpointIndex = m.hardpointIndex;
         const moduleId = m.moduleId;
         const cfg = this.configs.get<ModuleConfig>("module", moduleId);
         if (!cfg) log.warn(`unknown module config ${moduleId}`);
+        // BEHAVIOUR: trigger (hold, mask bit) vs tap (one moduleToggle). Only a
+        // module that can fire is a trigger — a shield is not, wherever it sits.
         const isWeapon = cfg?.fire !== undefined;
-        const side: SlotSide = isWeapon ? "weapons" : "utilities";
+        // GEOMETRY: which thumb. Weapons AND shields go right (2026-11-13); see
+        // `isRightClusterModule` for why the two questions stay separate.
+        const isRight = isRightClusterModule(cfg);
+        const side: SlotSide = isRight ? "weapons" : "utilities";
         // Looked UP, never counted here: the circle a fitted module owns is
         // decided once, in `resolveHudSlotCounts`, alongside BOOST's and
         // JETTISON's. A local counter is how a shield ended up sharing a circle
         // with one of them. The `??` is unreachable for a module that passed
         // the same filter the counts used, and exists only so a future
         // divergence lands on an unused circle rather than on someone else's.
-        const assigned = (isWeapon ? counts.weaponSlots : counts.utilitySlots).get(hardpointIndex);
+        const assigned = (isRight ? counts.weaponSlots : counts.utilitySlots).get(hardpointIndex);
         if (assigned === undefined) log.warn(`no HUD slot resolved for hardpoint ${hardpointIndex} (${moduleId})`);
-        const slotIndex = assigned ?? (isWeapon ? counts.weapons : counts.utilities);
+        const slotIndex = assigned ?? (isRight ? counts.weapons : counts.utilities);
 
         const btn = document.createElement("div");
         btn.className = "hud-module-btn hud-slot-btn hex-action";
@@ -806,7 +898,7 @@ export class ModuleButtons {
         return [hardpointIndex, entry] as const;
       }),
     );
-    this.builtForModuleCount = this.entries.size;
+    this.built = true;
     this.position();
   }
 
@@ -850,9 +942,4 @@ export function formatRemainingSec(seconds: number): string {
 
 function resourcePct(value: number, capacity: number): number {
   return capacity > 0 ? Math.max(0, Math.min(100, Math.round((100 * value) / capacity))) : 0;
-}
-
-function findShipSnapshot(snap: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snap.ships.length; i++) if (snap.ships[i]!.id === id) return snap.ships[i];
-  return undefined;
 }

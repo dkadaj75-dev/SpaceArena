@@ -19,6 +19,8 @@ const log = createLogger("ServerHealth");
 
 /** Default probe budget. Long enough for a cold container, short enough to feel like a check. */
 export const DEFAULT_HEALTH_TIMEOUT_MS = 3500;
+/** The budget is spent in this many slices — see {@link checkServerHealth}. */
+const TIMEOUT_SLICES = 10;
 
 export interface ServerHealth {
   /** True only when the server answered 2xx with a parseable body. */
@@ -53,15 +55,34 @@ interface HealthBody {
  * storage being blocked just means a fresh id per page load.
  */
 const CLIENT_ID_KEY = "sa.clientId";
+
+/**
+ * A fresh random id that works in INSECURE contexts too. `crypto.randomUUID`
+ * exists only in secure contexts (https, localhost) — a phone opening the dev
+ * build at `http://<LAN-IP>:5173` has no such function, and calling it threw
+ * inside the health probe's own try block, which reported the server as
+ * unreachable and silently routed every launch to the offline game.
+ * `getRandomValues` is available everywhere; `Math.random` is the last resort
+ * (the id only feeds a presence counter, it is not a secret).
+ */
+function newClientId(): string {
+  const c: Crypto | undefined = globalThis.crypto;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof c?.getRandomValues === "function") c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function presenceClientId(): string {
   try {
     const existing = localStorage.getItem(CLIENT_ID_KEY);
     if (existing) return existing;
-    const fresh = crypto.randomUUID();
+    const fresh = newClientId();
     localStorage.setItem(CLIENT_ID_KEY, fresh);
     return fresh;
   } catch {
-    return crypto.randomUUID();
+    return newClientId();
   }
 }
 
@@ -124,6 +145,13 @@ export class ServerHealthState {
  * The timeout is enforced with an `AbortController` rather than a racing
  * `Promise`, so a dead TCP connect does not leave a request in flight for the
  * rest of the session behind a resolved promise.
+ *
+ * The budget is counted in slices, not as one deadline, so that only time the
+ * PAGE was responsive counts against the server. The lobby probes as it appears,
+ * right after an arena was torn down and the menu scene built; one long stall
+ * there used to run the whole deadline out with the answer already waiting to be
+ * read, and a healthy server was reported offline. A stalled page fires a single
+ * late tick, however long it was stalled for.
  */
 export async function checkServerHealth(options: HealthProbeOptions = {}): Promise<ServerHealth> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS;
@@ -134,7 +162,10 @@ export async function checkServerHealth(options: HealthProbeOptions = {}): Promi
   }
 
   const controller = typeof AbortController === "function" ? new AbortController() : null;
-  const timer = setTimeout(() => controller?.abort(), timeoutMs);
+  let slicesLeft = TIMEOUT_SLICES;
+  const timer = setInterval(() => {
+    if (--slicesLeft <= 0) controller?.abort();
+  }, timeoutMs / TIMEOUT_SLICES);
   try {
     const res = await doFetch(url, {
       method: "GET",
@@ -167,7 +198,7 @@ export async function checkServerHealth(options: HealthProbeOptions = {}): Promi
       detail: aborted ? `no answer within ${Math.round(timeoutMs / 100) / 10} s` : "could not be reached",
     };
   } finally {
-    clearTimeout(timer);
+    clearInterval(timer);
   }
 }
 
@@ -189,6 +220,9 @@ export function looksLikeServerUnreachable(err: unknown): boolean {
     // Anything carrying an HTTP status came back from a live server.
     return false;
   }
+  // Colyseus joins over XMLHttpRequest and rejects with the raw DOM event when
+  // nothing answers — no message to match on, and nothing a live server sends.
+  if (typeof Event === "function" && err instanceof Event) return true;
   const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
   return /networkerror|failed to fetch|fetch failed|load failed|network request failed|econnrefused|err_connection|err_network|err_name_not_resolved|net::|timed? ?out|abort/i.test(
     message,

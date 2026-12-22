@@ -6,10 +6,8 @@ import {
   cosmeticSchema,
   cosmeticSwatch,
   baseCosmeticIdFor,
-  isTextureSkin,
   skinEmissiveFor,
   skinSwapsAnyTexture,
-  skinTextureFor,
   type CosmeticConfig,
 } from "./cosmetic.js";
 import { shipEmissiveGap, type ShipSkinWiring } from "./skin.js";
@@ -171,9 +169,8 @@ function pack(draft: Record<string, unknown>): Record<string, unknown> {
 describe("texture skins", () => {
   it("accepts a pack of authored images", () => {
     const parsed = cosmeticSchema.parse(PACK);
-    expect(isTextureSkin(parsed)).toBe(true);
-    expect(skinTextureFor(parsed, "body")).toBe("ships/textures/talon/ash/body.png");
-    expect(skinTextureFor(parsed, "wings")).toBeUndefined();
+    expect(parsed.kind).toBe("skin");
+    expect(parsed.textures?.body).toBe("ships/textures/talon/ash/body.png");
   });
 
   it("accepts an EMPTY pack — a skin is scaffolded before it is painted", () => {

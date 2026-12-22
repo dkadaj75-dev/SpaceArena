@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { persistEditorConfig, removeEditorConfig } from "../shared/src/content/editorPersistence.js";
+import { stripStylesheetComments } from "./src/build/stylesheetComments.js";
 import { MAX_UPLOAD_BYTES, uploadEditorModel } from "./src/editor/editorUploadModel.js";
 
 // Repo-root content/ directory (client/ is one level down).
@@ -243,6 +244,19 @@ function contentPipelinePlugin(): Plugin {
   };
 }
 
+/** Keeps the comments in our CSS-in-TypeScript out of the shipped bundle. */
+function stylesheetCommentsPlugin(): Plugin {
+  return {
+    name: "space-arena:stylesheet-comments",
+    apply: "build",
+    transform(code, id) {
+      if (!/\/client\/src\/.+\.ts$/.test(id)) return null;
+      const stripped = stripStylesheetComments(code, (source) => this.parse(source));
+      return stripped === null ? null : { code: stripped, map: null };
+    },
+  };
+}
+
 function isSaveRequest(value: unknown): value is { path: string; json: unknown } {
   return typeof value === "object" && value !== null && typeof (value as { path?: unknown }).path === "string" && "json" in value;
 }
@@ -335,6 +349,7 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     contentPipelinePlugin(),
+    stylesheetCommentsPlugin(),
     VitePWA({
       // Off in dev: a service worker caching a Vite dev server is a debugging
       // nightmare, and the content hot-reload pipeline above would fight it.

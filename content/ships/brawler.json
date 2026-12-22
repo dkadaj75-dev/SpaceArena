@@ -45,9 +45,9 @@
       "id": "hp-nose-l",
       "transform": {
         "pos": [
-          -1.2992,
-          0.1,
-          -0.2471
+          -0.9263,
+          -0.1878,
+          1.2
         ],
         "rot": [
           0,
@@ -70,9 +70,9 @@
       "id": "hp-nose-r",
       "transform": {
         "pos": [
-          1.1908,
-          0.1,
-          -0.3582
+          0.9263,
+          -0.1878,
+          1.2
         ],
         "rot": [
           0,
@@ -97,7 +97,7 @@
         "pos": [
           0,
           0.4,
-          0.2
+          -0.3
         ]
       },
       "kind": "hardpoint",
@@ -200,9 +200,9 @@
       "id": "eng-l",
       "transform": {
         "pos": [
-          -0.622,
-          0,
-          -2
+          -0.7703,
+          -0.18,
+          -2.0904
         ],
         "rot": [
           0,
@@ -223,22 +223,16 @@
               0
             ],
             [
-              1,
-              90
-            ]
-          ]
-        },
-        {
-          "source": "boostActive",
-          "param": "speedMax",
-          "curve": [
+              0.1,
+              0
+            ],
             [
-              0,
-              6
+              0.4,
+              50
             ],
             [
               1,
-              12
+              90
             ]
           ]
         }
@@ -248,9 +242,9 @@
       "id": "eng-r",
       "transform": {
         "pos": [
-          0.6169,
-          0,
-          -2
+          0.7703,
+          -0.18,
+          -2.0904
         ],
         "rot": [
           0,
@@ -271,22 +265,16 @@
               0
             ],
             [
-              1,
-              90
-            ]
-          ]
-        },
-        {
-          "source": "boostActive",
-          "param": "speedMax",
-          "curve": [
+              0.1,
+              0
+            ],
             [
-              0,
-              6
+              0.4,
+              50
             ],
             [
               1,
-              12
+              90
             ]
           ]
         }
@@ -329,8 +317,8 @@
       "transform": {
         "pos": [
           0,
-          0,
-          -2.4
+          -0.139,
+          -2.2698
         ],
         "rot": [
           0,
@@ -352,21 +340,7 @@
             ],
             [
               1,
-              120
-            ]
-          ]
-        },
-        {
-          "source": "speedFraction",
-          "param": "sizeMax",
-          "curve": [
-            [
-              0,
-              0.6
-            ],
-            [
-              1,
-              1.3
+              60
             ]
           ]
         }
@@ -423,7 +397,7 @@
       "accent": "#ffb257"
     },
     "model": "ships/human_medium_lod0.glb",
-    "modelScale": 0.3,
+    "modelScale": 0.195,
     "modelRotationY": 0,
     "lods": [
       {
@@ -436,22 +410,208 @@
       }
     ],
     "emissiveGlow": {
-      "material": "ENGINE_GLOW",
+      "material": "AURORA_H7_ENGINE_GLOW",
       "source": "throttle"
     },
-    "pursuitZoom": 1.25
+    "pursuitZoom": 1.25,
+    "exhaust": {
+      "preset": "ion",
+      "nozzles": [
+        {
+          "pos": [
+            0.0,
+            -0.139,
+            -2.2698
+          ],
+          "radius": 0.1872,
+          "length": 1.755
+        },
+        {
+          "pos": [
+            -0.7703,
+            -0.18,
+            -2.0904
+          ],
+          "radius": 0.156,
+          "length": 1.4625
+        },
+        {
+          "pos": [
+            0.7703,
+            -0.18,
+            -2.0904
+          ],
+          "radius": 0.156,
+          "length": 1.4625
+        },
+        {
+          "pos": [
+            -0.4563,
+            -0.3594,
+            -2.0124
+          ],
+          "radius": 0.1014,
+          "length": 0.975
+        },
+        {
+          "pos": [
+            0.4563,
+            -0.3594,
+            -2.0124
+          ],
+          "radius": 0.1014,
+          "length": 0.975
+        }
+      ]
+    },
+    "breakup": {
+      "model": "ships/human_medium_parts.glb",
+      "parts": [
+        {
+          "name": "CanopyGlass",
+          "offset": [
+            0.0,
+            1.56,
+            0.0
+          ]
+        },
+        {
+          "name": "Cockpit",
+          "offset": [
+            0.0,
+            1.287,
+            0.0
+          ]
+        },
+        {
+          "name": "Core",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "EngineLower_L",
+          "offset": [
+            -0.312,
+            -0.663,
+            -1.17
+          ]
+        },
+        {
+          "name": "EngineLower_R",
+          "offset": [
+            0.312,
+            -0.663,
+            -1.17
+          ]
+        },
+        {
+          "name": "EngineMain",
+          "offset": [
+            0.0,
+            0.0,
+            -1.56
+          ]
+        },
+        {
+          "name": "EngineOuter_L",
+          "offset": [
+            -0.468,
+            -0.273,
+            -1.365
+          ]
+        },
+        {
+          "name": "EngineOuter_R",
+          "offset": [
+            0.468,
+            -0.273,
+            -1.365
+          ]
+        },
+        {
+          "name": "Keel",
+          "offset": [
+            0.0,
+            -0.429,
+            0.0
+          ]
+        },
+        {
+          "name": "LowerArmor",
+          "offset": [
+            0.0,
+            -0.975,
+            0.0
+          ]
+        },
+        {
+          "name": "MissileBays",
+          "offset": [
+            0.0,
+            -0.663,
+            0.0
+          ]
+        },
+        {
+          "name": "UpperArmor",
+          "offset": [
+            0.0,
+            0.858,
+            0.0
+          ]
+        },
+        {
+          "name": "WeaponPod_L",
+          "offset": [
+            -0.663,
+            -0.273,
+            1.17
+          ]
+        },
+        {
+          "name": "WeaponPod_R",
+          "offset": [
+            0.663,
+            -0.273,
+            1.17
+          ]
+        },
+        {
+          "name": "Wing_L",
+          "offset": [
+            -0.975,
+            0.195,
+            0.0
+          ]
+        },
+        {
+          "name": "Wing_R",
+          "offset": [
+            0.975,
+            0.195,
+            0.0
+          ]
+        }
+      ]
+    }
   },
   "skin": {
     "body": [
-      "HULL_BODY"
+      "AURORA_H7_SKIN"
     ],
     "emissive": [
-      "ENGINE_GLOW"
+      "AURORA_H7_ENGINE_GLOW"
     ],
     "propulsion": [
       "eng-l",
       "eng-r",
       "boost-plume"
+    ],
+    "canopy": [
+      "AURORA_H7_GLASS"
     ]
   },
   "collider": {

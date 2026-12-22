@@ -1,24 +1,21 @@
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_ASTEROID_SPIN,
-  asteroidSpinFor,
-  rockOrientationAt,
-} from "./asteroidSpin.js";
+import { DEFAULT_ROCK_SPIN } from "@space-arena/shared";
+import { rockOrientationAt, rockSpinFor } from "./asteroidSpin.js";
 
-describe("asteroidSpinFor", () => {
+describe("rockSpinFor", () => {
   it("is deterministic per placement index and varies between indices", () => {
-    expect(asteroidSpinFor(42, undefined)).toEqual(asteroidSpinFor(42, undefined));
-    expect(asteroidSpinFor(42, undefined)).not.toEqual(asteroidSpinFor(43, undefined));
+    expect(rockSpinFor(42, undefined)).toEqual(rockSpinFor(42, undefined));
+    expect(rockSpinFor(42, undefined)).not.toEqual(rockSpinFor(43, undefined));
   });
 
   it("keeps the derived pace inside the configured range and uses defaults", () => {
     for (let id = 1; id <= 100; id++) {
-      const configured = Math.abs(asteroidSpinFor(id, { minDegPerSec: 1, maxDegPerSec: 3 }).radiansPerSec);
+      const configured = Math.abs(rockSpinFor(id, { minDegPerSec: 1, maxDegPerSec: 3 }).radiansPerSec);
       expect(configured * (180 / Math.PI)).toBeGreaterThanOrEqual(1);
       expect(configured * (180 / Math.PI)).toBeLessThanOrEqual(3);
-      const fallback = Math.abs(asteroidSpinFor(id, undefined).radiansPerSec) * (180 / Math.PI);
-      expect(fallback).toBeGreaterThanOrEqual(DEFAULT_ASTEROID_SPIN.minDegPerSec);
-      expect(fallback).toBeLessThanOrEqual(DEFAULT_ASTEROID_SPIN.maxDegPerSec);
+      const fallback = Math.abs(rockSpinFor(id, undefined).radiansPerSec) * (180 / Math.PI);
+      expect(fallback).toBeGreaterThanOrEqual(DEFAULT_ROCK_SPIN.minDegPerSec);
+      expect(fallback).toBeLessThanOrEqual(DEFAULT_ROCK_SPIN.maxDegPerSec);
     }
   });
 });

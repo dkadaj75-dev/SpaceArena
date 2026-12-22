@@ -1,5 +1,6 @@
 import type { EntityId, SimEvent, Snapshot } from "@space-arena/shared";
 import type { FlightHudBinding } from "./FlightControls.js";
+import { findShip } from "../snapshotLookup.js";
 import type { ProjectedPoint } from "./flightHudLayout.js";
 
 const MAX_LABELS = 24;
@@ -370,12 +371,4 @@ export class FloatingDamageText {
     this.randomState = (this.randomState * 1664525 + 1013904223) >>> 0;
     return ((this.randomState >>> 16) / 65535 - 0.5) * 32;
   }
-}
-
-function findShip(snapshot: Snapshot, id: EntityId) {
-  for (let i = 0; i < snapshot.ships.length; i++) {
-    const ship = snapshot.ships[i]!;
-    if (ship.id === id) return ship;
-  }
-  return null;
 }

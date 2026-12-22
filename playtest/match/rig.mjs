@@ -205,7 +205,7 @@ export async function dismissFullscreen(c) {
 
 /** Register the account; if the nickname already exists, log in instead. */
 export async function ensureAccount(c, nickname, password) {
-  const { page, touch } = c;
+  const { page } = c;
   const auth = page.locator(".auth-overlay");
   await auth.waitFor({ state: "visible", timeout: 60000 });
   const toggle = auth.getByText("Log in / Register", { exact: true });

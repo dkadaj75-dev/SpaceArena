@@ -86,7 +86,6 @@ await p.tapControl(".hud-boost-btn");
 await sleep(2000);
 const b1 = await probe("after boost tap");
 console.log("boost btn class:", await A.page.locator(".hud-boost-btn").getAttribute("class"));
-const d0 = Math.hypot(b0.x, b0.z), d1 = Math.hypot(b1.x, b1.z);
 console.log("moved", Math.hypot(b1.x - b0.x, b1.y - b0.y, b1.z - b0.z).toFixed(1), "m in 2s");
 await shot(A.page, "fc-boost");
 

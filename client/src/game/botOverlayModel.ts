@@ -4,10 +4,10 @@ import {
   type EntityId,
   type LosCircle,
   type ModuleDecision,
-  type ShipSnapshot,
   type Snapshot,
   type StaticLosWorld,
 } from "@space-arena/shared";
+import { findShip } from "./snapshotLookup.js";
 
 /** localStorage key holding the live bot overlay's on/off state. */
 export const BOT_OVERLAY_STORAGE_KEY = "sa.botOverlay";
@@ -128,11 +128,6 @@ export function collectBlockers(snapshot: Snapshot, blockers: LosCircle[]): void
     n++;
   }
   blockers.length = n;
-}
-
-function findShip(snapshot: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snapshot.ships.length; i++) if (snapshot.ships[i]!.id === id) return snapshot.ships[i];
-  return undefined;
 }
 
 /**

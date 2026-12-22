@@ -6,5 +6,8 @@
   "kind": "skin",
   "price": 0,
   "target": "ship.interceptor",
-  "textures": {}
+  "textures": {
+    "body": "ships/textures/interceptor/standard/body.jpg",
+    "emissive": "ships/textures/interceptor/standard/emissive.jpg"
+  }
 }

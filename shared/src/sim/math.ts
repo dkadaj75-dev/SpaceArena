@@ -134,24 +134,6 @@ export function mirrorAttitude(heading: number, pitch: number, out: Attitude): A
 }
 
 /**
- * The same facing direction with its pitch folded into [-PI/2, PI/2] — the
- * "upright" spelling, where `cos pitch >= 0` and the heading really is the
- * direction the nose travels horizontally.
- *
- * This is what the view layer wants: a canonical elevation is continuous through
- * a loop (it rises to PI/2, then falls back), while the canonical heading flips
- * by PI at the pole, which is the honest statement that a ship that has just gone
- * over the top is now flying the other way.
- */
-export function canonicalAttitude(heading: number, pitch: number, out: Attitude): Attitude {
-  const p = wrapAngle(pitch);
-  if (p > HALF_PI || p < -HALF_PI) return mirrorAttitude(heading, p, out);
-  out.heading = wrapAngle(heading);
-  out.pitch = p;
-  return out;
-}
-
-/**
  * Whichever of the two names for this facing direction sits the SHORT way from
  * `refPitch` — the continuity rule for every consumer that replaces one attitude
  * with another (boundary reflection, bot aim, prediction).

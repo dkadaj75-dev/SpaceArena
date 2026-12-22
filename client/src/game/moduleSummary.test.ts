@@ -70,7 +70,8 @@ describe("moduleStats — the numbers each family is judged on", () => {
     expect(shown).toContain("Tank");
     expect(shown).toContain("Lasts");
     expect(shown).toContain("Refill");
-    expect(valueOf("module.shield-mk1", "Absorb")).toBe("50%");
+    // Derived from the config so a shield retune does not break the label test.
+    expect(valueOf("module.shield-mk1", "Absorb")).toBe(`${Math.round(mod("module.shield-mk1").mitigation!.damageReduction * 100)}%`);
   });
 
   it("shows an engine's two-sided trade FIRST, then its boost", () => {

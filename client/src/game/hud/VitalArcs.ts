@@ -1,5 +1,6 @@
-import type { ConfigService, EntityId, ModuleConfig, ShipSnapshot, Snapshot } from "@space-arena/shared";
+import type { ConfigService, EntityId, ModuleConfig, Snapshot } from "@space-arena/shared";
 import type { HudLayout } from "./hudLayout.js";
+import { findShip } from "../snapshotLookup.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -164,11 +165,4 @@ function arcPath(
   const start = polar(cx, cy, radius, startDeg);
   const end = polar(cx, cy, radius, endDeg);
   return `M ${start.x} ${start.y} A ${radius} ${radius} 0 0 ${clockwise ? 1 : 0} ${end.x} ${end.y}`;
-}
-
-function findShip(snapshot: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snapshot.ships.length; i++) {
-    if (snapshot.ships[i]!.id === id) return snapshot.ships[i];
-  }
-  return undefined;
 }

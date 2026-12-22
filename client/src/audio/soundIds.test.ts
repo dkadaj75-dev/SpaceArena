@@ -9,6 +9,7 @@ import {
   resolveSoundId,
   soundRequestFromAction,
   soundSourceEntity,
+  spatialize,
   SOUND_FULL_VOLUME_DISTANCE,
   SOUND_SILENCE_DISTANCE,
 } from "./soundIds.js";
@@ -255,5 +256,17 @@ describe("cueSoundFor", () => {
   it("stays silent for cues the theme leaves unset", () => {
     const silent = { ...cues, playerDamaged: null };
     expect(cueSoundFor({ type: "damage", targetId: PLAYER, sourceId: ENEMY, amount: 4, damageType: "energy", isAsteroid: false }, PLAYER, silent)).toBeNull();
+  });
+});
+
+describe("spatialize", () => {
+  const ears = { x: 0, y: 0, z: 0 };
+  const right = { x: 1, y: 0, z: 0 };
+  it("is clear up close, fully muffled past weapon range, and pans toward the source", () => {
+    expect(spatialize({ x: 5, y: 0, z: 0 }, ears).muffle).toBe(0);
+    expect(spatialize({ x: 0, y: 0, z: 400 }, ears, right)).toEqual({ muffle: 1, pan: 0 });
+    expect(spatialize({ x: 100, y: 0, z: 0 }, ears, right).pan).toBeCloseTo(0.7);
+    expect(spatialize({ x: -100, y: 0, z: 0 }, ears, right).pan).toBeCloseTo(-0.7);
+    expect(spatialize(ears, ears, right)).toEqual({ muffle: 0, pan: 0 });
   });
 });

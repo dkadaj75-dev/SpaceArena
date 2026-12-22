@@ -154,6 +154,55 @@ export const PURSUIT_ZOOM_MAX = 3;
 /** Absent `pursuitZoom` ⇒ exactly the camera pack's authored chase distance. */
 export const DEFAULT_PURSUIT_ZOOM = 1;
 
+const point3 = z.tuple([z.number(), z.number(), z.number()]);
+
+/** Colour families the engine plume shader ships with (client `EnginePlume`). */
+export const exhaustPreset = z.enum(["ion", "afterburner", "plasma", "fusion", "crimson", "vacuum"]);
+export type ExhaustPreset = z.infer<typeof exhaustPreset>;
+
+/**
+ * SHIPS ONLY: the model's own engine flame, one ray-marched plume per nozzle.
+ * Positions share the emitter sockets' ship space; the flame leaves along −Z.
+ * The particle trail is separate and stays on the emitter sockets.
+ */
+export const exhaust = z.object({
+  preset: exhaustPreset.default("ion"),
+  nozzles: z
+    .array(
+      z.object({
+        pos: point3,
+        /** Radius at the nozzle exit, world units. */
+        radius: z.number().positive(),
+        /** Visible length at full throttle, world units. */
+        length: z.number().positive(),
+      }),
+    )
+    .min(1)
+    .max(8),
+});
+export type Exhaust = z.infer<typeof exhaust>;
+
+/**
+ * SHIPS ONLY: the hull as separate components, flown apart when it is
+ * destroyed. The GLB carries geometry only, in the hull model's own units and
+ * axes; each part wears the hull material of the same name, so debris keeps the
+ * livery the ship was wearing.
+ */
+export const breakup = z.object({
+  model: z.string().min(1),
+  parts: z
+    .array(
+      z.object({
+        /** Node name inside `model`. */
+        name: z.string().min(1),
+        /** Exploded-view displacement in ship space, world units. */
+        offset: point3,
+      }),
+    )
+    .min(1),
+});
+export type Breakup = z.infer<typeof breakup>;
+
 /** Procedural / glTF visual recipe reference plus optional palette. */
 export const renderRecipe = z.object({
   recipe: z.string(),
@@ -171,6 +220,10 @@ export const renderRecipe = z.object({
   lods: z.array(z.object({ model: z.string().min(1), distance: z.number().positive() })).optional(),
   /** Signal-driven emissive light on one of the model's material slots. */
   emissiveGlow: emissiveGlow.optional(),
+  /** SHIPS ONLY: engine flames. Absent = no flame, only the emitter particles. */
+  exhaust: exhaust.optional(),
+  /** SHIPS ONLY: debris parts. Absent = generic shards on destruction. */
+  breakup: breakup.optional(),
   /**
    * SHIPS ONLY (other config types share this recipe and ignore it): per-hull
    * multiplier on the in-match pursuit camera's follow distance, on top of

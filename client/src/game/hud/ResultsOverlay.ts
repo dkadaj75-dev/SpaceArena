@@ -1,6 +1,6 @@
 import type { EntityId, Snapshot } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
-import { COUNT_UP_DURATION_MS, countUpDone, countUpValue } from "./countUp.js";
+import { countUpDone, countUpValue } from "./countUp.js";
 import {
   MVP_PRESENTATION_DEFAULTS,
   mvpCountUpValue,
@@ -410,12 +410,6 @@ export class ResultsOverlay {
       this.lastXp = xp;
       this.xpEl.textContent = `+${xp}`;
     }
-  }
-
-  /** Count-up progress 0..1 (dev probe / verification). */
-  get rewardProgress(): number {
-    if (!this.rewards) return 0;
-    return Math.min(1, this.rewardElapsedMs / COUNT_UP_DURATION_MS);
   }
 
   dispose(): void {

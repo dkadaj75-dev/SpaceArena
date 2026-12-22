@@ -608,15 +608,17 @@ describe("damage types — tuning resolution", () => {
 
   it("an unprofiled type still soaks on the shield module's own damageReduction", () => {
     // The legacy soak path, reached by authoring a profile-less type onto a
-    // shield that covers it: `shield-mk1` reduces 0.5, so 20 splits 10/10 and
-    // the 10 that got through lands on hull at full nominal.
+    // shield that covers it: `shield-mk1` reduces by its own damageReduction
+    // (read from content, so a retune doesn't break this), the shield soaks
+    // that fraction and the rest lands on hull at full nominal.
     const RADIANT = "radiant" as DamageType;
     const { world, id } = shielded();
     const cfg = world.configs.get<ModuleConfig>("module", "module.shield-mk1")!;
     world.configs.replace({ ...cfg, mitigation: { ...cfg.mitigation!, coversFamilies: undefined } });
+    const reduction = cfg.mitigation!.damageReduction!;
 
-    expect(hullLoss(world, id, HIT, RADIANT)).toBeCloseTo(10, 6);
-    expect(absorbed(world)).toBeCloseTo(10, 6);
+    expect(hullLoss(world, id, HIT, RADIANT)).toBeCloseTo(HIT * (1 - reduction), 6);
+    expect(absorbed(world)).toBeCloseTo(HIT * reduction, 6);
   });
 });
 

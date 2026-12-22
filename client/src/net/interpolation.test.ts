@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adaptiveRenderDelay, angularVelocity, bracket, createSnapshotClock, decayCorrection, ExtrapolationBlender, frameDelta, hermiteFrame, hermitePosition, lerpHeading, MAX_ANGULAR_EXTRAPOLATION_RAD, MAX_EXTRAPOLATION_MS, p90ArrivalGap, VELOCITY_TANGENT_CHORD_LIMIT, RENDER_DELAY_CEIL_MS, rotateByVector, stampSnapshot, timeBasedPull, WIDEN_MS_PER_SECOND, type TimedFrame, type TimedPos, type Vec3 } from "./interpolation.js";
+import { adaptiveRenderDelay, angularVelocity, bracket, createSnapshotClock, ExtrapolationBlender, frameDelta, hermiteFrame, hermitePosition, MAX_ANGULAR_EXTRAPOLATION_RAD, MAX_EXTRAPOLATION_MS, p90ArrivalGap, VELOCITY_TANGENT_CHORD_LIMIT, RENDER_DELAY_CEIL_MS, rotateByVector, stampSnapshot, timeBasedPull, WIDEN_MS_PER_SECOND, type TimedFrame, type TimedPos, type Vec3 } from "./interpolation.js";
 import { decodeCenti, decodeHeading, encodeCenti, encodeHeading, facingVec, interpolateFrame, upFromAttitude, type FrameAttitude } from "@space-arena/shared";
 
 describe("net interpolation", () => {
@@ -19,8 +19,6 @@ describe("net interpolation", () => {
   it("never divides by a zero-length segment", () => {
     expect(bracket([{ time: 10 }, { time: 10 }, { time: 20 }], 10)![2]).not.toBeNaN();
   });
-  it("takes the short heading arc", () => expect(Math.abs(lerpHeading(6.2, .1, .5) - Math.PI * 2)).toBeLessThan(.2));
-  it("decays small corrections and snaps large ones", () => { expect(decayCorrection(1, 1, 10)).toBeLessThan(.001); expect(decayCorrection(4, .1, 10)).toBe(0); });
   // Position rides a deci-unit wire since the CTF arena doubled (2026-08-05).
   it("round trips wire quantization", () => { expect(decodeCenti(encodeCenti(12.345))).toBeCloseTo(12.3, 1); expect(decodeHeading(encodeHeading(-.4))).toBeCloseTo(Math.PI * 2 - .4, 3); });
   it("pulls authoritative attitude equally over time at 30 and 144 FPS", () => {
@@ -461,8 +459,7 @@ describe("ExtrapolationBlender", () => {
   });
 
   it("snaps rather than blending across a respawn-sized residual", () => {
-    // A blend would drag the hull across the arena for half a second. Same
-    // judgement `decayCorrection` makes with its snapDistance.
+    // A blend would drag the hull across the arena for half a second.
     const b = new ExtrapolationBlender();
     const out = { x: 0, y: 0, z: 0 };
     b.resolve(1, at(0), V, 0, DT, out);

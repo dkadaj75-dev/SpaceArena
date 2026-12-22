@@ -1053,6 +1053,7 @@ export class Hangar {
 
     this.previewRig.updateModules(this.idleCur.modules);
     this.previewRig.updateEmitters(this.idleCur, this.idlePrev, performance.now());
+    this.previewRig.updatePlumes(this.idleCur, this.idlePrev, dtMs);
   }
 
   private resetIdlePreview(): void {

@@ -5,6 +5,7 @@ import {
   MODULE_FAMILY_COLOR_FALLBACKS,
   ModuleButtons,
   formatRemainingSec,
+  isRightClusterModule,
   lowAmmoThreshold,
   moduleHudName,
   moduleSlotTypeLabel,
@@ -363,12 +364,12 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
       { hardpointIndex: 2, moduleId: "module.missile-mk1", state: "active" },
     ]));
 
-    // The accessible name leads with the slot number the button prints, and the
-    // numbering restarts per cluster: laser is weapon 01, missile weapon 02,
-    // and the shield is utility 01.
+    // The accessible name leads with the slot number the button prints. Since
+    // 2026-11-13 the shield shares the RIGHT cluster with the guns, numbered in
+    // hardpoint order: laser 01, shield 02, missile 03.
     const counting = root.querySelector<HTMLElement>('[aria-label="01 Pulse Laser Mk I"]')!;
-    const energy = root.querySelector<HTMLElement>('[aria-label="01 Deflector Shield Mk I"]')!;
-    const none = root.querySelector<HTMLElement>('[aria-label="02 Seeker Missile Mk I"]')!;
+    const energy = root.querySelector<HTMLElement>('[aria-label="02 Deflector Shield Mk I"]')!;
+    const none = root.querySelector<HTMLElement>('[aria-label="03 Seeker Missile Mk I"]')!;
     expect(counting.classList).toContain("ring-cooldown");
     expect(counting.style.getPropertyValue("--ring")).toBe("25");
     expect(energy.classList).toContain("ring-energy");
@@ -538,15 +539,50 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
     });
 
     /**
+     * Owner request (2026-11-13): the shield moved to the RIGHT cluster because
+     * it is a hardpoint mount — but only its CIRCLE moved. It must still be a
+     * tap toggle, and it must never set a bit in the trigger mask, which the sim
+     * would read as "fire this hardpoint".
+     */
+    it("keeps a right-cluster SHIELD a tap toggle that never sets a trigger bit", () => {
+      const root = document.createElement("div");
+      const order = vi.fn();
+      const buttons = new ModuleButtons(
+        root, fakeConfigs(), {} as EventBus<ConfigEvents>, { order } as unknown as GameSession, 1,
+      );
+      buttons.update(snapshotWithModules([
+        { hardpointIndex: 0, moduleId: "module.laser-mk1", state: "active" },
+        { hardpointIndex: 1, moduleId: "module.shield-mk1", state: "retracted" },
+      ]));
+      const shield = root.querySelector<HTMLElement>('[aria-label="02 Deflector Shield Mk I"]')!;
+      expect(shield.dataset["side"]).toBe("weapons");
+      expect(shield.closest<HTMLElement>(".hud-slot-cluster")!.dataset["side"]).toBe("weapons");
+      expect(shield.classList).not.toContain("trigger");
+      // A retracted shield is idle, not a gun the power rail refused.
+      expect(shield.classList).not.toContain("unpowered");
+
+      shield.dispatchEvent(pointer("pointerdown", 5));
+      expect(buttons.triggerMask()).toBe(0);
+      expect(buttons.anyTriggerHeld).toBe(false);
+      expect(shield.classList).not.toContain("firing");
+      shield.dispatchEvent(pointer("pointerup", 5));
+      expect(order).toHaveBeenCalledTimes(1);
+      expect(order).toHaveBeenCalledWith({ kind: "moduleToggle", hardpointIndex: 1 });
+      expect(buttons.triggerMask()).toBe(0);
+      buttons.dispose();
+    });
+
+    /**
      * The pedestal is GONE (owner HUD pass, 2026-08-21). A weapon is a weapon:
      * every slot in a cluster is the same circle, and what separates the primary
      * from the rest is that it is slot 01, nearest the thumb.
      */
-    it("splits weapons right and utilities left, all one size, numbered per side", () => {
+    it("splits hardpoint actions right and utilities left, all one size, numbered per side", () => {
       const { root, buttons } = railWith([
         { hardpointIndex: 0, moduleId: "module.laser-mk1", state: "active" },
-        { hardpointIndex: 1, moduleId: "module.shield-mk1", state: "retracted" },
+        { hardpointIndex: 1, moduleId: "module.ray-slow-mk1", state: "retracted" },
         { hardpointIndex: 2, moduleId: "module.kinetic-mk1", state: "active", rounds: 24 },
+        { hardpointIndex: 3, moduleId: "module.shield-mk1", state: "retracted" },
       ]);
       buttons.applyFlightLayout(resolveFlightHudLayout(undefined, { width: 900, height: 420 }));
 
@@ -556,18 +592,21 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
       const utilities = [...root.querySelectorAll<HTMLElement>(
         '.hud-slot-cluster[data-side="utilities"] .hud-module-btn',
       )];
-      expect(weapons.map((b) => b.dataset["slot"])).toEqual(["01", "02"]);
+      // Right: both guns AND the shield (2026-11-13), in hardpoint order.
+      expect(weapons.map((b) => b.dataset["slot"])).toEqual(["01", "02", "03"]);
+      expect(weapons.map((b) => b.querySelector(".slot-type")!.textContent)).toEqual(["LASER", "CANNON", "SHIELD"]);
       expect(utilities.map((b) => b.dataset["slot"])).toEqual(["01"]);
-      expect(weapons.every((b) => b.classList.contains("trigger"))).toBe(true);
+      // The side is geometry, not behaviour: the guns are triggers, the shield
+      // beside them is not, and nothing on the left is.
+      expect(weapons.map((b) => b.classList.contains("trigger"))).toEqual([true, true, false]);
       expect(utilities.every((b) => b.classList.contains("trigger"))).toBe(false);
-      // No pedestal: both weapons are the same target.
-      expect(weapons[0]!.style.width).toBe(weapons[1]!.style.width);
+      // No pedestal: every right-cluster circle is the same target.
+      expect(new Set(weapons.map((b) => b.style.width)).size).toBe(1);
       expect(root.querySelector(".hud-module-btn.primary")).toBeNull();
       // The printed number, the glyph and the short TYPE word are all there.
       expect(weapons[0]!.querySelector(".slot-num")!.textContent).toBe("01");
       expect(weapons[0]!.querySelector(".icon svg")).not.toBeNull();
-      expect(weapons[0]!.querySelector(".slot-type")!.textContent).toBe("LASER");
-      expect(utilities[0]!.querySelector(".slot-type")!.textContent).toBe("SHIELD");
+      expect(utilities[0]!.querySelector(".slot-type")!.textContent).toBe("TETHER");
       // The cluster anchors are what put each side under its own thumb.
       expect(
         root.querySelector<HTMLElement>('.hud-slot-cluster[data-side="weapons"]')!.dataset["anchor"],
@@ -673,7 +712,7 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
       const configs = fakeConfigs();
       const counts = resolveHudSlotCounts(configs, [
         { hardpointIndex: 0, moduleId: "module.laser-mk1" },
-        { hardpointIndex: 1, moduleId: "module.shield-mk1" },
+        { hardpointIndex: 1, moduleId: "module.ray-slow-mk1" },
         { hardpointIndex: 2, moduleId: "module.boost-mk1" },
       ] as never);
       expect(counts).toMatchObject({
@@ -683,9 +722,54 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
         jettisonSlot: null,
         utilities: 2,
       });
-      // The shield's circle comes from the same resolution BOOST's does.
+      // The deployable's circle comes from the same resolution BOOST's does.
       expect([...counts.utilitySlots]).toEqual([[1, 0]]);
       expect([...counts.weaponSlots]).toEqual([[0, 0]]);
+    });
+
+    /**
+     * Owner request (2026-11-13): a shield is a hardpoint mount, so its circle
+     * is on the RIGHT thumb with the guns. The left cluster loses it, and BOOST
+     * and JETTISON slide down into the circles it vacated.
+     */
+    it("resolves a SHIELD to the right cluster and slides BOOST/JETTISON down", () => {
+      const configs = fakeConfigs();
+      const counts = resolveHudSlotCounts(configs, [
+        { hardpointIndex: 0, moduleId: "module.laser-mk1" },
+        { hardpointIndex: 1, moduleId: "module.shield-mk1" },
+        { hardpointIndex: 2, moduleId: "module.engine-earth-eng1" },
+        { hardpointIndex: 3, moduleId: "module.countermeasure-flare" },
+      ] as never);
+      expect(counts).toMatchObject({
+        weapons: 2,
+        utilityModules: 0,
+        boostSlot: 0,
+        jettisonSlot: 1,
+        utilities: 2,
+      });
+      // Laser and shield numbered together, in hardpoint order.
+      expect([...counts.weaponSlots]).toEqual([[0, 0], [1, 1]]);
+      expect([...counts.utilitySlots]).toEqual([]);
+      // Neither cluster stacks two controls.
+      const left = [...utilitySlotAssignments(counts).values()];
+      expect(new Set(left).size).toBe(left.length);
+      const right = [...counts.weaponSlots.values()];
+      expect(new Set(right).size).toBe(right.length);
+
+      // A real deployable stays LEFT, ahead of the two actions.
+      const mixed = resolveHudSlotCounts(configs, [
+        { hardpointIndex: 0, moduleId: "module.shield-mk1" },
+        { hardpointIndex: 1, moduleId: "module.ray-slow-mk1" },
+        { hardpointIndex: 2, moduleId: "module.engine-earth-eng1" },
+        { hardpointIndex: 3, moduleId: "module.countermeasure-flare" },
+      ] as never);
+      expect([...mixed.weaponSlots]).toEqual([[0, 0]]);
+      expect([...mixed.utilitySlots]).toEqual([[1, 0]]);
+      expect(mixed).toMatchObject({ boostSlot: 1, jettisonSlot: 2, utilities: 3 });
+      expect(isRightClusterModule(configs.get<ModuleConfig>("module", "module.shield-mk1"))).toBe(true);
+      expect(isRightClusterModule(configs.get<ModuleConfig>("module", "module.ray-slow-mk1"))).toBe(false);
+      // The `mitigation` backstop: a shield that forgot its family still goes right.
+      expect(isRightClusterModule({ family: "utility", mitigation: { damageReduction: 0.5 } } as never)).toBe(true);
     });
 
     it("counts no left slot for a fitting with neither action", () => {
@@ -791,11 +875,13 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
         { hardpointIndex: 3, moduleId: "module.engine-earth-eng1" },
         { hardpointIndex: 0, moduleId: "module.shield-mk1" },
       ] as never);
-      // Shield at hardpoint 0 keeps circle 01 and the tether ray takes 02,
-      // whatever order the snapshot replicated them in.
-      expect([...counts.utilitySlots].sort()).toEqual([[0, 0], [2, 1]]);
-      expect(counts.boostSlot).toBe(2);
-      expect(counts.jettisonSlot).toBe(3);
+      // The shield at hardpoint 0 is on the RIGHT cluster (2026-11-13), so the
+      // tether ray owns left circle 01 whatever order the snapshot replicated
+      // them in, and the two actions follow it.
+      expect([...counts.utilitySlots]).toEqual([[2, 0]]);
+      expect([...counts.weaponSlots]).toEqual([[0, 0]]);
+      expect(counts.boostSlot).toBe(1);
+      expect(counts.jettisonSlot).toBe(2);
     });
   });
 
@@ -849,11 +935,12 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
 
     /**
      * The owner's report of 2026-08-23, as the DOM: a Brawler-shaped fitting
-     * that carries a shield AND an afterburner AND a pod, all three drawn by
+     * that carries a deployable AND an afterburner AND a pod, all three drawn by
      * three different components onto one cluster. Every one of them must own a
-     * numbered circle of its own.
+     * numbered circle of its own. (The report's deployable was a shield; shields
+     * moved to the right cluster on 2026-11-13, so the tether ray stands in.)
      */
-    it("gives SHIELD, BOOST and JETTISON three distinct circles on one left cluster", () => {
+    it("gives a DEPLOYABLE, BOOST and JETTISON three distinct circles on one left cluster", () => {
       const configs = fakeConfigs();
       const viewport = { width: 915, height: 412 };
       const root = document.createElement("div");
@@ -868,7 +955,7 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
       const fitting = [
         { hardpointIndex: 0, moduleId: "module.kinetic-mk1", state: "active" as const },
         { hardpointIndex: 1, moduleId: "module.laser-mk1", state: "active" as const },
-        { hardpointIndex: 2, moduleId: "module.shield-mk1", state: "retracted" as const },
+        { hardpointIndex: 2, moduleId: "module.ray-slow-mk1", state: "retracted" as const },
         { hardpointIndex: 3, moduleId: "module.engine-earth-eng1", state: "retracted" as const },
         { hardpointIndex: 4, moduleId: "module.countermeasure-flare", state: "active" as const },
       ];
@@ -877,7 +964,7 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
       boost.applySlotLayout(layout, counts.utilities, counts.boostSlot!);
       jettison.applySlotLayout(layout, counts.utilities, counts.jettisonSlot!);
 
-      const shieldBtn = root.querySelector<HTMLElement>(
+      const deployableBtn = root.querySelector<HTMLElement>(
         '.hud-slot-cluster[data-side="utilities"] .hud-module-btn',
       )!;
       const boostBtn = root.querySelector<HTMLElement>(".hud-boost-btn")!;
@@ -885,17 +972,17 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
 
       // Three controls, three numbers, in the documented running order:
       // deployables first, then BOOST, then JETTISON.
-      expect(shieldBtn.querySelector(".slot-type")!.textContent).toBe("SHIELD");
-      expect([shieldBtn, boostBtn, jettisonBtn].map((b) => b.dataset["slot"])).toEqual(["01", "02", "03"]);
-      expect([shieldBtn, boostBtn, jettisonBtn].map((b) => b.querySelector(".slot-num")!.textContent))
+      expect(deployableBtn.querySelector(".slot-type")!.textContent).toBe("TETHER");
+      expect([deployableBtn, boostBtn, jettisonBtn].map((b) => b.dataset["slot"])).toEqual(["01", "02", "03"]);
+      expect([deployableBtn, boostBtn, jettisonBtn].map((b) => b.querySelector(".slot-num")!.textContent))
         .toEqual(["01", "02", "03"]);
 
       // …and three boxes. The bug was three controls on ONE circle, so the
       // positions are what actually has to differ, not only the captions.
-      const boxes = [shieldBtn, boostBtn, jettisonBtn].map((b) => `${b.style.left}|${b.style.top}`);
+      const boxes = [deployableBtn, boostBtn, jettisonBtn].map((b) => `${b.style.left}|${b.style.top}`);
       expect(new Set(boxes).size).toBe(3);
       // All one cluster: same diameter, sized for three mounts, not for one.
-      expect(new Set([shieldBtn, boostBtn, jettisonBtn].map((b) => b.style.width)).size).toBe(1);
+      expect(new Set([deployableBtn, boostBtn, jettisonBtn].map((b) => b.style.width)).size).toBe(1);
 
       rail.dispose();
       boost.dispose();
@@ -907,10 +994,11 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
      * collapsing URL bar or a theme hot-reload re-lays the flight HUD out — and
      * `applyLayout` used to hand BOOST and JETTISON their CONSTRUCTOR default,
      * slot 01 of a ONE-slot cluster, trusting the next live frame to put them
-     * back. Slot 01 of the left cluster is the shield's circle, and there is no
-     * next live frame while the pilot is dead, paused, or reading the results.
+     * back. Slot 01 of the left cluster is the deployable's circle (the shield's,
+     * until shields moved right on 2026-11-13), and there is no next live frame
+     * while the pilot is dead, paused, or reading the results.
      */
-    it("keeps BOOST and JETTISON off the shield's circle across a re-layout", () => {
+    it("keeps BOOST and JETTISON off the deployable's circle across a re-layout", () => {
       const configs = fakeConfigs();
       const root = document.createElement("div");
       const surface = document.createElement("div");
@@ -928,7 +1016,7 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
       );
       const shot = snapshotWithModules([
         { hardpointIndex: 0, moduleId: "module.laser-mk1", state: "active" },
-        { hardpointIndex: 1, moduleId: "module.shield-mk1", state: "retracted" },
+        { hardpointIndex: 1, moduleId: "module.ray-slow-mk1", state: "retracted" },
         { hardpointIndex: 2, moduleId: "module.engine-earth-eng1", state: "retracted" },
         { hardpointIndex: 3, moduleId: "module.countermeasure-flare", state: "active" },
       ]);
@@ -941,7 +1029,7 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
       flight.applyLayout(resolveFlightHudLayout(undefined, { width: 412, height: 915 }));
       expect([boostBtn.dataset["slot"], jettisonBtn.dataset["slot"]]).toEqual(["02", "03"]);
       // Portrait is a different geometry, so the boxes move — but never onto
-      // each other, and never onto the shield's slot-01 box.
+      // each other, and never onto the deployable's slot-01 box.
       expect(boostBtn.style.top).not.toBe(jettisonBtn.style.top);
       flight.dispose();
     });
@@ -1031,6 +1119,57 @@ describe("ModuleButtons (sparse fitting, keyed by hardpointIndex)", () => {
     // the deployables already send (see AbilitySystem for why).
     expect(order).toHaveBeenCalledTimes(1);
     expect(order).toHaveBeenCalledWith({ kind: "moduleToggle", hardpointIndex: 3 });
+    buttons.dispose();
+  });
+
+  /**
+   * The residual stale-slot hole (2026-11-13). The rebuild trigger used to
+   * compare COUNTS only, so a respawn into a fitting with the same number of
+   * buttons — modules swapped between hardpoints, or a deployable swapped for a
+   * shield — kept every old button on its old side, circle and hardpoint.
+   */
+  it("rebuilds when the fitting is REDISTRIBUTED at an equal total", () => {
+    const root = document.createElement("div");
+    const order = vi.fn();
+    const buttons = new ModuleButtons(root, fakeConfigs(), {} as EventBus<ConfigEvents>, { order } as unknown as GameSession, 1);
+    const sideOf = (label: string) => root.querySelector<HTMLElement>(`[aria-label$="${label}"]`)?.dataset["side"];
+
+    buttons.update(snapshotWithModules([
+      { hardpointIndex: 0, moduleId: "module.laser-mk1", state: "active" },
+      { hardpointIndex: 1, moduleId: "module.ray-slow-mk1", state: "retracted" },
+    ]));
+    expect(sideOf("Tether Ray Mk I")).toBe("utilities");
+
+    // Same total, same BOOST/JETTISON extras — but the ray became a shield.
+    buttons.update(snapshotWithModules([
+      { hardpointIndex: 0, moduleId: "module.laser-mk1", state: "active" },
+      { hardpointIndex: 1, moduleId: "module.shield-mk1", state: "retracted" },
+    ]));
+    expect(root.querySelector('[aria-label$="Tether Ray Mk I"]')).toBeNull();
+    expect(sideOf("Deflector Shield Mk I")).toBe("weapons");
+    expect(root.querySelectorAll('.hud-slot-cluster[data-side="utilities"] .hud-module-btn')).toHaveLength(0);
+
+    // Same two modules, swapped between hardpoints: the shield's tap must now
+    // carry hardpoint 0, and the laser's trigger must set bit 1.
+    buttons.update(snapshotWithModules([
+      { hardpointIndex: 0, moduleId: "module.shield-mk1", state: "retracted" },
+      { hardpointIndex: 1, moduleId: "module.laser-mk1", state: "active" },
+    ]));
+    const shield = root.querySelector<HTMLElement>('[aria-label="01 Deflector Shield Mk I"]')!;
+    shield.dispatchEvent(new Event("click", { bubbles: true }));
+    expect(order).toHaveBeenLastCalledWith({ kind: "moduleToggle", hardpointIndex: 0 });
+    const laser = root.querySelector<HTMLElement>('[aria-label="02 Pulse Laser Mk I"]')!;
+    laser.dispatchEvent(Object.assign(new Event("pointerdown", { bubbles: true, cancelable: true }), { pointerId: 1 }));
+    expect(buttons.triggerMask()).toBe(1 << 1);
+
+    // …while an unchanged fitting, replicated in a different ORDER, keeps the
+    // very same DOM nodes: no rebuild, no dropped trigger.
+    buttons.update(snapshotWithModules([
+      { hardpointIndex: 1, moduleId: "module.laser-mk1", state: "active" },
+      { hardpointIndex: 0, moduleId: "module.shield-mk1", state: "retracted" },
+    ]));
+    expect(root.querySelector('[aria-label="02 Pulse Laser Mk I"]')).toBe(laser);
+    expect(buttons.triggerMask()).toBe(1 << 1);
     buttons.dispose();
   });
 

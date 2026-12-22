@@ -1,5 +1,6 @@
 import type { GamemodeConfig, Snapshot } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
+import { findShip } from "../snapshotLookup.js";
 import { viewerTeam } from "./matchPresentation.js";
 
 /** What the banner calls a match that ends the moment a team is wiped out. */
@@ -101,7 +102,7 @@ export class MatchStatus {
       if (capSec !== undefined) parts.push(formatClock(Math.max(0, capSec - cur.elapsed)));
       // The player's own ship missing while live means one thing: waiting out
       // the respawn delay.
-      if (!hasShip(cur, this.session.playerId)) parts.push("RESPAWNING…");
+      if (!findShip(cur, this.session.playerId)) parts.push("RESPAWNING…");
       meta = parts.join(" · ") || "LIVE";
     }
 
@@ -132,9 +133,4 @@ function formatClock(seconds: number): string {
   const m = Math.floor(whole / 60);
   const s = whole % 60;
   return `${m}:${s < 10 ? "0" : ""}${s}`;
-}
-
-function hasShip(snapshot: Snapshot, id: number): boolean {
-  for (let i = 0; i < snapshot.ships.length; i++) if (snapshot.ships[i]!.id === id) return true;
-  return false;
 }

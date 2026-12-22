@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { NetClient } from "./NetClient.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NetClient, type ConnectionState } from "./NetClient.js";
 
 /**
  * The client half of match teardown. The page outlives the match (main.ts), so
@@ -39,7 +39,8 @@ function attach(client: NetClient, room: FakeRoom): void {
   client.onFireEvent = () => {};
   client.onSimEvent = () => {};
   client.onMatchStats = () => {};
-  client.onStateChange = () => {};
+  client.onState = () => {};
+  client.onConnection = () => {};
 }
 
 describe("NetClient.dispose", () => {
@@ -58,7 +59,8 @@ describe("NetClient.dispose", () => {
     expect(client.onFireEvent).toBeNull();
     expect(client.onSimEvent).toBeNull();
     expect(client.onMatchStats).toBeNull();
-    expect(client.onStateChange).toBeNull();
+    expect(client.onState).toBeNull();
+    expect(client.onConnection).toBeNull();
   });
 
   it("is idempotent — a second dispose leaves the room alone", () => {
@@ -70,6 +72,23 @@ describe("NetClient.dispose", () => {
     client.dispose();
 
     expect(room.leaveCalls).toEqual([true]);
+  });
+
+  it("says nothing to a room whose socket has closed, or is closing", () => {
+    const closed = fakeRoom();
+    const client = new NetClient();
+    attach(client, closed);
+    client.connected = false;
+    client.dispose();
+    expect(closed.leaveCalls).toEqual([]);
+    expect(closed.removedAllListeners).toBe(1);
+
+    const closing = Object.assign(fakeRoom(), { connection: { isOpen: false } });
+    const second = new NetClient();
+    attach(second, closing);
+    expect(second.canSend).toBe(false);
+    second.dispose();
+    expect(closing.leaveCalls).toEqual([]);
   });
 
   it("never throws into the teardown sequence when the socket misbehaves", async () => {
@@ -96,5 +115,105 @@ describe("NetClient.dispose", () => {
     const client = new NetClient();
     expect(() => client.dispose()).not.toThrow();
     expect(client.room).toBeNull();
+  });
+});
+
+/** A room that remembers its handlers, so a test can break the link itself. */
+function liveRoom(token = "room1:seat") {
+  const leave: ((code: number) => void)[] = [];
+  const state: ((s: unknown) => void)[] = [];
+  return {
+    reconnectionToken: token,
+    leaveCalls: 0,
+    onMessage: () => {},
+    onStateChange: (fn: (s: unknown) => void) => void state.push(fn),
+    onLeave: (fn: (code: number) => void) => void leave.push(fn),
+    removeAllListeners: () => {},
+    leave() {
+      this.leaveCalls++;
+      return Promise.resolve(4000);
+    },
+    drop: (code: number) => leave.forEach((fn) => fn(code)),
+    patch: (s: unknown) => state.forEach((fn) => fn(s)),
+  };
+}
+
+describe("NetClient reconnection", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  function joined(reconnect: (token: string) => Promise<unknown>) {
+    const net = new NetClient();
+    const seen: ConnectionState[] = [];
+    net.onConnection = (s) => seen.push(s);
+    const room = liveRoom();
+    const internals = net as unknown as { client: unknown; adopt(room: unknown): void };
+    internals.client = { reconnect };
+    internals.adopt(room);
+    return { net, room, seen };
+  }
+
+  it("takes the held seat back after a broken link and keeps feeding state", async () => {
+    const back = liveRoom("room1:seat2");
+    const tokens: string[] = [];
+    const { net, room, seen } = joined((token) => {
+      tokens.push(token);
+      // The server has not noticed the drop yet on the first try.
+      return tokens.length === 1 ? Promise.reject(Object.assign(new Error("expired"), { code: 4214 })) : Promise.resolve(back);
+    });
+    const states: unknown[] = [];
+    net.onState = (s) => states.push(s);
+
+    room.drop(1006);
+    expect(net.connected).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(tokens).toEqual(["room1:seat", "room1:seat"]);
+    expect(seen).toEqual(["connected", "reconnecting", "connected"]);
+    expect(net.connected).toBe(true);
+    back.patch("fresh");
+    expect(states).toEqual(["fresh"]);
+  });
+
+  it("gives up when the window closes, and at once when the room is gone", async () => {
+    const never = joined(() => Promise.reject(new Error("network")));
+    never.room.drop(1006);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(never.seen).toEqual(["connected", "reconnecting", "closed"]);
+
+    let tries = 0;
+    const gone = joined(() => {
+      tries++;
+      return Promise.reject(Object.assign(new Error("disposed"), { code: 4212 }));
+    });
+    gone.room.drop(1006);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(gone.seen).toEqual(["connected", "reconnecting", "closed"]);
+    expect(tries).toBe(1);
+  });
+
+  it("does not try to rejoin a room that closed on purpose, kicked us, or is over", async () => {
+    for (const code of [4000, 4290]) {
+      const { room, seen } = joined(() => Promise.reject(new Error("must not be called")));
+      room.drop(code);
+      expect(seen).toEqual(["connected", "closed"]);
+    }
+    const over = joined(() => Promise.reject(new Error("must not be called")));
+    over.net.shouldReconnect = () => false;
+    over.room.drop(1006);
+    expect(over.seen).toEqual(["connected", "closed"]);
+  });
+
+  it("hands the seat back if the player quit while an attempt was in the air", async () => {
+    const back = liveRoom();
+    let resolve: (room: unknown) => void = () => {};
+    const { net, room } = joined(() => new Promise((r) => (resolve = r)));
+    room.drop(1006);
+    await vi.advanceTimersByTimeAsync(300);
+    net.dispose();
+    resolve(back);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(back.leaveCalls).toBe(1);
+    expect(net.room).toBeNull();
   });
 });

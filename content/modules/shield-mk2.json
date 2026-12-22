@@ -10,8 +10,8 @@
     "retractTime": 0.3
   },
   "energy": {
-    "capacity": 60,
-    "rechargePerSec": 5.6,
+    "capacity": 240,
+    "rechargePerSec": 14,
     "drawPerSec": 5.0
   },
   "power": {

@@ -1,5 +1,5 @@
 import { createLogger } from "@space-arena/shared";
-import { SampleLibrary, SOUND_SAMPLES, type SampleLoader } from "./samples.js";
+import { SampleLibrary, sampleSpecFor, type SampleLoader } from "./samples.js";
 import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "./soundIds.js";
 import { SOUND_SYNTHS, type SynthTarget } from "./synths.js";
 
@@ -40,7 +40,26 @@ interface Loop {
   id: string;
   source: AudioBufferSourceNode;
   gain: GainNode;
+  /** Distance filter/pan, present only for a loop that is out in the world. */
+  spatial?: SpatialNodes;
 }
+
+interface SpatialNodes {
+  filter: BiquadFilterNode;
+  panner: StereoPannerNode;
+}
+
+/** Where a sound sits relative to the pilot. Omitted = in the cockpit: dry and centred. */
+export interface SoundSpace {
+  /** 0 = right here, 1 = as muffled as distance makes it. */
+  muffle: number;
+  /** -1 = hard left, 1 = hard right. */
+  pan: number;
+}
+
+/** Low-pass cutoff at muffle 0 and 1; between them the glide is exponential, as hearing is. */
+const MUFFLE_OPEN_HZ = 14000;
+const MUFFLE_FAR_HZ = 420;
 
 interface Voice {
   id: string;
@@ -139,11 +158,6 @@ export class AudioManager {
     return this.settings.enabled && this.settings.music.enabled ? this.master * this.music : 0;
   }
 
-  /** True once a context exists and is running — i.e. sounds can actually be heard. */
-  get isRunning(): boolean {
-    return this.ctx !== null && this.ctx.state === "running";
-  }
-
   /** Live voice count (pool occupancy), for the dev probe and tests. */
   get activeVoices(): number {
     this.reapVoices(this.now());
@@ -237,10 +251,10 @@ export class AudioManager {
    * has decoded and its synth until then, so the two paths below are the same
    * sound at different fidelities — never a different sound and never silence.
    */
-  play(id: string, volume = 1): boolean {
+  play(id: string, volume = 1, space?: SoundSpace): boolean {
     if (volume <= 0 || this.effectiveVolume <= 0) return false;
     const synth = SOUND_SYNTHS[id];
-    const sample = SOUND_SAMPLES[id];
+    const sample = sampleSpecFor(id);
     if (!synth && !sample) {
       if (!this.warnedIds.has(id)) {
         this.warnedIds.add(id);
@@ -281,7 +295,8 @@ export class AudioManager {
     // One gain per voice so the per-source volume never touches the shared bus.
     const voiceGain = ctx.createGain();
     voiceGain.gain.value = clamp01(volume);
-    voiceGain.connect(this.sfxGain);
+    if (space) voiceGain.connect(spatialChain(ctx, space, this.sfxGain).filter);
+    else voiceGain.connect(this.sfxGain);
 
     let durationSec: number;
     let source: AudioBufferSourceNode | undefined;
@@ -289,8 +304,10 @@ export class AudioManager {
       source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(voiceGain);
+      const rate = 1 + (Math.random() * 2 - 1) * (sample?.jitter ?? 0);
+      source.playbackRate.value = rate;
       source.start(ctx.currentTime);
-      durationSec = buffer.duration;
+      durationSec = buffer.duration / rate;
     } else {
       const target: SynthTarget = {
         ctx,
@@ -335,11 +352,15 @@ export class AudioManager {
    * yet — in that last case the caller's one-shot synth stand-in is what the
    * player hears, and the loop takes over on a later frame.
    *
+   * `space` and `rate` are applied live too, so a passing beam pans and an
+   * engine's pitch follows its throttle. A loop keeps the routing it started
+   * with: one started without a `space` stays in the cockpit.
+   *
    * Loops sit OUTSIDE the voice pool on purpose: they are bounded by the number
    * of weapons actually channelling in view, and a reaper that expired one
    * would silence a beam that is still firing.
    */
-  playLoop(key: string, id: string, volume = 1): boolean {
+  playLoop(key: string, id: string, volume = 1, space?: SoundSpace, rate = 1): boolean {
     const existing = this.loops.get(key);
     if (volume <= 0 || this.effectiveVolume <= 0) {
       if (existing) this.stopLoop(key);
@@ -348,11 +369,13 @@ export class AudioManager {
     if (existing) {
       if (existing.id === id) {
         existing.gain.gain.value = clamp01(volume);
+        existing.source.playbackRate.value = rate;
+        if (space && existing.spatial) placeInSpace(existing.spatial, space);
         return true;
       }
       this.stopLoop(key); // same hardpoint, different sound: swap it out
     }
-    if (!SOUND_SAMPLES[id]?.loop) return false;
+    if (!sampleSpecFor(id)?.loop) return false;
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxGain) return false;
     const buffer = this.samples.bufferFor(id, ctx);
@@ -360,14 +383,26 @@ export class AudioManager {
 
     const gain = ctx.createGain();
     gain.gain.value = clamp01(volume);
-    gain.connect(this.sfxGain);
+    const spatial = space ? spatialChain(ctx, space, this.sfxGain) : undefined;
+    gain.connect(spatial ? spatial.filter : this.sfxGain);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
+    source.playbackRate.value = rate;
     source.connect(gain);
     source.start(ctx.currentTime);
-    this.loops.set(key, { id, source, gain });
+    this.loops.set(key, { id, source, gain, ...(spatial ? { spatial } : {}) });
     return true;
+  }
+
+  /**
+   * Fetch and decode the whole sample set now. Called when a match is created so
+   * the opening shots are the real recordings rather than their synth stand-ins.
+   * A no-op while muted or before the first gesture.
+   */
+  preload(): void {
+    const ctx = this.effectiveVolume > 0 ? this.ensureContext() : null;
+    if (ctx) this.samples.preload(ctx);
   }
 
   /** Stop one firing source's loop on a short fade, so the cut is not a click. */
@@ -453,7 +488,16 @@ export class AudioManager {
     this.masterGain = ctx.createGain();
     this.sfxGain = ctx.createGain();
     this.musicGain = ctx.createGain();
-    this.sfxGain.connect(this.masterGain);
+    // Weapons, explosions and the engine pile up: this holds the sum below
+    // clipping and lets a big explosion duck what is around it for a moment.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 10;
+    limiter.ratio.value = 5;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.22;
+    this.sfxGain.connect(limiter);
+    limiter.connect(this.masterGain);
     this.musicGain.connect(this.masterGain);
     this.masterGain.connect(ctx.destination);
     this.noiseBuffer = buildNoiseBuffer(ctx);
@@ -504,6 +548,22 @@ export class AudioManager {
       // Private mode / quota — the level still applies for this session.
     }
   }
+}
+
+/** filter → panner → destination; the voice's own gain feeds the filter. */
+function spatialChain(ctx: BaseAudioContext, space: SoundSpace, destination: AudioNode): SpatialNodes {
+  const nodes: SpatialNodes = { filter: ctx.createBiquadFilter(), panner: ctx.createStereoPanner() };
+  nodes.filter.type = "lowpass";
+  nodes.filter.Q.value = 0.5;
+  placeInSpace(nodes, space);
+  nodes.filter.connect(nodes.panner);
+  nodes.panner.connect(destination);
+  return nodes;
+}
+
+function placeInSpace(nodes: SpatialNodes, space: SoundSpace): void {
+  nodes.filter.frequency.value = MUFFLE_OPEN_HZ * (MUFFLE_FAR_HZ / MUFFLE_OPEN_HZ) ** clamp01(space.muffle);
+  nodes.panner.pan.value = Math.max(-1, Math.min(1, space.pan));
 }
 
 /** Ramp one loop down over {@link LOOP_STOP_RAMP_SEC} and stop it at the bottom. */
