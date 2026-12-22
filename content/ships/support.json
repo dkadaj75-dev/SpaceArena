@@ -52,8 +52,8 @@
       "transform": {
         "pos": [
           0,
-          0.095,
-          1.71
+          -0.3922,
+          2.5196
         ]
       },
       "kind": "hardpoint",
@@ -70,9 +70,9 @@
       "id": "hp-wing",
       "transform": {
         "pos": [
-          -0.3841,
-          0,
-          -0.19
+          -1.3774,
+          -0.2621,
+          -1.3607
         ],
         "rot": [
           0,
@@ -95,9 +95,9 @@
       "id": "hp-support",
       "transform": {
         "pos": [
-          0.4621,
-          0,
-          -0.19
+          1.3774,
+          -0.2621,
+          -1.3607
         ],
         "rot": [
           0,
@@ -207,9 +207,9 @@
       "id": "eng-l",
       "transform": {
         "pos": [
-          0.0286,
-          -0.2008,
-          -2.4083
+          0,
+          -0.1809,
+          -2.2885
         ],
         "rot": [
           0,
@@ -230,22 +230,16 @@
               0
             ],
             [
-              1,
-              100
-            ]
-          ]
-        },
-        {
-          "source": "boostActive",
-          "param": "speedMax",
-          "curve": [
+              0.1,
+              0
+            ],
             [
-              0,
-              7
+              0.4,
+              50
             ],
             [
               1,
-              14
+              90
             ]
           ]
         }
@@ -255,9 +249,9 @@
       "id": "smoke-hull",
       "transform": {
         "pos": [
-          0.285,
-          0.1425,
-          0.38
+          0,
+          0.1,
+          -0.6
         ]
       },
       "kind": "emitter",
@@ -288,8 +282,8 @@
       "transform": {
         "pos": [
           0,
-          -0.1855,
-          -2.3865
+          -0.1809,
+          -2.3385
         ],
         "rot": [
           0,
@@ -311,21 +305,7 @@
             ],
             [
               1,
-              130
-            ]
-          ]
-        },
-        {
-          "source": "speedFraction",
-          "param": "sizeMax",
-          "curve": [
-            [
-              0,
-              0.5
-            ],
-            [
-              1,
-              1.1
+              60
             ]
           ]
         }
@@ -382,18 +362,173 @@
       "accent": "#7affd0"
     },
     "model": "ships/starpiercer_lod0.glb",
-    "modelScale": 2.5,
+    "modelScale": 0.169,
     "modelRotationY": 0,
-    "pursuitZoom": 1.25
+    "pursuitZoom": 1.25,
+    "lods": [
+      {
+        "model": "ships/starpiercer_lod1.glb",
+        "distance": 40
+      },
+      {
+        "model": "ships/starpiercer_lod2.glb",
+        "distance": 90
+      }
+    ],
+    "exhaust": {
+      "preset": "ion",
+      "nozzles": [
+        {
+          "pos": [
+            0.0,
+            -0.1809,
+            -2.2885
+          ],
+          "radius": 0.1386,
+          "length": 2.197
+        }
+      ]
+    },
+    "breakup": {
+      "model": "ships/starpiercer_parts.glb",
+      "parts": [
+        {
+          "name": "Bridge",
+          "offset": [
+            0.0,
+            0.3718,
+            0.0
+          ]
+        },
+        {
+          "name": "BridgeGlass",
+          "offset": [
+            0.0,
+            1.0816,
+            0.0
+          ]
+        },
+        {
+          "name": "Core",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "DorsalFin",
+          "offset": [
+            0.0,
+            1.352,
+            -0.338
+          ]
+        },
+        {
+          "name": "EngineDrum",
+          "offset": [
+            0.0,
+            0.0,
+            -0.9295
+          ]
+        },
+        {
+          "name": "LowerHull",
+          "offset": [
+            0.0,
+            -0.7098,
+            0.0
+          ]
+        },
+        {
+          "name": "NoseEmitter",
+          "offset": [
+            0.0,
+            0.0,
+            0.676
+          ]
+        },
+        {
+          "name": "UpperHull",
+          "offset": [
+            0.0,
+            0.7098,
+            0.0
+          ]
+        },
+        {
+          "name": "VentralFin",
+          "offset": [
+            0.0,
+            -1.183,
+            -0.338
+          ]
+        },
+        {
+          "name": "Wing_L",
+          "offset": [
+            -0.7436,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Wing_R",
+          "offset": [
+            0.7436,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "WingEmitter_L",
+          "offset": [
+            -1.2506,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "WingEmitter_R",
+          "offset": [
+            1.2506,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "WingMech_L",
+          "offset": [
+            -0.4394,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "WingMech_R",
+          "offset": [
+            0.4394,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    }
   },
   "skin": {
     "body": [
-      "STARPIERCER_BODY"
+      "STARPIERCER_SKIN"
     ],
     "propulsion": [
       "eng-l",
       "eng-r",
       "boost-plume"
+    ],
+    "canopy": [
+      "STARPIERCER_GLASS"
+    ],
+    "emissive": [
+      "STARPIERCER_ENGINE_GLOW"
     ]
   },
   "collider": {

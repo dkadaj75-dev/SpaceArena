@@ -199,22 +199,16 @@
               0
             ],
             [
-              1,
-              120
-            ]
-          ]
-        },
-        {
-          "source": "boostActive",
-          "param": "speedMax",
-          "curve": [
+              0.1,
+              0
+            ],
             [
-              0,
-              8
+              0.4,
+              50
             ],
             [
               1,
-              16
+              90
             ]
           ]
         }
@@ -247,22 +241,16 @@
               0
             ],
             [
-              1,
-              120
-            ]
-          ]
-        },
-        {
-          "source": "boostActive",
-          "param": "speedMax",
-          "curve": [
+              0.1,
+              0
+            ],
             [
-              0,
-              8
+              0.4,
+              50
             ],
             [
               1,
-              16
+              90
             ]
           ]
         }
@@ -328,21 +316,7 @@
             ],
             [
               1,
-              140
-            ]
-          ]
-        },
-        {
-          "source": "speedFraction",
-          "param": "sizeMax",
-          "curve": [
-            [
-              0,
-              0.5
-            ],
-            [
-              1,
-              1
+              60
             ]
           ]
         }
@@ -409,7 +383,150 @@
         "distance": 90
       }
     ],
-    "pursuitZoom": 0.9
+    "pursuitZoom": 0.9,
+    "exhaust": {
+      "preset": "ion",
+      "nozzles": [
+        {
+          "pos": [
+            0.0,
+            -0.0856,
+            -1.3156
+          ],
+          "radius": 0.147,
+          "length": 1.666
+        }
+      ]
+    },
+    "breakup": {
+      "model": "ships/human_light_parts.glb",
+      "parts": [
+        {
+          "name": "CanopyGlass",
+          "offset": [
+            0.0,
+            1.127,
+            0.0
+          ]
+        },
+        {
+          "name": "Cockpit",
+          "offset": [
+            0.0,
+            0.9555,
+            0.0
+          ]
+        },
+        {
+          "name": "Core",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "LowerFuselage",
+          "offset": [
+            0.0,
+            -0.8085,
+            0.0
+          ]
+        },
+        {
+          "name": "Maneuver",
+          "offset": [
+            0.0,
+            -0.8085,
+            0.0
+          ]
+        },
+        {
+          "name": "Missile_L",
+          "offset": [
+            -0.4655,
+            -0.3675,
+            0.441
+          ]
+        },
+        {
+          "name": "Missile_R",
+          "offset": [
+            0.4655,
+            -0.3675,
+            0.441
+          ]
+        },
+        {
+          "name": "Nacelle_L",
+          "offset": [
+            -0.392,
+            -0.2695,
+            0.098
+          ]
+        },
+        {
+          "name": "Nacelle_R",
+          "offset": [
+            0.392,
+            -0.2695,
+            0.098
+          ]
+        },
+        {
+          "name": "NoseCannons",
+          "offset": [
+            0.0,
+            0.0,
+            0.539
+          ]
+        },
+        {
+          "name": "PowerCore",
+          "offset": [
+            0.0,
+            -0.4508,
+            0.0
+          ]
+        },
+        {
+          "name": "Thruster",
+          "offset": [
+            0.0,
+            0.0,
+            -0.833
+          ]
+        },
+        {
+          "name": "UpperFuselage",
+          "offset": [
+            0.0,
+            0.6615,
+            0.0
+          ]
+        },
+        {
+          "name": "Wing_L",
+          "offset": [
+            -0.539,
+            0.1715,
+            0.0
+          ]
+        },
+        {
+          "name": "Wing_R",
+          "offset": [
+            0.539,
+            0.1715,
+            0.0
+          ]
+        }
+      ]
+    },
+    "emissiveGlow": {
+      "material": "AURORA_F7_ENGINE_GLOW",
+      "source": "throttle"
+    }
   },
   "skin": {
     "body": [

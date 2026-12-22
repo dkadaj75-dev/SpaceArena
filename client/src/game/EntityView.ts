@@ -8,6 +8,7 @@ import {
   TransformNode,
   Vector3,
   type InstancedMesh,
+  type ParticleSystem,
   type Scene,
 } from "@babylonjs/core";
 import {
@@ -44,6 +45,7 @@ import { ShipSocketRig } from "./ShipSocketRig.js";
 import { createFlagViews, type FlagViews } from "./flagView.js";
 import { resolveSoundId } from "../audio/soundIds.js";
 import { ExplosionFx } from "./juice/ExplosionFx.js";
+import { ShipWreckBank } from "./juice/ShipWreck.js";
 import { SparkFx } from "./juice/SparkFx.js";
 import { GeometryProbe } from "./juice/geometryImpact.js";
 import { HullChargeShell } from "./juice/HullCharge.js";
@@ -392,6 +394,11 @@ export class ViewManager {
   // --- juice (§10 5.7) ---
   private juice: JuiceSettings;
   private readonly explosions: ExplosionFx;
+  private readonly wrecks: ShipWreckBank;
+  /** Last flight state of hulls whose view went before their destruction event arrived. */
+  private readonly departed = new Map<EntityId, Pick<ShipView, "node" | "master" | "quat" | "velocity">>();
+  /** Smoke still fading out behind ships that are gone. */
+  private readonly looseTrails = new Set<ParticleSystem>();
   /** Weapon impact sprays — its own small ring, see {@link SparkFx}. */
   private readonly sparks: SparkFx;
   /** Ray casts against the arena's own scenery, rationed per frame. */
@@ -441,6 +448,7 @@ export class ViewManager {
     this.juice = options.juice ?? juiceSettingsOf(configs.get<ThemeConfig>("theme", THEME_ID));
     this.playSound = options.playSound ?? null;
     this.localPlayerId = options.playerId ?? null;
+    this.wrecks = new ShipWreckBank(this.assets);
     this.explosions = new ExplosionFx(scene, this.juice.explosions, quality.particles, this.root);
     this.sparks = new SparkFx(scene, quality.particles);
     this.geometry = new GeometryProbe(scene);
@@ -807,8 +815,17 @@ export class ViewManager {
     // state patches are independent streams, so either may remove a view first.
     const pos = ev.pos ?? this.deathPosition(entityId, isAsteroid, cur);
     if (!pos) return;
-    const shipVelocity = !isAsteroid ? this.ships.get(entityId)?.velocity : undefined;
-    this.explosions.burst(effect, pos.x, pos.z, pos.y, shipVelocity);
+    const hull = isAsteroid ? undefined : (this.ships.get(entityId) ?? this.departed.get(entityId));
+    const render = hull ? this.shipConfigFor(entityId)?.render : undefined;
+    const parts = hull && render ? this.wrecks.partsFor(hull.master, render) : null;
+    // A wreck starts from the hull as DRAWN, which trails the authoritative point
+    // by the interpolation delay; starting anywhere else makes the ship jump.
+    const at = hull && parts ? hull.node.position : pos;
+    this.explosions.burst(
+      effect, at.x, at.z, at.y, hull?.velocity, 1,
+      hull && parts ? { parts, attitude: hull.quat } : undefined,
+    );
+    this.departed.delete(entityId);
     // Audio is not a quality-tier concern: a low tier drops particles, never the bang.
     const soundId = resolveSoundId(effect.sound);
     if (soundId) this.playSound?.(soundId, 1, pos);
@@ -957,7 +974,11 @@ export class ViewManager {
     // closure per live view per frame.
     for (const [id, view] of this.ships) {
       if (findShip(cur, id) === undefined) {
+        // The destruction event may still be on its way: remember how the hull
+        // was flying so its wreck can pick up from there.
+        this.departed.set(id, { node: view.node, master: view.master, quat: view.quat, velocity: view.velocity });
         view.charge?.dispose();
+        view.rig?.releaseTrails(this.looseTrails);
         view.rig?.dispose();
         view.node.dispose();
         this.ships.delete(id);
@@ -986,6 +1007,7 @@ export class ViewManager {
         view = this.createShipView(s);
         if (!view) continue;
         this.ships.set(s.id, view);
+        this.departed.delete(s.id);
       }
       // One prev-snapshot lookup, reused for interpolation and the emitter
       // signals (which want the real `undefined` when the ship is brand new).
@@ -1038,6 +1060,7 @@ export class ViewManager {
 
       view.rig?.updateModules(s.modules);
       view.rig?.updateEmitters(s, prevShip, nowMs);
+      view.rig?.updatePlumes(s, prevShip, frameDtMs);
       // Per-instance emissive light (render.emissiveGlow): signal → 10%..100%.
       if (view.glowSource) setThrustGlow(view.node, evalSignal(view.glowSource, s, prevShip));
       // Re-asserted every frame rather than cached on the view: a ship can
@@ -1089,6 +1112,9 @@ export class ViewManager {
       { isLocal: s.id === this.localPlayerId },
       cosmeticId ? cosmeticById(this.configs, cosmeticId) : undefined,
     );
+
+    // Builds this livery's debris set (and its shaders) now, not at the first kill.
+    this.wrecks.partsFor(master, ship.render);
 
     const glowSource: SignalId | null = ship.render.emissiveGlow ? (ship.render.emissiveGlow.source ?? "throttle") : null;
     return {
@@ -1753,6 +1779,12 @@ export class ViewManager {
       v.node.dispose();
     }
     this.ships.clear();
+    for (const trail of this.looseTrails) trail.dispose(false);
+    this.looseTrails.clear();
+    this.departed.clear();
+    // Before the hull masters: wrecks borrow their materials.
+    this.explosions.dispose();
+    this.wrecks.dispose();
     // After the instances, never before: a painted master disposed while a
     // hull still instances it would take the hull with it.
     this.paint.dispose();
@@ -1780,7 +1812,6 @@ export class ViewManager {
       master.dispose();
     }
     this.poolMasters.length = 0;
-    this.explosions.dispose();
     this.sparks.dispose();
     this.heroShip?.dispose();
     this.heroKeyLight?.dispose();

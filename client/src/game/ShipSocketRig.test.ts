@@ -1,4 +1,4 @@
-import { FreeCamera, MeshBuilder, NullEngine, Scene, TransformNode, Vector3 } from "@babylonjs/core";
+import { FreeCamera, MeshBuilder, NullEngine, Scene, TransformNode, Vector3, type ParticleSystem } from "@babylonjs/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigService, EffectConfig, ModuleConfig, ShipConfig, ShipSnapshot } from "@space-arena/shared";
 import { AssetRegistry } from "../core/AssetRegistry.js";
@@ -142,6 +142,48 @@ describe("ship effect budget decisions", () => {
     const dispose = vi.spyOn(scene.particleSystems[0]!, "dispose");
     rig.dispose();
     expect(dispose).toHaveBeenCalledWith(false);
+    scene.dispose();
+  });
+
+  it("sizes a smoke trail by its own budget, never outruns it, and lets it outlive the ship", () => {
+    const engine = new NullEngine();
+    engines.push(engine);
+    const scene = new Scene(engine);
+    const camera = new FreeCamera("camera", new Vector3(0, 0, -10), scene);
+    camera.setTarget(Vector3.Zero());
+    scene.activeCamera = camera;
+    const parent = MeshBuilder.CreateBox("ship", { size: 1 }, scene);
+    parent.position.x = 3;
+    const effect = {
+      id: "fx.none", type: "effect", version: 1, name: "Trail",
+      base: {
+        capacity: 300, emitRate: 500, lifeMin: 2, lifeMax: 3, sizeMin: 0.5, sizeMax: 0.8, speedMin: 0, speedMax: 0,
+        color1: "#ffffff", color2: "#ffffff", smoke: { growth: 3, opacity: 0.3, trail: true },
+      },
+      params: ["emitRate"],
+    } satisfies EffectConfig;
+    const configs = { get: (type: string) => type === "effect" ? effect : undefined } as unknown as ConfigService;
+    const rig = new ShipSocketRig(scene, configs, new AssetRegistry(scene), SHIP, parent, [], {
+      enabled: true, budgetMultiplier: 0.35, maxEmitterCapacity: 40, maxTrailCapacity: 50,
+    });
+    rig.updateEmitters({ modules: [] } as unknown as ShipSnapshot, undefined, 100);
+    const trail = scene.particleSystems[0]!;
+    expect(trail.getCapacity()).toBe(50);
+    // 50 puffs living 2.5 on average: any faster and emission stalls into gaps.
+    expect(trail.emitRate).toBeCloseTo(20, 5);
+
+    const particles = (trail as unknown as { particles: unknown[] }).particles;
+    particles.push({});
+    const loose = new Set<ParticleSystem>();
+    rig.releaseTrails(loose);
+    rig.dispose();
+    expect(loose.size).toBe(1);
+    expect(scene.particleSystems).toContain(trail);
+    expect((trail.emitter as Vector3).x).toBeCloseTo(3, 5);
+    particles.length = 0;
+    (trail as ParticleSystem).onAnimationEnd!();
+    expect(loose.size).toBe(0);
+    expect(scene.particleSystems).not.toContain(trail);
     scene.dispose();
   });
 

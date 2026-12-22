@@ -8,6 +8,7 @@ import {
   SceneLoader,
   StandardMaterial,
   TransformNode,
+  Vector3,
   VertexBuffer,
   type AbstractMesh,
   type BaseTexture,
@@ -508,6 +509,19 @@ interface ModelLodTarget {
 
 export type ModelMaster = Mesh | TransformNode;
 
+/** One component of a hull's `render.breakup` model, centred on its own middle. */
+export interface BreakupPart {
+  readonly name: string;
+  /** Hull material this part wears; the parts file itself carries no textures. */
+  readonly materialName: string;
+  readonly mesh: Mesh;
+  /** Where the part's middle sits on the intact ship, ship space. */
+  readonly home: Vector3;
+  /** Exploded-view displacement, ship space. */
+  readonly offset: Vector3;
+  readonly radius: number;
+}
+
 export interface EnsureModelOptions {
   /** Keep imported visual parts as independently-cullable children. */
   mergeParts?: boolean;
@@ -519,6 +533,10 @@ function modelKey(render: RenderRecipe, mergeParts = true): string {
 }
 
 /** Resolve old modules to their established per-family procedural master. */
+function breakupKey(render: RenderRecipe): string {
+  return `${render.breakup?.model}::s${render.modelScale ?? 1}::r${render.modelRotationY ?? 0}`;
+}
+
 export function moduleRenderRecipe(module: Pick<ModuleConfig, "family" | "render">, fallbackPalette: Palette = {}): RenderRecipe {
   return module.render ?? {
     recipe: `procedural.module.${module.family}`,
@@ -614,6 +632,10 @@ export class AssetRegistry {
   private static readonly pbrAuthoring = new WeakMap<Scene, Map<PBRMaterial, { metallic: number; roughness: number }>>();
   /** Canonical imported PBR slots, shared across separately-authored GLBs. */
   private static readonly canonicalPbrMaterials = new WeakMap<Scene, Map<string, PBRMaterial>>();
+
+  /** Debris parts per breakup model and scale, shared per scene like {@link modelMasters}. */
+  private static readonly breakupSets = new WeakMap<Scene, Map<string, BreakupPart[]>>();
+  private static readonly breakupLoads = new WeakMap<Scene, Map<string, Promise<void>>>();
 
   constructor(private readonly scene: Scene) {}
 
@@ -909,6 +931,85 @@ export class AssetRegistry {
     masters.set(key, merged);
     loads.delete(key);
     return merged;
+  }
+
+  /**
+   * Load (once) the separate components a hull breaks into. A failed load is
+   * logged and leaves the hull on the generic shards; it never rejects.
+   */
+  ensureBreakup(render: RenderRecipe): Promise<void> {
+    const breakup = render.breakup;
+    if (!breakup) return Promise.resolve();
+    const key = breakupKey(render);
+    const sets = AssetRegistry.sceneMap(AssetRegistry.breakupSets, this.scene);
+    if (sets.has(key)) return Promise.resolve();
+    const loads = AssetRegistry.sceneMap(AssetRegistry.breakupLoads, this.scene);
+    const pending = loads.get(key);
+    if (pending) return pending;
+    const slash = breakup.model.lastIndexOf("/") + 1;
+    const load = ensureGlTFLoader()
+      .then(() =>
+        SceneLoader.ImportMeshAsync(
+          "",
+          `${import.meta.env.BASE_URL}content/${breakup.model.slice(0, slash)}`,
+          breakup.model.slice(slash),
+          this.scene,
+        ),
+      )
+      .then((result) => {
+        const offsets = new Map(breakup.parts.map((part) => [part.name, part.offset]));
+        const scale = Matrix.Scaling(render.modelScale ?? 1, render.modelScale ?? 1, render.modelScale ?? 1).multiply(
+          Matrix.RotationY(render.modelRotationY ?? 0),
+        );
+        const placeholders = new Set<Material>();
+        const parts: BreakupPart[] = [];
+        const kept = new Set<AbstractMesh>();
+        for (const mesh of result.meshes) {
+          if (!(mesh instanceof Mesh) || mesh.getTotalVertices() === 0) continue;
+          const offset = offsets.get(mesh.name);
+          if (mesh.material) placeholders.add(mesh.material);
+          if (!offset) {
+            log.warn(`"${breakup.model}" has a part "${mesh.name}" its ship config does not list; skipped`);
+            continue;
+          }
+          const materialName = mesh.material?.name ?? "";
+          // Same bake as the hull (loader handedness flip, then scale and yaw),
+          // so the parts land exactly on the ship they came from.
+          mesh.bakeTransformIntoVertices(mesh.computeWorldMatrix(true).multiply(scale));
+          mesh.setParent(null);
+          mesh.position.setAll(0);
+          mesh.scaling.setAll(1);
+          mesh.rotationQuaternion = null;
+          mesh.rotation.setAll(0);
+          mesh.refreshBoundingInfo();
+          const box = mesh.getBoundingInfo().boundingBox;
+          const home = box.minimum.add(box.maximum).scaleInPlace(0.5);
+          const radius = box.maximum.subtract(box.minimum).length() / 2;
+          mesh.bakeTransformIntoVertices(Matrix.Translation(-home.x, -home.y, -home.z));
+          mesh.refreshBoundingInfo();
+          mesh.material = null;
+          mesh.isPickable = false;
+          mesh.setEnabled(false);
+          kept.add(mesh);
+          parts.push({ name: mesh.name, materialName, mesh, home, offset: Vector3.FromArray(offset), radius });
+        }
+        for (const mesh of result.meshes) if (!kept.has(mesh) && !mesh.isDisposed()) mesh.dispose(true, false);
+        for (const material of placeholders) material.dispose();
+        sets.set(key, parts);
+      })
+      .catch((error: unknown) => {
+        log.warn(`breakup model load failed for "${breakup.model}": ${String(error)} — using generic shards`);
+      })
+      .finally(() => loads.delete(key));
+    loads.set(key, load);
+    return load;
+  }
+
+  /** The hull's components if {@link ensureBreakup} has loaded them. */
+  breakupParts(render: RenderRecipe): readonly BreakupPart[] | null {
+    if (!render.breakup) return null;
+    const parts = AssetRegistry.sceneMap(AssetRegistry.breakupSets, this.scene).get(breakupKey(render));
+    return parts && parts.length > 0 ? parts : null;
   }
 
   /**

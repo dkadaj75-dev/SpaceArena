@@ -182,7 +182,10 @@ async function preloadShipHull(assets: AssetRegistry, ship: ShipConfig, lodBias 
   const lods = ship.render.lods ?? [];
   // The base is first in `hullRenders`, so one parallel pass both fetches the
   // whole ladder and hands back the master `applyModelLods` attaches it to.
-  const [master] = await Promise.all(hullRenders(ship).map((render) => assets.ensureModel(render)));
+  const [[master]] = await Promise.all([
+    Promise.all(hullRenders(ship).map((render) => assets.ensureModel(render))),
+    ship.render.breakup ? assets.ensureBreakup(ship.render) : undefined,
+  ]);
   if (master) await assets.applyModelLods(master, lods, lodBias);
 }
 

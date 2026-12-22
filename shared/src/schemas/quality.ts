@@ -96,6 +96,8 @@ export const qualitySchema = z.object({
     budgetMultiplier: z.number().min(0).max(1.25),
     /** Hard ceiling on one emitter's Babylon capacity, before the multiplier. */
     maxEmitterCapacity: z.number().int().nonnegative(),
+    /** Capacity of one smoke-trail emitter (already final, not multiplied); omitted = `maxEmitterCapacity`. */
+    maxTrailCapacity: z.number().int().nonnegative().optional(),
     /** Maximum systems built for a remote ship; omitted/zero keeps every authored socket. */
     maxRemoteShipSystems: z.number().int().nonnegative().optional(),
     /** Camera distance beyond which ship particles and shield shells are stopped. */
