@@ -64,11 +64,10 @@ export function wireFindKey(map: any, target: any): string | undefined {
 }
 
 /**
- * Room lifecycle + replicated countdown → the snapshot's phase. A room that has
- * not started yet ("waiting") is reported as `countdown` too: its sim is not
- * being ticked at all, so "frozen, cannot move or fire, GO is still ahead"
- * describes it exactly, and every consumer (HUD overlay, predictor, bots) then
- * needs only ONE rule instead of a waiting special case.
+ * Room lifecycle + replicated countdown → the snapshot's phase. `waiting` is its
+ * own phase — the lobby overlay and the launch screen both watch for its end —
+ * but like `countdown` it is not `live`, which is the one test everything that
+ * moves or fires a ship makes.
  */
 export function decodeRoomPhase(matchPhase: unknown, countdownRemaining: number): Snapshot["phase"] {
   if (matchPhase === "waiting") return "waiting";

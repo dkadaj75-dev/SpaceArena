@@ -96,11 +96,6 @@ export class ScreenShake {
     this.target.setShakeOffset(this.offset.x, this.offset.z);
   }
 
-  /** Current planar offset (dev probe / tests). */
-  get currentOffset(): { x: number; z: number } {
-    return this.offset;
-  }
-
   dispose(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;

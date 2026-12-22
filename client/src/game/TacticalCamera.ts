@@ -474,11 +474,6 @@ export class TacticalCamera {
     this.applyLimits(this.configService.get<CameraConfig>("camera", CAMERA_CONFIG_ID));
   }
 
-  /** True while the in-match chase rig is driving the camera. */
-  get isChaseMode(): boolean {
-    return this.chaseMode;
-  }
-
   /**
    * Park the rig on a FIXED world-space shot — eye and aim point both supplied
    * per frame by whoever owns the sequence (the hangar launch establishing shot,

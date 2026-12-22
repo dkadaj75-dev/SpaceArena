@@ -23,7 +23,7 @@ function nextSeq() {
   let n = 1;
   try {
     n = JSON.parse(fs.readFileSync(SEQ_FILE, "utf8")).n;
-  } catch {}
+  } catch { /* best effort */ }
   fs.writeFileSync(SEQ_FILE, JSON.stringify({ n: n + 1 }));
   return n;
 }
@@ -79,7 +79,7 @@ export async function launch({ persistent = true, headless = true } = {}) {
   await ctx.addInitScript(() => {
     try {
       localStorage.setItem("sa.devLogin", "off");
-    } catch {}
+    } catch { /* best effort */ }
   });
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.setDefaultTimeout(60000);

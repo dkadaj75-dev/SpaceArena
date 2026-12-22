@@ -1,6 +1,6 @@
 import { abilityOf, type ModuleConfig } from "../../schemas/index.js";
 import type { ModuleRuntime, ModuleState } from "../components.js";
-import { activePowerDraw, modulesToShedFor, powerDrawOf } from "../powerRail.js";
+import { modulesToShedFor } from "../powerRail.js";
 import type { World } from "../World.js";
 
 /**
@@ -167,18 +167,6 @@ export function collapseReady(m: ModuleRuntime, cfg: ModuleConfig | undefined): 
  */
 export function pulseReady(m: ModuleRuntime, cfg: ModuleConfig | undefined): boolean {
   return abilityOf(cfg) === undefined || m.cycleTimer <= 0;
-}
-
-/**
- * Whether `m` can come up on what is left of the rail, displacing nothing.
- * Exported for the automatic RE-ARM in EnergySystem: a module that was forced
- * offline holds no rail current, so the pilot may have spent it meanwhile, and
- * the automatic return must never displace that deliberate choice.
- */
-export function railFits(world: World, entityId: number, m: ModuleRuntime, siblings: readonly ModuleRuntime[]): boolean {
-  const capacity = world.shipCores.get(entityId)?.power.capacity ?? 0;
-  const draw = powerDrawOf(world.configs.get<ModuleConfig>("module", m.moduleId));
-  return activePowerDraw(world.configs, siblings, m) + draw <= capacity;
 }
 
 /**

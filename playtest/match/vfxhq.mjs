@@ -1,7 +1,7 @@
 // VFX at a pinned quality tier, one client only so the GPU is not shared.
 import fs from "node:fs";
 import path from "node:path";
-import { launchBrowser, openClient, dismissFullscreen, ensureAccount, settle, shot, sleep, tapEl, readState, centreOf, LOGS } from "./rig.mjs";
+import { launchBrowser, openClient, dismissFullscreen, ensureAccount, settle, shot, sleep, tapEl, centreOf, LOGS } from "./rig.mjs";
 import { Pilot } from "./pilot.mjs";
 
 const TIER = process.env.TIER ?? "HIGH";

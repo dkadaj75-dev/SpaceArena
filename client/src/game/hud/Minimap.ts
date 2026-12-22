@@ -2,7 +2,6 @@ import type {
   ArenaConfig,
   ConfigEvents,
   ConfigService,
-  EntityId,
   EventBus,
   ShipSnapshot,
   Snapshot,
@@ -11,6 +10,7 @@ import type {
 import { createLogger } from "@space-arena/shared";
 import { DEFAULT_DESIGN_TOKENS } from "../themeTokens.js";
 import type { GameSession } from "../GameSession.js";
+import { findShip } from "../snapshotLookup.js";
 import type { HudLayout } from "./hudLayout.js";
 import {
   projectRadarPoint,
@@ -358,11 +358,4 @@ function withAlpha(color: string, alpha: number): string {
     ? [short[1]!, short[2]!, short[3]!].map((c) => parseInt(c + c, 16))
     : [long![1]!, long![2]!, long![3]!].map((c) => parseInt(c, 16));
   return `rgba(${parts[0]},${parts[1]},${parts[2]},${alpha})`;
-}
-
-function findShip(snapshot: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snapshot.ships.length; i++) {
-    if (snapshot.ships[i]!.id === id) return snapshot.ships[i];
-  }
-  return undefined;
 }

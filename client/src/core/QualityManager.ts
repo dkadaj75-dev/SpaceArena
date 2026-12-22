@@ -126,11 +126,6 @@ export class QualityManager {
     return this.tier;
   }
 
-  /** True when the tier came from the player's stored override, not the probe. */
-  get isOverridden(): boolean {
-    return this.fromOverride;
-  }
-
   get deviceProbe(): DeviceProbe {
     return this.probe;
   }

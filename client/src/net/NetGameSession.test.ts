@@ -26,6 +26,7 @@ import {
   snapPrediction,
   FlightReconciler,
   isReplicatedPlayerAlive,
+  predictedInput,
   type PredictedFlight,
 } from "./NetGameSession.js";
 
@@ -130,17 +131,24 @@ describe("boostMult (Finding 4)", () => {
     } as unknown as ConfigService;
   }
 
+  const active = (moduleId: string) => ({ moduleId, state: "active" as const });
+
+  it("returns 1 while the boost module is fitted but not running", () => {
+    const configs = fakeConfigs({ "module.boost-mk1": { boost: { speedMult: 1.8 } } });
+    expect(boostMult(configs, [{ moduleId: "module.boost-mk1", state: "retracted" }])).toBe(1);
+  });
+
   it("returns the boost module's speedMult when a boost module is among the FITTED ids", () => {
     const configs = fakeConfigs({
       "module.laser-mk1": {},
       "module.boost-mk1": { boost: { speedMult: 1.8 } },
     });
-    expect(boostMult(configs, ["module.laser-mk1", "module.boost-mk1"])).toBe(1.8);
+    expect(boostMult(configs, [active("module.laser-mk1"), active("module.boost-mk1")])).toBe(1.8);
   });
 
   it("returns 1 when no fitted module has a boost block, even if other modules exist", () => {
     const configs = fakeConfigs({ "module.laser-mk1": {}, "module.shield-mk1": {} });
-    expect(boostMult(configs, ["module.laser-mk1", "module.shield-mk1"])).toBe(1);
+    expect(boostMult(configs, [active("module.laser-mk1"), active("module.shield-mk1")])).toBe(1);
   });
 
   it("ignores a boost module that exists in the config registry but is NOT in the fitted id list", () => {
@@ -148,7 +156,7 @@ describe("boostMult (Finding 4)", () => {
     // could include a boost module the player has since unfitted — a
     // Hangar-saved fit without a boost module must not get its speed bonus.
     const configs = fakeConfigs({ "module.boost-mk1": { boost: { speedMult: 1.8 } } });
-    expect(boostMult(configs, ["module.laser-mk1"])).toBe(1);
+    expect(boostMult(configs, [active("module.laser-mk1")])).toBe(1);
   });
 });
 
@@ -523,5 +531,23 @@ describe("decodeCosmeticId", () => {
     expect(decodeCosmeticId(undefined)).toBeUndefined();
     expect(decodeCosmeticId(null)).toBeUndefined();
     expect(decodeCosmeticId(7)).toBeUndefined();
+  });
+});
+
+describe("predictedInput", () => {
+  const held: PredictedFlight = { throttle: 0.7, turn: 1, pitchStick: -1, boost: true, fire: true };
+
+  it("is the pilot's own held input in ordinary flight, and nothing while the sim is frozen", () => {
+    expect(predictedInput("live", { launchLocked: false, throttle: 0 }, held)).toBe(held);
+    expect(predictedInput("live", { throttle: 0 }, null)).toBeNull();
+    expect(predictedInput("countdown", { launchLocked: false, throttle: 1 }, held)).toBeNull();
+    expect(predictedInput("ended", { launchLocked: false, throttle: 1 }, held)).toBeNull();
+  });
+
+  it("mirrors the server's launch run, not the stick the server is ignoring", () => {
+    const neutral = { turn: 0, pitchStick: 0, boost: false, fire: false };
+    // Pinned on the pad, then the run.
+    expect(predictedInput("live", { launchLocked: true, throttle: 0 }, held)).toEqual({ throttle: 0, ...neutral });
+    expect(predictedInput("live", { launchLocked: true, throttle: 1 }, held)).toEqual({ throttle: 1, ...neutral });
   });
 });

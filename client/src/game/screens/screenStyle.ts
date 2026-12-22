@@ -545,6 +545,11 @@ const CSS = `
     0 0 calc(18px * var(--sa-menu-title-glow, .5)) var(--sa-menu-primary, var(--sa-blue-500));
 }
 .sa-menu[data-diorama="on"] .sa-menu-online-count { opacity: .9; }
+/* The account links sit on the scene with no plate behind them at all. */
+.sa-menu[data-diorama="on"] .sa-menu-account ~ .sa-screen-link {
+  color: var(--sa-menu-text, var(--sa-white));
+  text-shadow: 0 1px 2px rgba(3, 6, 11, .95), 0 0 10px rgba(3, 6, 11, .9);
+}
 .sa-menu[data-diorama="on"] .sa-menu-group-title {
   position: relative;
   isolation: isolate;
@@ -881,14 +886,6 @@ const CSS = `
   background: color-mix(in srgb, var(--sa-menu-primary, var(--sa-blue-500)) 84%, var(--sa-white));
 }
 .sa-screen-btn--primary:disabled { filter: none; }
-.sa-screen-btn--accent {
-  background: color-mix(in srgb, var(--sa-menu-accent, var(--sa-white)) 55%, transparent);
-  color: var(--sa-menu-accent, var(--sa-white));
-}
-.sa-screen-btn--accent:hover:not(:disabled) { background: var(--sa-menu-accent, var(--sa-white)); }
-.sa-screen-btn--accent:hover:not(:disabled)::before {
-  background: color-mix(in srgb, var(--sa-menu-accent, var(--sa-white)) 20%, var(--sa-panel-fill));
-}
 
 /* Gear affordance in the account header. */
 .sa-screen-icon-btn {

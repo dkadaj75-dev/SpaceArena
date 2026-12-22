@@ -3,7 +3,6 @@ import { launch, openShell, shot, resetCounter, goTo } from "./lib.mjs";
 const { browser, page, errors } = await launch();
 resetCounter(15);
 
-const body = () => page.locator(".ed-inspector-body");
 async function scrollTo(y) {
   await page.evaluate((v) => { document.querySelector(".ed-inspector-body").scrollTop = v; }, y);
   await page.waitForTimeout(500);

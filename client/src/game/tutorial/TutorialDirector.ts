@@ -4,7 +4,6 @@ import {
   type ConfigService,
   type EntityId,
   type ModuleConfig,
-  type ShipSnapshot,
   type SimEvent,
   type Snapshot,
   type TutorialActorRole,
@@ -14,6 +13,7 @@ import {
   type TutorialStep,
 } from "@space-arena/shared";
 import type { GameSession, ScriptedSpawn } from "../GameSession.js";
+import { findShip } from "../snapshotLookup.js";
 import { conditionMet, emptySignals, needsAcknowledgement, type MutableStepSignals } from "./tutorialConditions.js";
 
 const log = createLogger("Tutorial");
@@ -86,11 +86,6 @@ export class TutorialDirector {
   /** The step on screen, or null before {@link begin} / after the run ends. */
   get currentStep(): TutorialStep | undefined {
     return this.steps[this.index];
-  }
-
-  /** 0-based index of the step on screen (-1 before the run starts). */
-  get currentIndex(): number {
-    return this.index;
   }
 
   get isFinished(): boolean {
@@ -312,9 +307,4 @@ export class TutorialDirector {
     this.session = null;
     this.host.present(null);
   }
-}
-
-function findShip(snapshot: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snapshot.ships.length; i++) if (snapshot.ships[i]!.id === id) return snapshot.ships[i];
-  return undefined;
 }

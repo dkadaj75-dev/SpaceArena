@@ -21,10 +21,11 @@ import {
   type ModuleConfig,
   type Order,
   type ShipConfig,
-  type ShipSnapshot,
   type SimEvent,
   type Snapshot,
 } from "@space-arena/shared";
+
+import { findShip } from "./snapshotLookup.js";
 
 const log = createLogger("GameSession");
 
@@ -191,6 +192,12 @@ export class GameSession {
   readonly bots = new Map<EntityId, BotDriver>();
   /** Shared terrain query object used by sim, bots, prediction, and debug LoS. */
   get botStaticWorld() { return this.sim.world.staticWorld; }
+  /**
+   * The flight input last sent is no longer what the ship is flying on (an order
+   * the server refused, a rejoined room). The flight HUD listens and restates it;
+   * a local sim never loses one, so only online sessions ever call this.
+   */
+  onFlightInputLost: (() => void) | null = null;
   private readonly playerDisplayName: string;
   /**
    * Player-like display name per bot entity (owner 2026-07-31). Deterministic
@@ -398,7 +405,7 @@ export class GameSession {
       log.warn(`scripted spawn: unknown ship ${spawn.shipId}`);
       return null;
     }
-    const self = this.shipSnapshot(this.playerId);
+    const self = findShip(this.cur, this.playerId);
     const distance = spawn.aheadDistance ?? SCRIPTED_FALLBACK_DISTANCE;
     facingVec(self?.heading ?? 0, self?.pitch ?? 0, scriptedFacing);
     const origin = self?.pos ?? { x: 0, y: 0, z: 0 };
@@ -449,13 +456,6 @@ export class GameSession {
     return id;
   }
 
-  /** Indexed scan for a ship in the latest snapshot. */
-  private shipSnapshot(id: EntityId): ShipSnapshot | undefined {
-    const ships = this.cur.ships;
-    for (let i = 0; i < ships.length; i++) if (ships[i]!.id === id) return ships[i];
-    return undefined;
-  }
-
   /** Ship-config id backing a sim entity, so the view layer can pick its recipe. */
   shipConfigIdFor(id: EntityId): string | undefined {
     return this.shipConfigIds.get(id);
@@ -473,11 +473,7 @@ export class GameSession {
 
   /** Team of a sim ship in the latest snapshot (for enemy checks). */
   teamOf(id: EntityId): number | undefined {
-    // Indexed scan, no predicate closure: `playerTeam` reads this from render
-    // and input paths that run every frame.
-    const ships = this.cur.ships;
-    for (let i = 0; i < ships.length; i++) if (ships[i]!.id === id) return ships[i]!.team;
-    return undefined;
+    return findShip(this.cur, id)?.team;
   }
 
   get playerTeam(): number {

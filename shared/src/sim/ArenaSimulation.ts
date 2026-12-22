@@ -312,6 +312,15 @@ export interface Snapshot {
   flags: FlagSnapshot[];
 }
 
+/** Element-wise id-list equality — both lists are ascending, so order counts. */
+function sameIds(a: readonly EntityId[], b: readonly EntityId[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 /**
  * Facade wrapping a {@link World} and the fixed system pipeline. Built from arena
  * + gamemode configs; identical on client and server. Deterministic given the
@@ -350,15 +359,6 @@ export interface Snapshot {
  *   7. CollisionSystem   — ship-asteroid, ship-ship, boundary
  *   8. CleanupSystem     — remove destroyed ships
  */
-/** Element-wise id-list equality — both lists are ascending, so order counts. */
-function sameIds(a: readonly EntityId[], b: readonly EntityId[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
 export class ArenaSimulation {
   readonly world: World;
   private elapsed = 0;

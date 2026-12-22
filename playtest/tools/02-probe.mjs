@@ -1,7 +1,7 @@
-import { launch, boot, shot, openDesignerViaSettings, clickDesignerButton } from "./lib.mjs";
+import { launch, boot, openDesignerViaSettings, clickDesignerButton } from "./lib.mjs";
 import { resetCounter } from "./lib.mjs";
 
-const { browser, page, errors } = await launch();
+const { browser, page } = await launch();
 resetCounter(100);
 try {
   await boot(page);

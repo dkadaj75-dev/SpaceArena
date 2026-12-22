@@ -65,6 +65,11 @@ export class FlightOrderSender {
    */
   private pendingRise = 0;
   private lastSentMs = 0;
+  /**
+   * The sim is known NOT to hold {@link sent} any more, so "nothing changed" is
+   * not a reason to stay quiet — see {@link resync}.
+   */
+  private stale = false;
   /** False until the first order lands, which is never delayed. */
   private started = false;
   private ordersSent = 0;
@@ -92,6 +97,22 @@ export class FlightOrderSender {
   }
 
   /**
+   * Restate the current input on the next {@link update}, changed or not.
+   *
+   * Everything here rests on `sent` being what the sim is integrating. Three
+   * things break that without the pilot touching anything: a respawn (a new hull
+   * starts with no FlightState), the end of a launch run (the sim flew the ship
+   * itself and dropped our orders), and an order the server refused or never got.
+   * A steady lever would otherwise never be re-sent, and the ship would ignore
+   * the throttle on screen until the pilot happened to move something.
+   *
+   * The rate floors still apply: this makes the next order due, not immediate.
+   */
+  resync(): void {
+    this.stale = true;
+  }
+
+  /**
    * Feed this frame's input state. Sends at most one order per call.
    * `nowMs` must be a monotonic clock in milliseconds.
    */
@@ -109,8 +130,9 @@ export class FlightOrderSender {
     // "Differs at all" is the pending flag: `sent` IS the baseline, so nothing is
     // dropped by the floor below — an order suppressed this frame still differs
     // next frame and goes out then.
-    const differs = dThrottle > 0 || dTurn > 0 || dPitch > 0 || boostEdge || fireEdge;
+    const differs = this.stale || dThrottle > 0 || dTurn > 0 || dPitch > 0 || boostEdge || fireEdge;
     const significant =
+      this.stale ||
       dThrottle > this.policy.throttleEpsilon ||
       dTurn > this.policy.turnEpsilon ||
       dPitch > this.policy.pitchEpsilon ||
@@ -149,6 +171,7 @@ export class FlightOrderSender {
     this.sent.fire = input.fire;
     this.sent.triggers = triggers;
     this.pendingRise = 0;
+    this.stale = false;
     this.lastSentMs = nowMs;
     this.started = true;
     this.ordersSent += 1;

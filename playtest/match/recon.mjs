@@ -2,7 +2,7 @@
 // can be written against real selectors.
 import fs from "node:fs";
 import path from "node:path";
-import { launchBrowser, openClient, dismissFullscreen, ensureAccount, settle, shot, sleep, centreOf, tapEl, readState, LOGS } from "./rig.mjs";
+import { launchBrowser, openClient, dismissFullscreen, ensureAccount, shot, sleep, tapEl, readState, LOGS } from "./rig.mjs";
 
 const PASS = "playtest1234";
 const browser = await launchBrowser();

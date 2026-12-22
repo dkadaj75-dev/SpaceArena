@@ -75,7 +75,7 @@ try {
   await goTo(page, "Balance", "Balance");
   await page.waitForTimeout(2500);
   await shot(page, "balance-workbench-default");
-  const bm = await metrics("Balance");
+  await metrics("Balance");
   await shot(page, "balance-stat-comparison-table");
   await scrollX(400);
   await shot(page, "balance-stat-table-scrolled-right");

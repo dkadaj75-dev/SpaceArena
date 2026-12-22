@@ -41,6 +41,7 @@ import { setThrustGlow } from "../core/thrustGlow.js";
 import { pinInstanceLod0 } from "../core/modelLod.js";
 import { cosmeticById } from "./cosmetics.js";
 import { cosmeticIdOf, ShipPaintBank } from "./shipPaint.js";
+import { findShip } from "./snapshotLookup.js";
 import { ShipSocketRig } from "./ShipSocketRig.js";
 import { createFlagViews, type FlagViews } from "./flagView.js";
 import { resolveSoundId } from "../audio/soundIds.js";
@@ -1764,14 +1765,6 @@ export class ViewManager {
     };
   }
 
-  /** The Babylon node a picked mesh belongs to → sim entity id, if it's a ship. */
-  entityIdForMesh(meshName: string): EntityId | null {
-    for (const [id, view] of this.ships) {
-      if (view.node.name === meshName) return id;
-    }
-    return null;
-  }
-
   dispose(): void {
     for (const v of this.ships.values()) {
       v.charge?.dispose();
@@ -1885,11 +1878,6 @@ function closerImpact(
 
 function firstFreeBeam(pool: readonly BeamSlot[]): BeamSlot | undefined {
   for (let i = 0; i < pool.length; i++) if (pool[i]!.life <= 0) return pool[i];
-  return undefined;
-}
-
-function findShip(snap: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snap.ships.length; i++) if (snap.ships[i]!.id === id) return snap.ships[i];
   return undefined;
 }
 

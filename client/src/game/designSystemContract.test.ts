@@ -110,9 +110,6 @@ const COMPOSED_AT_RUNTIME: ReadonlyMap<string, string> = new Map([
   // followed by `${variant ? ` hud-results-btn--${variant}` : ""}`. Callers pass "primary" or "".
   ["hud-button--primary", "game/hud/ResultsOverlay.ts button()"],
   ["hud-results-btn--primary", "game/hud/ResultsOverlay.ts button()"],
-  // screens/Lobby.ts addButton(): `sa-screen-btn--${variant}` for variant?: "primary" | "accent".
-  // `--primary` is also written out in FullscreenPrompt/SettingsScreen; `--accent` never is.
-  ["sa-screen-btn--accent", "game/screens/Lobby.ts addButton()"],
   // hud/ModuleButtons.ts: classList.add(`state-${m.state}`) over the six-value
   // ModuleState union in shared/src/sim/components.ts. Three of the six also occur
   // literally, but only inside ModuleButtons.test.ts — a fixture is not an application.

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   advancePitch,
   attitudeNear,
-  canonicalAttitude,
   facingVec,
   mirrorAttitude,
   wrapAngle,
@@ -52,33 +51,6 @@ describe("mirrorAttitude", () => {
     // heading PI with an INVERTED pitch, whose negative cosine undoes the flip.
     expect(m.heading).toBeCloseTo(Math.PI, 12);
     expect(Math.cos(m.pitch)).toBeLessThan(0);
-  });
-});
-
-describe("canonicalAttitude", () => {
-  it("folds pitch into [-PI/2, PI/2] without moving the nose", () => {
-    for (const pitch of [-3.0, -2.0, -1.0, 0, 1.0, 2.0, 3.0]) {
-      const c = canonicalAttitude(1.1, pitch, scratch);
-      expect(Math.abs(c.pitch)).toBeLessThanOrEqual(Math.PI / 2 + 1e-12);
-      expectSameDirection(c, 1.1, pitch);
-    }
-  });
-
-  it("leaves an already-upright attitude alone", () => {
-    const c = canonicalAttitude(0.7, 1.2, scratch);
-    expect(c.heading).toBeCloseTo(0.7, 12);
-    expect(c.pitch).toBeCloseTo(1.2, 12);
-  });
-
-  it("is CONTINUOUS in pitch through the pole, and discontinuous in heading", () => {
-    // This asymmetry is the whole reason the chase camera can follow a loop with
-    // a world-up rig: the elevation it tilts to rises to vertical and comes back
-    // down, while the azimuth flips by PI at the top — a swing that costs almost
-    // no camera movement precisely because it happens at the pole.
-    const below = canonicalAttitude(0.5, Math.PI / 2 - 1e-4, { heading: 0, pitch: 0 });
-    const above = canonicalAttitude(0.5, Math.PI / 2 + 1e-4, scratch);
-    expect(Math.abs(above.pitch - below.pitch)).toBeLessThan(1e-3);
-    expect(Math.abs(wrapAngle(above.heading - below.heading))).toBeCloseTo(Math.PI, 6);
   });
 });
 

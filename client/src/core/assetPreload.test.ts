@@ -6,7 +6,6 @@ import {
   preloadArenaModels,
   preloadMatchModels,
   preloadShipModels,
-  shipModelRenders,
 } from "./assetPreload.js";
 import type { AssetRegistry } from "./AssetRegistry.js";
 
@@ -170,9 +169,6 @@ describe("ship model preloading", () => {
     const ensureModel = vi.fn(async () => null);
     const assets = { ensureModel } as unknown as AssetRegistry;
 
-    expect(shipModelRenders(configs).map((render) => render.model)).toEqual([
-      "ships/a.glb", "ships/a-lod1.glb", "ships/a-lod2.glb", "ships/c.glb",
-    ]);
     await preloadShipModels(assets, configs);
     // One request per authored GLB: the two hulls plus a.glb's two LOD levels.
     // The procedural ship asks for nothing.

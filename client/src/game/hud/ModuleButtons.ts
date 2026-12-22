@@ -1,6 +1,7 @@
-import type { ConfigService, EntityId, EventBus, ConfigEvents, ModuleConfig, ModuleFamily, ModuleSnapshot, ShipSnapshot, Snapshot, ModuleState, ThemeConfig } from "@space-arena/shared";
+import type { ConfigService, EntityId, EventBus, ConfigEvents, ModuleConfig, ModuleFamily, ModuleSnapshot, Snapshot, ModuleState, ThemeConfig } from "@space-arena/shared";
 import { abilityOf, createLogger, isInternalFamily } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
+import { findShip } from "../snapshotLookup.js";
 import { HUD_CONTROL_ATTR } from "../inputGuards.js";
 import { resolveHudLayout, type HudLayout } from "./hudLayout.js";
 import { anchoredOffset, type FlightHudLayout } from "./flightHudLayout.js";
@@ -516,7 +517,7 @@ export class ModuleButtons {
 
   update(cur: Snapshot): void {
     // Indexed scan, not `Array.find` — per-frame hot path, no closure.
-    const ship = findShipSnapshot(cur, this.playerId);
+    const ship = findShip(cur, this.playerId);
     if (!ship) return;
 
     // Rebuild on any change to the fitting's IDENTITY, not merely its size —
@@ -941,9 +942,4 @@ export function formatRemainingSec(seconds: number): string {
 
 function resourcePct(value: number, capacity: number): number {
   return capacity > 0 ? Math.max(0, Math.min(100, Math.round((100 * value) / capacity))) : 0;
-}
-
-function findShipSnapshot(snap: Snapshot, id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < snap.ships.length; i++) if (snap.ships[i]!.id === id) return snap.ships[i];
-  return undefined;
 }

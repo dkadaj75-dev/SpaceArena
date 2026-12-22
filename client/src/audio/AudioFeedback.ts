@@ -114,11 +114,6 @@ export class AudioFeedback {
     this.audio.applySettings(this.settings);
   }
 
-  /** The theme-resolved audio settings currently in force. */
-  get audioSettings(): AudioSettings {
-    return this.settings;
-  }
-
   /**
    * Match teardown (main.ts `MatchRuntime.dispose`). This layer holds no
    * subscriptions today — it is driven by `consumeEvents` from the render loop —

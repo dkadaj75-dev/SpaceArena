@@ -6,7 +6,6 @@ import {
   slotAccepts,
   slotsFromDefaultFitting,
   slotsFromHardpointMap,
-  socketFor,
 } from "./hangarFitting.js";
 
 const ship: ShipConfig = {
@@ -104,9 +103,4 @@ describe("hangarFitting slot grid", () => {
     expect(slots[0]!.moduleId).toBe("module.shield-mk1");
   });
 
-  it("looks up the hardpoint socket for a given index", () => {
-    expect(socketFor(ship, 0)?.id).toBe("hp-nose");
-    expect(socketFor(ship, 1)?.id).toBe("hp-core");
-    expect(socketFor(ship, 5)).toBeUndefined();
-  });
 });

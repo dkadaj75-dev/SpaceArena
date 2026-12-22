@@ -518,10 +518,6 @@ export class ShipPaintBank {
     return this.variants.size;
   }
 
-  /** The scene these clones belong to; kept so a bank cannot be reused across scenes. */
-  get owningScene(): Scene {
-    return this.scene;
-  }
 }
 
 /**

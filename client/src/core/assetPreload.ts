@@ -156,11 +156,6 @@ function hullRenders(ship: ShipConfig): RenderRecipe[] {
   return [render, ...(render.lods ?? []).map((lod) => ({ ...render, model: lod.model, lods: undefined }))];
 }
 
-/** Every authored ship base and LOD GLB, independent of the active quality tier. */
-export function shipModelRenders(configs: ConfigService): RenderRecipe[] {
-  return shipConfigsWithModels(configs).flatMap(hullRenders);
-}
-
 /**
  * Load ONE hull completely: base GLB, every authored LOD GLB, and the ladder
  * wiring that joins them.

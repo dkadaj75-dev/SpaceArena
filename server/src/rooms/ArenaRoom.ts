@@ -93,6 +93,8 @@ const MAX_CATCHUP_TICKS = 8;
 const MATCH_END_GRACE_MS = 8000;
 /** Reconnection window (seconds) offered on an unconsented leave. */
 const RECONNECT_WINDOW_S = 30;
+/** Close code for a client kicked for order spam. Not a dropped link: no seat is held for it. */
+const CLOSE_RATE_LIMIT_KICK = 4290;
 /** Fallback wait before bot backfill when the gamemode omits `bots.backfillWaitMs`. */
 const DEFAULT_BOT_BACKFILL_MS = 10000;
 /** Default order rate cap (orders/sec) if tuning omits `maxOrdersPerSec`. */
@@ -175,8 +177,6 @@ export class ArenaRoom extends Room<ArenaState> {
    * room re-created with the same seed replays the same bot behaviour.
    */
   private seed = 1;
-  /** Rewards come only from the gamemode config; bot backfill stays eligible. */
-  private rewardsEligible = true;
 
   /** session id / bot key → sim entity id, for every ship this room owns. */
   private readonly keyToEntity = new Map<string, EntityId>();
@@ -185,6 +185,8 @@ export class ArenaRoom extends Room<ArenaState> {
   private readonly humanSessions = new Set<string>();
   private readonly humanFittings = new Map<string, readonly (string | null)[]>();
   private readonly orderRates = new Map<string, OrderRate>();
+  /** Sessions thrown out for order spam whose close has not come through yet. */
+  private readonly kicked = new Set<string>();
   /** Placement index → asteroid sim entity id (stable across the match). */
   private asteroidEntityIds: EntityId[] = [];
   private endTimer: ReturnType<typeof setTimeout> | null = null;
@@ -259,7 +261,6 @@ export class ArenaRoom extends Room<ArenaState> {
     this.maxClients = teamSizeOf(gamemode) * 2;
     const internal = options.__internalArenaToken === INTERNAL_ARENA_TOKEN ? options.__internal : undefined;
     this.humanStartThreshold = Math.min(this.maxClients, Math.max(1, internal?.minPlayers ?? this.maxClients));
-    this.rewardsEligible = true;
 
     this.seed = internal?.seed ?? randomInt(1, 0x7fffffff);
     this.sim = new ArenaSimulation(configs, arenaId, options.gamemode, this.seed);
@@ -823,7 +824,8 @@ export class ArenaRoom extends Room<ArenaState> {
     rate.abuse++;
     if (rate.abuse >= ABUSE_KICK_THRESHOLD) {
       log.warn("kicking client for sustained order spam", { sessionId: client.sessionId });
-      client.leave(4290); // custom close code: rate-limit kick
+      this.kicked.add(client.sessionId);
+      client.leave(CLOSE_RATE_LIMIT_KICK);
     }
     return true;
   }
@@ -1057,7 +1059,6 @@ export class ArenaRoom extends Room<ArenaState> {
         winnerTeam,
         durationS,
         participants,
-        rewardsEligible: this.rewardsEligible,
         // Telemetry (6.8): who was actually in this match. Counted across the
         // whole match rather than read off `state.players` at the end, so a
         // player who rage-quits at 4-4 still counts as having played.
@@ -1090,17 +1091,49 @@ export class ArenaRoom extends Room<ArenaState> {
     // connection flag (protocol 7 deleted `connected`, which nothing decoded);
     // clients filter the roster on `alive`, and a leaver's ship is only removed
     // by `removePlayer` below.
-    if (!consented) {
+    //
+    // A kick is not a dropped link. Holding its seat would let the spammer walk
+    // straight back in.
+    const kicked = this.kicked.delete(client.sessionId);
+    if (!consented && !kicked) {
+      this.releaseControls(client.sessionId);
       try {
-        await this.allowReconnection(client, RECONNECT_WINDOW_S);
+        const rejoined = await this.allowReconnection(client, RECONNECT_WINDOW_S);
+        // Stat deltas are broadcast once, so the gap's worth of them is gone. The
+        // lines are absolute values: re-sending all of them is idempotent.
+        rejoined.send(MSG_MATCH_STATS, { lines: this.matchStats.all() });
+        instrumentClientEgress(rejoined, this.roomId, this);
         log.info("client reconnected", { sessionId: client.sessionId });
         return;
-      } catch {
-        // fall through to final removal
+      } catch (err) {
+        // `false` is the window running out; an Error is a seat never held at all.
+        log.info("client did not come back", {
+          sessionId: client.sessionId,
+          reason: err instanceof Error ? err.message : "window expired",
+        });
       }
     }
 
     this.removePlayer(client.sessionId);
+  }
+
+  /**
+   * Let go of the stick for a pilot whose link just dropped. `flight` orders are
+   * level-triggered, so the sim would otherwise hold their last input for the
+   * whole reconnection window — a pilotless ship at full throttle, still firing.
+   */
+  private releaseControls(sessionId: string): void {
+    const entityId = this.keyToEntity.get(sessionId);
+    if (entityId === undefined || !this.sim.hasShip(entityId)) return;
+    this.sim.applyOrder(entityId, {
+      kind: "flight",
+      throttle: 0,
+      turn: 0,
+      pitchStick: 0,
+      boost: false,
+      fire: false,
+      triggers: 0,
+    });
   }
 
   private removePlayer(sessionId: string): void {

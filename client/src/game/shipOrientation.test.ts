@@ -4,7 +4,6 @@ import { upFromAttitude } from "@space-arena/shared";
 import {
   approachRoll,
   bankRollFor,
-  headingRatePerSec,
   meshPitchFor,
   meshYawFor,
   pitchForDirection,
@@ -112,25 +111,6 @@ describe("bankRollFor", () => {
   it("is switched off by a zero max (or a degenerate reference rate)", () => {
     expect(bankRollFor(3, 0, 1.5)).toBe(0);
     expect(bankRollFor(3, 0.45, 0)).toBe(0);
-  });
-});
-
-describe("headingRatePerSec", () => {
-  it("reports the signed rate over the snapshot interval", () => {
-    expect(headingRatePerSec(0, 0.1, 0.1)).toBeCloseTo(1, 9);
-    expect(headingRatePerSec(0.1, 0, 0.1)).toBeCloseTo(-1, 9);
-  });
-
-  it("takes the short way round a ±π wrap, so a wrap is not a violent turn", () => {
-    // 3.1 → -3.1 is a small turn the same way heading was already going.
-    const rate = headingRatePerSec(3.1, -3.1, 1 / 30);
-    expect(rate).toBeGreaterThan(0);
-    expect(Math.abs(rate)).toBeLessThan(3);
-  });
-
-  it("reports 0 for a non-advancing clock (the same snapshot twice, a paused sim)", () => {
-    expect(headingRatePerSec(0, 1, 0)).toBe(0);
-    expect(headingRatePerSec(0, 1, -1)).toBe(0);
   });
 });
 

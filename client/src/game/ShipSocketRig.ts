@@ -471,11 +471,6 @@ export class ShipSocketRig {
     return this.shieldBubble.isVisible;
   }
 
-  /** Which side this ship's bubble is painted for (dev probe / tests). */
-  get shieldRelation(): ViewRelation {
-    return this.shieldBubble.shownRelation;
-  }
-
   /** Throttled (~15 Hz) signal → curve → particle-param update for every emitter socket. */
   updateEmitters(cur: ShipSnapshot, prev: ShipSnapshot | undefined, nowMs: number): void {
     if (nowMs < this.nextEmitterUpdateMs) return;

@@ -306,6 +306,53 @@ describe("ArenaRoom", () => {
     await c1.leave();
   });
 
+  it("lets go of a dropped pilot's controls, and gives them the same ship back on rejoin", async () => {
+    const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1", minPlayers: 1 });
+    const c1 = await colyseus.connectTo(room, { shipId: "ship.interceptor" });
+    await advance(room, 1);
+    const entityId = room.state.players.get(c1.sessionId)!.entityId;
+    c1.send("order", { seq: 1, order: { kind: "flight", throttle: 1, turn: 1, boost: false, fire: true, triggers: 1 } });
+    expect(await c1.waitForMessage("orderAck")).toMatchObject({ accepted: true });
+    await advance(room, 3);
+    const flight = () =>
+      (room as unknown as { sim: ArenaSimulation }).sim.world.flightStates.get(entityId)!;
+    expect(flight()).toMatchObject({ throttle: 1, turn: 1, fire: true });
+
+    const { sessionId, reconnectionToken } = c1;
+    await c1.leave(false); // the link breaks; nobody chose to leave
+    await advance(room, 3);
+    // `flight` is level-triggered: without the release this ship would circle at
+    // full throttle, firing, for the whole reconnection window.
+    expect(flight()).toMatchObject({ throttle: 0, turn: 0, fire: false, triggers: 0 });
+    expect(room.state.players.has(sessionId)).toBe(true);
+
+    const port = (colyseus.server as unknown as { port: number }).port;
+    const back = await new ColyseusClient(`ws://127.0.0.1:${port}`).reconnect(reconnectionToken);
+    const stats = new Promise<unknown>((resolve) => back.onMessage("matchStats", resolve));
+    const acks: unknown[] = [];
+    back.onMessage("orderAck", (m) => acks.push(m));
+    expect(back.sessionId).toBe(sessionId);
+    expect(await stats).toHaveProperty("lines");
+    expect(room.state.players.get(sessionId)!.entityId).toBe(entityId);
+
+    back.send("order", { seq: 2, order: { kind: "flight", throttle: 0.5, turn: 0, boost: false, fire: false } });
+    await vi.waitFor(() => expect(acks).toContainEqual({ seq: 2, accepted: true }));
+    await advance(room, 2);
+    expect(flight().throttle).toBe(0.5);
+    await back.leave();
+  });
+
+  it("holds no seat for a client kicked for order spam", async () => {
+    const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1", minPlayers: 1 });
+    const c1 = await colyseus.connectTo(room, { shipId: "ship.interceptor" });
+    await advance(room, 1);
+    const { sessionId } = c1;
+    const closed = new Promise<number>((resolve) => c1.onLeave(resolve));
+    for (let seq = 0; seq < 400; seq++) c1.send("order", { seq, order: { kind: "bogus" } });
+    expect(await closed).toBe(4290);
+    await vi.waitFor(() => expect(room.state.players.has(sessionId)).toBe(false));
+  });
+
   // -------------------------------------------------------------------------
   // Flight netcode (FLIGHT.md §5)
   // -------------------------------------------------------------------------

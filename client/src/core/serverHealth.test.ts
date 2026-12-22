@@ -53,6 +53,24 @@ describe("checkServerHealth", () => {
     expect(health).toEqual({ online: false, detail: "could not be reached" });
   });
 
+  it("does not blame the server for the page's own stall", async () => {
+    // The answer lands just after a stall twice as long as the whole budget.
+    let answer: () => void = () => {};
+    const probe = checkServerHealth({
+      url: "http://x/health",
+      timeoutMs: 200,
+      fetchImpl: ((_url: string, init: RequestInit) =>
+        new Promise((resolve, reject) => {
+          init.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          answer = () => resolve(new Response(JSON.stringify({ status: "ok" })));
+        })) as unknown as typeof fetch,
+    });
+    const until = performance.now() + 400;
+    while (performance.now() < until) { /* the main thread, building a scene */ }
+    setTimeout(() => answer(), 20);
+    expect((await probe).online).toBe(true);
+  });
+
   it("gives up after the timeout and says so in seconds", async () => {
     const abortError = new Error("aborted");
     abortError.name = "AbortError";
@@ -81,6 +99,10 @@ describe("checkServerHealth", () => {
 });
 
 describe("looksLikeServerUnreachable", () => {
+  it("recognises the bare DOM event a refused Colyseus join rejects with", () => {
+    expect(looksLikeServerUnreachable(new ProgressEvent("error"))).toBe(true);
+  });
+
   it("recognises every browser's phrasing for a refused connection", () => {
     // The exact string that used to reach the player as a toast.
     expect(looksLikeServerUnreachable(new TypeError("NetworkError when attempting to fetch resource."))).toBe(true);

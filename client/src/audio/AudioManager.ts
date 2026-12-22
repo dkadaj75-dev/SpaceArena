@@ -158,11 +158,6 @@ export class AudioManager {
     return this.settings.enabled && this.settings.music.enabled ? this.master * this.music : 0;
   }
 
-  /** True once a context exists and is running — i.e. sounds can actually be heard. */
-  get isRunning(): boolean {
-    return this.ctx !== null && this.ctx.state === "running";
-  }
-
   /** Live voice count (pool occupancy), for the dev probe and tests. */
   get activeVoices(): number {
     this.reapVoices(this.now());

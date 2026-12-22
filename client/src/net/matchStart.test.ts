@@ -69,4 +69,15 @@ describe("waitForMatchStart", () => {
     await expect(wait).resolves.toBe("cancelled");
     expect(session.onSnapshot).toBeNull();
   });
+
+  it("stops waiting when the room is gone, instead of sitting out the timeout", async () => {
+    const session = watcher(snapshot("waiting"));
+    const wait = waitForMatchStart(session, {
+      onRoster: () => {},
+      timeoutMs: 10_000,
+      lost: Promise.resolve(),
+    });
+    await expect(wait).resolves.toBe("lost");
+    expect(session.onSnapshot).toBeNull();
+  });
 });

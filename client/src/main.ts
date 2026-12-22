@@ -33,8 +33,6 @@ import {
   type GamemodeConfig,
   type TutorialConfig,
   type TuningConfig,
-  type ShipSnapshot,
-  type EntityId,
   type ShipConfig,
   type ThemeConfig,
   type FrameAttitude,
@@ -82,6 +80,7 @@ import { TelemetryClient } from "./core/TelemetryClient.js";
 import { TacticalCamera } from "./game/TacticalCamera.js";
 import { LaunchCinematic } from "./game/launchCinematic.js";
 import { GameSession } from "./game/GameSession.js";
+import { findShip } from "./game/snapshotLookup.js";
 import { ViewManager } from "./game/EntityView.js";
 import { Hud } from "./game/hud/Hud.js";
 import { Lobby, type LobbyChoice } from "./game/screens/Lobby.js";
@@ -104,7 +103,8 @@ import {
   UserSettingsStore,
   type UserSettings,
 } from "./core/userSettings.js";
-import { NetGameSession } from "./net/NetGameSession.js";
+import { CONNECTION_LOST_MESSAGE, NetGameSession } from "./net/NetGameSession.js";
+import { orderRejectionText } from "./net/orderRejection.js";
 import { waitForMatchStart } from "./net/matchStart.js";
 import { NetDebugOverlay } from "./net/NetDebugOverlay.js";
 import { BotDebugOverlay } from "./game/BotDebugOverlay.js";
@@ -575,7 +575,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     // The pilot's ears: the local hull while it lives, the chase rig's follow
     // point once it doesn't (death, respawn gap), facing where the camera does.
     const listenerPosition = (): { x: number; y: number; z: number } =>
-      playerShip(session.curSnapshot.ships, session.playerId)?.pos ?? playerFollow.position;
+      findShip(session.curSnapshot, session.playerId)?.pos ?? playerFollow.position;
     const listenerRight = (): Vector3 | null => scene.activeCamera?.getDirection(Vector3.RightReadOnly) ?? null;
     const viewManager = new ViewManager(
       scene,
@@ -637,7 +637,17 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     // Online sessions: rejection toasts + DEV net telemetry overlay (F9).
     let netOverlay: NetDebugOverlay | null = null;
     if (session instanceof NetGameSession) {
-      session.onOrderRejected = (reason) => hud.showToast(`Order rejected: ${reason}`);
+      session.onOrderRejected = (reason, kind) => {
+        const text = orderRejectionText(reason, kind);
+        if (text) hud.showToast(text);
+      };
+      session.onConnection = (state) => {
+        hud.setReconnecting(state === "reconnecting");
+        if (state === "connected") hud.showToast("Reconnected");
+        // The room also closes on purpose, a few seconds after the match ends —
+        // by then the results screen is up and needs nothing from it.
+        else if (state === "closed" && session.rosterSnapshot.phase !== "ended") abandonLostMatch();
+      };
       session.onMatchRewards = (rewards) => hud.showMatchRewards(rewards);
       if (import.meta.env.DEV) netOverlay = new NetDebugOverlay(session);
     }
@@ -647,7 +657,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     const botOverlay =
       import.meta.env.DEV && session.bots.size > 0 ? new BotDebugOverlay(scene, session) : null;
 
-    const initial = playerShip(session.curSnapshot.ships, session.playerId);
+    const initial = findShip(session.curSnapshot, session.playerId);
     if (initial) playerFollow.position.set(initial.pos.x, initial.pos.y, initial.pos.z);
     // Re-arm the follow rig: the Hangar's orbit mode (and the editor's) drop the
     // follow target, and 5.8 lets a player reach the Hangar straight from the
@@ -677,7 +687,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     const audioFeedback = new AudioFeedback(configService, session.playerId, audio, {
       listenerPosition,
       listenerRight,
-      entityPosition: (id) => session.curSnapshot.ships.find((s) => s.id === id)?.pos ?? null,
+      entityPosition: (id) => findShip(session.curSnapshot, id)?.pos ?? null,
     });
     const screenShake = new ScreenShake(configService, session.playerId, tacticalCamera, bus);
     // Takes the camera off the chase rig for the hangar spawn sequence. Built
@@ -906,6 +916,14 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     if (updateGate.onSafeMoment()) location.reload();
   }
 
+  /** The room is gone mid-match: there is nothing left to fly in, so say so and go home. */
+  function abandonLostMatch(): void {
+    log.warn("match lost — returning to lobby");
+    returnToLobby(endMatch);
+    lobby.showError(CONNECTION_LOST_MESSAGE);
+    reprobeServerHealth();
+  }
+
   /**
    * Open the settings overlay. In an OFFLINE match it also freezes the sim (the
    * same `simPaused` flag the dev editor uses) so a player adjusting sliders
@@ -1128,9 +1146,9 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     ownership,
     {
       onClose: () => {
-        shop.hide();
-        music.setScreen("menu");
-        lobby.show();
+        // Same curtain as every other way back to the menu: its backdrop was
+        // taken down on the way in here too.
+        returnToLobby(() => shop.hide());
       },
       // The two numbers `/api/modules/buy` judges a purchase against. Without
       // them the shop could only learn a refusal by making it: a level-locked
@@ -1285,12 +1303,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       activateSession(session, { kind: "tutorial" });
       tutorial?.attachMatch(session);
     } catch (err) {
-      matchAssetsActive = false;
-      matchLoading.hide();
-      music.setScreen("menu");
+      abandonLaunch();
       log.error("failed to start the tutorial match", err);
-      lobby.showError(err instanceof Error ? err.message : "Could not start the tutorial");
+      // Skipping lands in the lobby, and showing the lobby clears its status line.
       tutorial?.skip();
+      lobby.showError(err instanceof Error ? err.message : "Could not start the tutorial");
     }
   }
 
@@ -1447,7 +1464,10 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       startTutorial();
       return;
     }
-    if (!serverHealth.current.online) {
+    // Ask again before going local: the verdict on screen can be stale (a server
+    // that came back, one missed probe), and a bot match nobody asked for is a
+    // worse outcome than a short wait behind the lobby's "Connecting…".
+    if (!serverHealth.current.online && !(await serverHealth.refresh()).online) {
       await startBotMatch(choice);
       return;
     }
@@ -1534,10 +1554,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       onCancel: () => {
         cancelled = true;
         noteCancelled();
-        matchAssetsActive = false;
-        matchLoading.hide();
-        music.setScreen("menu");
-        lobby.show();
+        returnToLobby(abandonLaunch);
       },
     });
     // Kicked off BEFORE the join: the map is what makes a match start slow, and
@@ -1566,11 +1583,13 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         onRoster: (snapshot) => matchLoading.setRoster(loadingRoster(joined, snapshot)),
         timeoutMs: MATCH_SEARCH_TIMEOUT_MS,
         cancelled: cancelSignal,
+        lost: joined.lost,
       });
       if (cancelled || outcome === "cancelled") {
         session.dispose();
         return;
       }
+      if (outcome === "lost") throw new Error(CONNECTION_LOST_MESSAGE);
       if (outcome === "timeout") log.warn("room never left its lobby — starting anyway");
       await prepareSessionArena(session, assets);
       if (cancelled) {
@@ -1578,15 +1597,17 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         return;
       }
       await matchLoading.dismiss();
+      if (cancelled) {
+        session.dispose();
+        return;
+      }
+      if (session.connection === "closed") throw new Error(CONNECTION_LOST_MESSAGE);
       activateSession(session, choice);
     } catch (err) {
       // Drop the socket unless the match actually took ownership of it — a
       // half-joined room would otherwise keep this client in its roster.
       if (session && runtime?.session !== session) session.dispose();
       if (cancelled) return;
-      matchAssetsActive = false;
-      matchLoading.hide();
-      music.setScreen("menu");
       log.error("failed to start match", err);
       // "Nothing answered" is a different fact from "the server said no", and
       // only the second one has a message worth showing. The first used to reach
@@ -1594,10 +1615,12 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // it now raises the same SERVER OFFLINE badge the boot probe does, and a
       // background re-probe clears it if the server comes back.
       if (looksLikeServerUnreachable(err)) {
+        abandonLaunch();
         lobby.showServerOffline("join attempt got no answer");
         reprobeServerHealth();
         await startBotMatch(choice);
       } else {
+        returnToLobby(abandonLaunch);
         lobby.showError(err instanceof Error ? err.message : "Connection failed");
       }
     }
@@ -1646,13 +1669,22 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       await matchLoading.dismiss();
       activateSession(session, choice);
     } catch (err) {
-      matchAssetsActive = false;
-      matchLoading.hide();
-      music.setScreen("menu");
       log.error("failed to start local bot match", err);
+      returnToLobby(abandonLaunch);
       lobby.showError(err instanceof Error ? err.message : "Local match failed");
-      lobby.show();
     }
+  }
+
+  /**
+   * Undo a launch that never became a match: drop the launch screen and take the
+   * arena back down. `beginMatchAssets` stages that arena before anyone has
+   * joined, and only {@link endMatch} used to remove it — so backing out of a
+   * search left the match map standing behind the main menu.
+   */
+  function abandonLaunch(): void {
+    matchAssetsActive = false;
+    matchLoading.hide();
+    sceneBuilder.setVisible(false);
   }
 
   /** An arena build + model preload already running behind the launch screen. */
@@ -1742,7 +1774,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     hangar.hide();
   }
 
-  // --- Fixed-timestep sim loop (30 Hz), driven by render delta ---
+  // --- Fixed-timestep sim loop (SIM_TICK_RATE), driven by render delta ---
   const tuning = configService.getAll<TuningConfig>("tuning")[0];
   const loop = new GameLoop((fixedDt) => runtime?.session.tick(fixedDt), {
     maxTicksPerStep: tuning?.maxTicksPerFrame ?? 5,
@@ -1771,8 +1803,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       const alpha = frameAlpha;
 
       // Drive the camera follow node from the interpolated player position.
-      const pp = playerShip(prev.ships, runtime.session.playerId);
-      const pc = playerShip(cur.ships, runtime.session.playerId);
+      const pp = findShip(prev, runtime.session.playerId);
+      const pc = findShip(cur, runtime.session.playerId);
       if (pc) {
         const bx = pp ? pp.pos.x : pc.pos.x;
         // The follow point tracks the ship's ALTITUDE too (BUBBLE.md §C) — it
@@ -1887,7 +1919,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       }
       if (!frameErrorShown) {
         frameErrorShown = true;
-        runtime?.hud.showToast("Render error — see console (F12)");
+        runtime?.hud.showToast("Display problem — if it persists, reload the page");
       }
       if (consecutiveFrameErrors === 30) {
         onBlackVerdict(
@@ -2100,8 +2132,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         await matchLoading.dismiss();
         activateSession(session, { kind: "tutorial" });
       } catch (error) {
-        matchAssetsActive = false;
-        matchLoading.hide();
+        abandonLaunch();
         throw error;
       }
     },
@@ -2254,12 +2285,6 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   });
 }
 
-
-/** Linear scan (no per-frame closure allocation) for a ship by id. */
-function playerShip(ships: readonly ShipSnapshot[], id: EntityId): ShipSnapshot | undefined {
-  for (let i = 0; i < ships.length; i++) if (ships[i]!.id === id) return ships[i];
-  return undefined;
-}
 
 // The boot screen is static markup in index.html, so it is already on screen by
 // the time this module runs — adopting it here only hands it a driver. A boot

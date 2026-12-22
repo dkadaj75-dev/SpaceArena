@@ -11,7 +11,7 @@ export interface MatchStartWatch {
 }
 
 /** Why the launch screen stopped waiting. Only `live` starts the match. */
-export type MatchStartOutcome = "live" | "timeout" | "cancelled";
+export type MatchStartOutcome = "live" | "timeout" | "cancelled" | "lost";
 
 export interface MatchStartOptions {
   /** Called for the state we already hold and for every patch after it. */
@@ -24,6 +24,8 @@ export interface MatchStartOptions {
   timeoutMs: number;
   /** Resolves when the player backs out of the search. */
   cancelled?: Promise<unknown> | undefined;
+  /** Resolves when the room is gone for good — waiting on it any longer is pointless. */
+  lost?: Promise<unknown> | undefined;
 }
 
 /**
@@ -51,6 +53,7 @@ export function waitForMatchStart(
     };
     const timer = setTimeout(() => finish("timeout"), options.timeoutMs);
     void options.cancelled?.then(() => finish("cancelled"));
+    void options.lost?.then(() => finish("lost"));
 
     session.onSnapshot = (snapshot) => {
       options.onRoster(snapshot);

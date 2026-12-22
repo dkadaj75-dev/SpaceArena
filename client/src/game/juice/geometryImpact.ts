@@ -52,8 +52,6 @@ export class GeometryProbe {
   private budget: number;
   /** Cached floor mesh; re-looked-up whenever the arena rebuilt and disposed it. */
   private terrain: AbstractMesh | null = null;
-  /** Scene mesh count behind a KNOWN-EMPTY floor lookup — see `terrainMesh`. */
-  private terrainScanCount = -1;
   private readonly predicate = (mesh: AbstractMesh): boolean => {
     if (!mesh.isEnabled() || !mesh.isVisible || !isImpactGeometry(mesh)) return false;
     // Arena scenery that the engine has not drawn yet still carries an identity

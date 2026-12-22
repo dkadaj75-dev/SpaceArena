@@ -47,7 +47,7 @@ export const DEFAULT_MENU_THEME: MenuTheme = {
   primary: "#3B82F6",
   accent: "#E6F0FF",
   text: "#E6F0FF",
-  muted: "#475569",
+  muted: "#94A3B8",
   border: "#1E2937",
   nebulaPrimary: "#151E2A",
   nebulaAccent: "#1E2937",
