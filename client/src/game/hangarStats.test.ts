@@ -55,7 +55,7 @@ beforeAll(async () => {
 describe("computeStatPanel (Hangar stat panel)", () => {
   it("resolves base stats with an empty fit (no tanks, no dps)", () => {
     const panel = computeStatPanel(interceptor, configs, { fittedModuleIds: [] });
-    expect(panel.hullMax).toBe(120);
+    expect(panel.hullMax).toBe(interceptor.core.hull.base);
     // Nothing fitted ⇒ nothing to store, nothing to shoot.
     expect(panel.energyReserve).toBe(0);
     expect(panel.rechargeMult).toBe(1);
@@ -117,7 +117,7 @@ describe("computeStatPanel (Hangar stat panel)", () => {
       fittedModuleIds: [],
       upgradeLevels: { hull: 5, engine: 0, energy: 0 },
     });
-    expect(upgraded.hullMax).toBe(210); // 120 + upgrade.hull-std levels[4] add 90
+    expect(upgraded.hullMax).toBe(interceptor.core.hull.base + 90); // base + upgrade.hull-std levels[4] add 90
   });
 
   it("reports the power rail, and calls the stock fit comfortable (2026-07-31)", () => {

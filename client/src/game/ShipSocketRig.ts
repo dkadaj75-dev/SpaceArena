@@ -427,15 +427,25 @@ export class ShipSocketRig {
    * pool alone put a bubble around every hull that merely *carried* a shield.
    */
   updateShield(ship: ShipSnapshot, dtMs: number): void {
+    const shellUp = shieldShellUp(ship);
+    // The particle cull (`effectsVisible`, a 15 Hz frustum + distance refresh)
+    // must NOT gate the LOCAL ship's bubble: the chase camera can clip its own
+    // hull out of the frustum for a refresh or two, and every such dip used to
+    // tear down and re-assemble a raised shield with no input from the pilot.
+    // Remote ships keep the gate — an off-screen or distant shell is not worth
+    // its panels — but see `broken` below for why a cull dip never shatters.
+    const up = shellUp && (this.effectsVisible || this.effectOptions.isLocal === true);
     // `broken` is only ever READ on the frame the shell goes down, and it is
-    // what tells a flameout from a stand-down: a reservoir shot flat leaves the
-    // module deployed, a pilot retracting it does not. See `shieldBrokenBy`.
-    this.shieldBubble.update(
-      shieldShellUp(ship) && this.effectsVisible,
-      dtMs,
-      shieldBrokenBy(ship.modules),
-    );
+    // what tells a collapse from a stand-down (see `shieldBrokenBy`). It is
+    // forced false while the SIM still has the shell up, so a remote ship merely
+    // culled from view plays the quiet stand-down sweep, never a shatter.
+    const broken = !shellUp && shieldBrokenBy(ship.modules, this.isShieldModule);
+    this.shieldBubble.update(up, dtMs, broken);
   }
+
+  /** A module is a shield iff its config carries a `mitigation` block. */
+  private readonly isShieldModule = (moduleId: string): boolean =>
+    this.configs.get<ModuleConfig>("module", moduleId)?.mitigation !== undefined;
 
   /**
    * Paint this ship's shield bubble for the side it flies for (enemy = the

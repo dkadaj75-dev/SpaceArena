@@ -32,27 +32,46 @@ function run(state = initialShieldAnim(), up = true, broken = false, ms = 0): Re
 }
 
 describe("shieldBrokenBy", () => {
-  it("calls a shield that emptied under fire BROKEN — the module is still deployed", () => {
-    expect(shieldBrokenBy([{ state: "active", shieldPool: 0 }])).toBe(true);
+  /** Stand-in for the rig's config lookup: only `shield-*` carries `mitigation`. */
+  const isShield = (id: string): boolean => id.startsWith("shield");
+  const shield = (state: string, shieldPool: number, cycleTimer = 0) =>
+    ({ moduleId: "shield-mk1", state, shieldPool, cycleTimer });
+  /** What every weapon replicates: permanently online, pool encoded as 0. */
+  const laser = { moduleId: "laser-mk1", state: "active", shieldPool: 0, cycleTimer: 0.4 };
+
+  it("calls a shield that emptied under fire BROKEN — same tick, still deployed", () => {
+    expect(shieldBrokenBy([shield("active", 0)], isShield)).toBe(true);
   });
 
-  it("calls a retracted shield a stand-down, not a break", () => {
-    expect(shieldBrokenBy([{ state: "retracting", shieldPool: 0 }])).toBe(false);
-    expect(shieldBrokenBy([{ state: "stowed", shieldPool: 0 }])).toBe(false);
+  it("calls the replicated collapse BROKEN — flamed to retracted with its lockout stamped", () => {
+    expect(shieldBrokenBy([shield("retracted", 0, 4)], isShield)).toBe(true);
+    // A tick later the tank is already refilling; the lockout still says why.
+    expect(shieldBrokenBy([shield("retracted", 0.3, 3.95)], isShield)).toBe(true);
+  });
+
+  it("calls a deliberate retract a stand-down, not a break — no lockout is armed", () => {
+    expect(shieldBrokenBy([shield("retracting", 40)], isShield)).toBe(false);
+    expect(shieldBrokenBy([shield("retracted", 40)], isShield)).toBe(false);
+    // Even a retract on a near-empty tank: it is the lockout, not the pool, that tells.
+    expect(shieldBrokenBy([shield("retracted", 0)], isShield)).toBe(false);
   });
 
   it("says nothing about a shield that still has charge", () => {
-    expect(shieldBrokenBy([{ state: "active", shieldPool: 12 }])).toBe(false);
+    expect(shieldBrokenBy([shield("active", 12)], isShield)).toBe(false);
   });
 
-  it("ignores unrelated modules on the same hull", () => {
-    expect(
-      shieldBrokenBy([
-        { state: "active", shieldPool: 0 },
-        { state: "active", shieldPool: 30 },
-      ]),
-    ).toBe(true);
-    expect(shieldBrokenBy([])).toBe(false);
+  it("never lets a non-shield module answer — weapons replicate an empty pool forever", () => {
+    // The old false positive: a raised shield standing down on a hull with a
+    // gun on it read as a shatter, because the gun is `active` with pool 0.
+    expect(shieldBrokenBy([laser, shield("retracting", 40)], isShield)).toBe(false);
+    expect(shieldBrokenBy([laser], isShield)).toBe(false);
+    // A non-shield's cycleTimer is its weapon cadence / pod cooldown, not a lockout.
+    expect(shieldBrokenBy([{ ...laser, state: "retracted", cycleTimer: 2 }], isShield)).toBe(false);
+    expect(shieldBrokenBy([], isShield)).toBe(false);
+  });
+
+  it("still finds the broken shield among unrelated modules", () => {
+    expect(shieldBrokenBy([laser, shield("retracted", 0, 4)], isShield)).toBe(true);
   });
 });
 

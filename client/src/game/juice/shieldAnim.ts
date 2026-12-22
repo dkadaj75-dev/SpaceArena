@@ -12,10 +12,10 @@
  *     the shot came in on, plus the colour flare that already existed.
  *
  * The distinction that makes BREAKING possible without a new sim event: a
- * shield that goes down while its module is still `active` did not stand down,
- * it FLAMED OUT ({@link shieldBrokenBy}). A pilot retracting the module leaves
- * `active` first, so the two are never confused — and no gameplay state, wire
- * field or sim behaviour changed to tell them apart.
+ * shield that collapsed carries its collapse LOCKOUT on `cycleTimer` (or, in
+ * the same tick, is still `active` on an empty pool), while a pilot retracting
+ * it arms no lockout ({@link shieldBrokenBy}). So the two are never confused —
+ * and no gameplay state, wire field or sim behaviour changed to tell them apart.
  *
  * Pure and Babylon-free; the renderer turns the poses below into thin-instance
  * matrices.
@@ -37,14 +37,52 @@ export function initialShieldAnim(): ShieldAnimState {
   return { phase: "down", elapsedMs: 0 };
 }
 
+/** The slice of a module snapshot {@link shieldBrokenBy} reads. */
+export interface ShieldBreakProbe {
+  moduleId: string;
+  state: string;
+  shieldPool: number;
+  cycleTimer: number;
+}
+
 /**
- * Whether a shield that just went down BROKE rather than stood down: at least
- * one shield module is still deployed, so nothing retracted — the reservoir
- * simply hit zero under fire. See the module header for why this is the honest
- * test rather than a new event.
+ * Whether a shield that just went down BROKE rather than stood down. Only
+ * SHIELD modules may answer — `isShield` is the caller's config lookup (a
+ * module is a shield iff its config carries a `mitigation` block). That filter
+ * is load-bearing: every non-shield replicates `shieldPool: 0` (the sim encodes
+ * `m.absorbs ? m.energy : 0`) and weapons spawn permanently `active`, so an
+ * unfiltered "active with an empty pool" test was true on practically every
+ * hull every frame and turned every stand-down into a shatter.
+ *
+ * A shield module reads as broken on either of two signatures:
+ *
+ *   - `active` with an empty pool — the same-tick case (offline sim, or a
+ *     snapshot caught between the drain and the flameout transition);
+ *   - NOT `active` with its collapse lockout running (`cycleTimer > 0`). This is
+ *     what actually comes over the wire: EnergySystem flames a collapsed shield
+ *     straight to `retracted` in the same tick it stamps
+ *     `mitigation.collapseCooldownSec` onto `cycleTimer`, so the "still active"
+ *     signature never survives to a snapshot.
+ *
+ * Why the second test does NOT also demand `shieldPool <= 0` (deviation from
+ * the first draft of this fix): the pool is empty for exactly ONE tick — the
+ * module is resting from the next tick on, so EnergySystem refills it at once —
+ * and a client sampling snapshots slower than the sim ticks would miss it. The
+ * lockout, by contrast, holds for the whole cooldown, and it cannot be mistaken
+ * for a deliberate retract: only a collapse arms it (ModuleSystem's toggle and
+ * the power-rail shed never touch a shield's `cycleTimer`), and a shield cannot
+ * be RAISED while it runs (`collapseReady`), so a pilot can never be holding a
+ * shield up with the lockout running and then stand it down.
  */
-export function shieldBrokenBy(modules: readonly { state: string; shieldPool: number }[]): boolean {
-  return modules.some((m) => m.state === "active" && m.shieldPool <= 0);
+export function shieldBrokenBy(
+  modules: readonly ShieldBreakProbe[],
+  isShield: (moduleId: string) => boolean,
+): boolean {
+  for (const m of modules) {
+    if (!isShield(m.moduleId)) continue;
+    if (m.state === "active" ? m.shieldPool <= 0 : m.cycleTimer > 0) return true;
+  }
+  return false;
 }
 
 /**

@@ -147,6 +147,19 @@ import { loadTestConfigs } from "./testutil.js";
  *    weapons at the old quantization), and NavigationSystem's coast drag is
  *    dt-compensated. Event counts move with the extra shots and the doubled
  *    event-timestamp resolution, not because any rule changed.
+ *  - 2026-11-13 (owner ship retune): BOTH vectors re-recorded for the owner's
+ *    deliberate content pass — commit 81ffa50 "Update ships" (interceptor hull
+ *    120 → 150 and its `core.combat.rateOfFire` profile kinetic/energy/hybrid
+ *    2.45/2.4/0.45 → 2.25/1.25/1.25; brawler/support hulls and the
+ *    `shield-mk1` tank retuned) plus the same-day "shields 4× more efficient"
+ *    tanks on shield-mk2/mk3/skirmish (capacity ×4, recharge ×2.5). Both
+ *    vectors fly only the interceptor, which carries no shield, so the shield
+ *    changes are inert here; what moves them is the interceptor's laser firing
+ *    at ~half its old rate into hulls that now take 25% longer to break.
+ *    Scripted 635 → 384 events (fewer shots inside the same 1200 ticks); bot
+ *    410 → 315 (fewer shots in the same 1800-tick window). `structure` moves because shot
+ *    cadence changes which ticks carry events — a real behaviour change from
+ *    content, not a reordering; no sim code changed in this re-record.
  */
 
 const DT = 1 / SIM_TICK_RATE;
@@ -361,9 +374,9 @@ describe("golden sim fingerprint", () => {
   it("pins the scripted asteroid-field vector", () => {
     const fp = scriptedVector(20 * SIM_TICK_RATE); // 20 s of sim, as always
     expect(fp).toEqual({
-      structure: "03848fbb",
-      numeric: "716d17c0",
-      events: 635,
+      structure: "3d46e435",
+      numeric: "707686c6",
+      events: 384,
       ticks: 20 * SIM_TICK_RATE,
     });
   });
@@ -404,9 +417,9 @@ describe("golden sim fingerprint", () => {
   it("pins the ten-bot lunar-rift vector", () => {
     const fp = botVector(30 * SIM_TICK_RATE); // 30 s of sim, as always
     expect(fp).toEqual({
-      structure: "4b3c0c48",
-      numeric: "701c3c01",
-      events: 410,
+      structure: "ce0fb13c",
+      numeric: "eebf4c30",
+      events: 315,
       ticks: 30 * SIM_TICK_RATE,
     });
   }, 120_000);

@@ -1707,8 +1707,10 @@ describe("ArenaRoom", () => {
   it("reflects a player's ship upgrades in the replicated maxima (Finding 3)", async () => {
     usersRepo.create({ id: "u-upg", email: null, pass_hash: null, guest_token: "gt-upg" });
     seedNewUser(configs, "u-upg", "Upgraded");
-    // Buy the full hull track (5 purchases) → resolved hullMax = 120 + 90 = 210.
+    // Buy the full hull track (5 purchases) → resolved hullMax = base + 90. The
+    // base is read from content so a hull retune doesn't break this.
     shipUpgradesRepo.setTrackLevel("u-upg", "ship.interceptor", "hull", 5);
+    const upgradedHull = configs.get<ShipConfig>("ship", "ship.interceptor")!.core.hull.base + 90;
     const token = signAccessToken("u-upg");
 
     const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1", minPlayers: 1 });
@@ -1716,8 +1718,8 @@ describe("ArenaRoom", () => {
     await advance(room, 1);
 
     const ps = room.state.players.get(c.sessionId)!;
-    expect(ps.hullMax).toBeCloseTo(210, 3);
-    expect(ps.hull).toBeCloseTo(210, 3); // spawns at full resolved hull
+    expect(ps.hullMax).toBeCloseTo(upgradedHull, 3);
+    expect(ps.hull).toBeCloseTo(upgradedHull, 3); // spawns at full resolved hull
     // Energy is PER MODULE since 2026-08-07: the replicated maxima a client
     // needs are the module stores, not a ship-wide pair. A weapon carries no
     // tank at all, so its pair is the honest zero.

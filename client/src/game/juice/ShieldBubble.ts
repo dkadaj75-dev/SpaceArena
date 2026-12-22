@@ -186,10 +186,17 @@ export class ShieldBubble {
       return;
     }
     const mesh = this.ensureMesh();
-    if (wasDown) {
-      this.elapsedMs = 0;
-      mesh.setEnabled(true);
-    }
+    if (wasDown) this.elapsedMs = 0;
+    // Enable on "visible but disabled", NOT on "was down": a hot-reload that
+    // relays the panels (`setSettings`) disposes the mesh mid-flight and
+    // `ensureMesh` hands back a fresh, DISABLED one with all-zero matrices. Keyed
+    // on `wasDown`, a shell that was up through the relayout stayed invisible
+    // until a full down/up cycle. The fresh buffer also has to be written once
+    // even if the shell is sitting at rest, or every panel stays collapsed —
+    // hence `rebuilt` forcing the write below. The ripple clock reset above
+    // stays keyed on `wasDown`: a relayout is not a new rise.
+    const rebuilt = !mesh.isEnabled(false);
+    if (rebuilt) mesh.setEnabled(true);
     this.elapsedMs += dtMs;
     // Note the ordering against `impact()`: events drain before the frame
     // renders, so a hit registered this frame is already `dtMs` old here. That
@@ -201,7 +208,7 @@ export class ShieldBubble {
     const bounce = shieldBounce(this.msSinceImpact, this.settings);
     if (this.material) this.material.alpha = ripple.alpha * phaseAlphaScale(this.anim, this.settings);
     this.applyTint();
-    if (shieldAnimMoving(this.anim, Math.abs(bounce))) this.writePanels(mesh, bounce);
+    if (rebuilt || shieldAnimMoving(this.anim, Math.abs(bounce))) this.writePanels(mesh, bounce);
   }
 
   /** Whether the bubble is currently shown (dev probe / tests). */

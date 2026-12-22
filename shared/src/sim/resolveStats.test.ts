@@ -15,8 +15,8 @@ beforeAll(async () => {
 describe("resolveShipStats (4.1)", () => {
   it("returns ship-class base stats with no upgrades or passives", () => {
     const core = resolveShipStats(interceptor, configs);
-    expect(core.hullMax).toBe(120);
-    expect(core.engine.nominalSpeed).toBe(27);
+    expect(core.hullMax).toBe(interceptor.core.hull.base);
+    expect(core.engine.nominalSpeed).toBe(interceptor.core.engine.nominalSpeed);
     // Hull-wide energy levers (2026-08-07): the light hull has no opinion, so
     // every multiplier is 1 and the modules' own numbers stand as authored.
     expect(core.recharge.multiplier).toBe(1);
@@ -30,8 +30,8 @@ describe("resolveShipStats (4.1)", () => {
     const core = resolveShipStats(interceptor, configs, {
       upgradeLevels: { hull: 5, engine: 2, energy: 0 },
     });
-    expect(core.hullMax).toBe(210); // 120 + 90
-    expect(core.engine.nominalSpeed).toBeCloseTo(27 * 1.08, 6);
+    expect(core.hullMax).toBe(interceptor.core.hull.base + 90); // base + 90
+    expect(core.engine.nominalSpeed).toBeCloseTo(interceptor.core.engine.nominalSpeed * 1.08, 6);
   });
 
   it("count 0 and count 1 both resolve to base (level 1 is the free base line)", () => {
@@ -88,14 +88,14 @@ describe("resolveShipStats — pipeline edges", () => {
     const max = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 5, engine: 0, energy: 0 } });
     const overflow = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 99, engine: 0, energy: 0 } });
     expect(overflow.hullMax).toBe(max.hullMax);
-    expect(overflow.hullMax).toBe(210);
+    expect(overflow.hullMax).toBe(interceptor.core.hull.base + 90);
   });
 
   it("applies all three tracks together without cross-talk", () => {
     const core = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 5, engine: 5, energy: 5 } });
-    expect(core.hullMax).toBe(210); // 120 + 90
-    expect(core.engine.nominalSpeed).toBeCloseTo(27 * 1.45, 6);
-    expect(core.engine.accel).toBeCloseTo(18 * 1.3, 6);
+    expect(core.hullMax).toBe(interceptor.core.hull.base + 90); // base + 90
+    expect(core.engine.nominalSpeed).toBeCloseTo(interceptor.core.engine.nominalSpeed * 1.45, 6);
+    expect(core.engine.accel).toBeCloseTo(interceptor.core.engine.accel * 1.3, 6);
     expect(core.energyStore.multiplier).toBeCloseTo(1.35, 6);
     expect(core.recharge.multiplier).toBeCloseTo(1.3, 6);
   });
@@ -107,7 +107,7 @@ describe("resolveShipStats — pipeline edges", () => {
       upgradeTracks: { hull: "upgrade.ghost", engine: "upgrade.ghost", energy: "upgrade.ghost" },
     });
     const core = resolveShipStats(ghostTracks, configs, { upgradeLevels: { hull: 5, engine: 5, energy: 5 } });
-    expect(core.hullMax).toBe(120);
+    expect(core.hullMax).toBe(interceptor.core.hull.base);
     expect(core.energyStore.multiplier).toBe(1);
   });
 

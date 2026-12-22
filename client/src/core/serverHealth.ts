@@ -53,15 +53,34 @@ interface HealthBody {
  * storage being blocked just means a fresh id per page load.
  */
 const CLIENT_ID_KEY = "sa.clientId";
+
+/**
+ * A fresh random id that works in INSECURE contexts too. `crypto.randomUUID`
+ * exists only in secure contexts (https, localhost) — a phone opening the dev
+ * build at `http://<LAN-IP>:5173` has no such function, and calling it threw
+ * inside the health probe's own try block, which reported the server as
+ * unreachable and silently routed every launch to the offline game.
+ * `getRandomValues` is available everywhere; `Math.random` is the last resort
+ * (the id only feeds a presence counter, it is not a secret).
+ */
+function newClientId(): string {
+  const c: Crypto | undefined = globalThis.crypto;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof c?.getRandomValues === "function") c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function presenceClientId(): string {
   try {
     const existing = localStorage.getItem(CLIENT_ID_KEY);
     if (existing) return existing;
-    const fresh = crypto.randomUUID();
+    const fresh = newClientId();
     localStorage.setItem(CLIENT_ID_KEY, fresh);
     return fresh;
   } catch {
-    return crypto.randomUUID();
+    return newClientId();
   }
 }
 

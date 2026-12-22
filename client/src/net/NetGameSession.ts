@@ -786,10 +786,36 @@ export class NetGameSession extends GameSession {
         .find((s) => s.id === this.playerId)
         ?.modules.find((m) => m.hardpointIndex === order.hardpointIndex);
       if (mod) {
-        const retracting = mod.state === "active" || mod.state === "deploying";
+        // A SECOND press inside one RTT must not read `mod.state`: by now
+        // `applyPendingToggles` has overwritten it with the first press's
+        // optimistic state, so storing that as `fromState` made the overlay's
+        // server-truth check fail on the very next frame — the entry was
+        // deleted and the bubble flickered back to whatever the server last said.
+        //
+        // So a live entry (unexpired) is chained instead:
+        //   - `fromState` stays the PREVIOUS entry's — the last state the server
+        //     actually reported, which is what the overlay must keep matching to
+        //     survive until the echo lands;
+        //   - `optimistic` is the REVERSE of the previous optimistic direction,
+        //     because that is what the pilot is looking at and pressing against
+        //     (raise → press again → lower). Parity falls out of it: an even
+        //     number of presses shows a lowering/raising sweep back toward where
+        //     the server started, an odd number the opposite — and the server,
+        //     which applies the same presses in order, ends up the same way.
+        // The echo of the first press still ends the overlay (the server moved
+        // off `fromState`), after which the replicated state is shown as-is
+        // until the later presses' echoes arrive — that is server truth, not a
+        // guess, and no overlay can outlive the state it was predicated on.
+        const now = performance.now();
+        const prev = this.pendingToggles.get(order.hardpointIndex);
+        const live = prev !== undefined && now - prev.sentAt <= PENDING_TOGGLE_MS;
+        const fromState = live ? prev.fromState : mod.state;
+        const retracting = live
+          ? prev.optimistic === "deploying"
+          : mod.state === "active" || mod.state === "deploying";
         this.pendingToggles.set(order.hardpointIndex, {
-          sentAt: performance.now(),
-          fromState: mod.state,
+          sentAt: now,
+          fromState,
           optimistic: retracting ? "retracting" : "deploying",
         });
       }
