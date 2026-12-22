@@ -12,6 +12,7 @@ const CONFIGS: Record<string, Record<string, unknown>> = {
   theme: { "theme.default": { id: "theme.default", type: "theme", version: 1, name: "T", audio: {} } },
   module: {
     "module.laser": { id: "module.laser", type: "module", version: 1, onFire: ["action.zap"] },
+    "module.engine": { id: "module.engine", type: "module", version: 1, boost: { speedMult: 1.7 } },
     "module.beam": { id: "module.beam", type: "module", version: 1, onFire: ["action.beam"] },
   },
   action: {
@@ -178,6 +179,78 @@ describe("AudioFeedback channel loops", () => {
   it("ignores a module with no play_sound hook", () => {
     const { feedback, playLoop } = build();
     feedback.syncChannels([channellingShip(PLAYER, true, "module.missing")]);
+    expect(playLoop).not.toHaveBeenCalled();
+  });
+});
+
+describe("AudioFeedback placement", () => {
+  it("muffles and pans another ship, and keeps the pilot's own shot dry on the same tick", () => {
+    const positions = { ...POSITIONS, [NEAR]: { x: 90, y: 0, z: 0 } };
+    const { feedback, play } = build(positions);
+    feedback.consumeEvents([fire(NEAR)]);
+    const space = play.mock.calls[0]![2] as { muffle: number; pan: number };
+    expect(space.muffle).toBeCloseTo(0.5, 6);
+    expect(space.pan).toBe(0); // no camera axis supplied
+
+    play.mockClear();
+    feedback.consumeEvents([fire(NEAR), fire(PLAYER)]);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledWith("laser_fire", 0.8);
+  });
+});
+
+describe("AudioFeedback engine", () => {
+  const ship = (throttle: number, boost = false): ShipSnapshot =>
+    ({
+      id: PLAYER,
+      throttle,
+      modules: [{ moduleId: "module.engine", state: boost ? "active" : "stowed", energy: 10 }],
+    }) as unknown as ShipSnapshot;
+  const last = (playLoop: ReturnType<typeof vi.fn>, id: string): { volume: number; rate: number } => {
+    const call = playLoop.mock.calls.filter((c) => c[1] === id).at(-1)!;
+    return { volume: call[2] as number, rate: call[4] as number };
+  };
+  const run = (feedback: AudioFeedback, s: ShipSnapshot, frames = 180): void => {
+    for (let i = 0; i < frames; i++) feedback.syncEngine(s, 16);
+  };
+
+  it("hums at idle, then rises in pitch and roar with throttle — gradually", () => {
+    const { feedback, playLoop } = build();
+    run(feedback, ship(0));
+    const idle = last(playLoop, "engine_hum");
+    const idleRoar = last(playLoop, "engine_thrust");
+    expect(idle.volume).toBeGreaterThan(0.1);
+    expect(idleRoar.volume).toBeGreaterThan(0); // 0 would stop the loop
+    feedback.syncEngine(ship(1), 16);
+    expect(last(playLoop, "engine_hum").rate - idle.rate).toBeLessThan(0.02);
+    run(feedback, ship(1));
+    expect(last(playLoop, "engine_hum").rate).toBeGreaterThan(idle.rate + 0.2);
+    expect(last(playLoop, "engine_thrust").volume).toBeGreaterThan(idleRoar.volume + 0.15);
+  });
+
+  it("cues boost ignition once per engagement", () => {
+    const { feedback, play } = build();
+    run(feedback, ship(1));
+    expect(play).not.toHaveBeenCalled();
+    run(feedback, ship(1, true));
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play.mock.calls[0]![0]).toBe("boost_engage");
+    run(feedback, ship(1));
+    run(feedback, ship(1, true));
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops both loops when there is no ship to hear, and on teardown", () => {
+    const { feedback, stopLoop, playLoop } = build();
+    run(feedback, ship(1), 1);
+    feedback.syncEngine(null, 16);
+    feedback.syncEngine(null, 16);
+    expect(stopLoop).toHaveBeenCalledTimes(2);
+    run(feedback, ship(1), 1);
+    feedback.dispose();
+    expect(stopLoop).toHaveBeenCalledTimes(4);
+    playLoop.mockClear();
+    run(feedback, ship(1), 1);
     expect(playLoop).not.toHaveBeenCalled();
   });
 });

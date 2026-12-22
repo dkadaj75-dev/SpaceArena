@@ -309,7 +309,7 @@
     "enabled": true,
     "defaultMasterVolume": 0.8,
     "defaultSfxVolume": 0.8,
-    "maxVoices": 16,
+    "maxVoices": 32,
     "retriggerGapMs": 45,
     "music": {
       "enabled": true,

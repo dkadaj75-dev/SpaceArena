@@ -235,7 +235,7 @@ describe("missile impact feedback", () => {
     const slot = scene.getTransformNodeByName("fx.explosion.slot.0")!;
     expect(slot.position.x).toBeCloseTo(19, 5);
     expect(slot.position.y).toBeCloseTo(0.5, 5);
-    expect(playSound).toHaveBeenCalledWith("explosion_light");
+    expect(playSound).toHaveBeenCalledWith("explosion_light", 1, expect.objectContaining({ x: expect.any(Number) }));
 
     view.dispose();
   });

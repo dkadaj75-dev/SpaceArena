@@ -77,7 +77,7 @@ describe("EntityView death explosion", () => {
 
     expect(view.explosionFx.activeCount).toBe(1);
     expect(scene.getTransformNodeByName("fx.explosion.slot.0")!.position.asArray()).toEqual([12, -4, 9]);
-    expect(playSound).toHaveBeenCalledWith("explosion_test");
+    expect(playSound).toHaveBeenCalledWith("explosion_test", 1, expect.objectContaining({ x: expect.any(Number) }));
 
     view.dispose();
     scene.dispose();

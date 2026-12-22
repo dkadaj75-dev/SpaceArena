@@ -12,8 +12,8 @@ import { createLogger } from "@space-arena/shared";
  *
  * Files are fetched exactly the way music is (see `MusicController`): a plain
  * content-relative path decoded once into an AudioBuffer and cached forever.
- * Loading is lazy — nothing is fetched until the first shot asks for it — so a
- * player who never equips an autocannon never pays for its wav.
+ * Nothing is fetched before a match: `AudioManager.preload` pulls the set (about
+ * 1.5 MB) when one is created, and anything still missing loads on first use.
  */
 
 const log = createLogger("Audio");
@@ -29,18 +29,85 @@ export interface SampleSpec {
    * {@link import("./AudioManager.js").AudioManager.playLoop}.
    */
   loop?: boolean;
+  /** A loop with no one-shot counterpart: silence is its correct fallback. */
+  bed?: boolean;
+  /**
+   * Number of recorded takes: `src` then names `<file>_1` … `<file>_N` through a
+   * `*`, and each shot plays one at random, never the same twice running.
+   */
+  takes?: number;
+  /** Random playback-rate spread per shot, ± this fraction. */
+  jitter?: number;
+}
+
+/** Pitch variation for anything fired repeatedly, so a burst never sounds like one file on repeat. */
+const COMBAT_JITTER = 0.05;
+
+function shot(id: string, takes = 1): SampleSpec {
+  return takes > 1
+    ? { src: `content/sounds/sfx/${id}_*.mp3`, jitter: COMBAT_JITTER, takes }
+    : { src: `content/sounds/sfx/${id}.mp3`, jitter: COMBAT_JITTER };
+}
+
+/** Every file behind a sample, one per take. */
+export function sampleFiles(spec: SampleSpec): string[] {
+  return Array.from({ length: spec.takes ?? 1 }, (_, i) => spec.src.replace("*", String(i + 1)));
+}
+
+/** Console sounds carry meaning in their pitch, so they are never varied. */
+function console_(id: string): SampleSpec {
+  return { src: `content/sounds/sfx/${id}.mp3` };
 }
 
 /**
- * id → authored sample. Every id here must also exist in `SOUND_SYNTHS`, which
- * is what plays until the file is decoded (`AudioManager.test.ts` asserts it).
+ * id → authored sample, rendered by `tools/sounds/build_sounds.py`. Every id
+ * here must also exist in `SOUND_SYNTHS`, which is what plays until the file is
+ * decoded — except a `bed`, which has no one-shot to stand in for
+ * (`AudioManager.test.ts` asserts both).
  */
 export const SOUND_SAMPLES: Record<string, SampleSpec> = {
-  /** Autocannon burst, 0.4 s — a discrete shot, so overlapping copies are wanted. */
-  kinetic_fire: { src: "content/sounds/AutocannonFire.wav" },
-  /** Sustained Beam, 2.25 s — looped for as long as the beam is channelling. */
-  beam_fire: { src: "content/sounds/SustainedBeam.mp3", loop: true },
+  laser_fire: shot("laser_fire", 4),
+  kinetic_fire: shot("kinetic_fire", 4),
+  missile_fire: shot("missile_fire", 2),
+  hit_thud: shot("hit_thud", 3),
+  shield_hit: shot("shield_hit", 3),
+  shield_up: shot("shield_up"),
+  shield_down: shot("shield_down"),
+  tether_fire: shot("tether_fire"),
+  repair_pulse: shot("repair_pulse"),
+  boost_engage: shot("boost_engage"),
+  boost_disengage: shot("boost_disengage"),
+  explosion_light: shot("explosion_light", 3),
+  explosion_ship: shot("explosion_ship", 3),
+  explosion_heavy: shot("explosion_heavy", 2),
+  explosion_rock: shot("explosion_rock", 2),
+  launch_thrust: shot("launch_thrust"),
+  lock_acquired: console_("lock_acquired"),
+  lock_lost: console_("lock_lost"),
+  fire_blocked: console_("fire_blocked"),
+  kill_confirm: console_("kill_confirm"),
+  boundary_warn: console_("boundary_warn"),
+  countdown_tick: console_("countdown_tick"),
+  countdown_go: console_("countdown_go"),
+  hangar_countdown_tick: console_("hangar_countdown_tick"),
+  hangar_countdown_go: console_("hangar_countdown_go"),
+  /** Sustained Beam — looped for as long as the beam is channelling. */
+  beam_fire: { src: "content/sounds/sfx/beam_fire.wav", loop: true },
+  /** Own-ship reactor drone and thruster roar; see `AudioFeedback.syncEngine`. */
+  engine_hum: { src: "content/sounds/sfx/engine_hum.wav", loop: true, bed: true },
+  engine_thrust: { src: "content/sounds/sfx/engine_thrust.wav", loop: true, bed: true },
 };
+
+/** `sounds/laser.ogg` — content naming a file outright instead of a registered id. */
+const SOUND_FILE = /^(?:content\/)?(sounds\/[^:]+\.(?:mp3|ogg|wav))$/i;
+
+/** The sample behind a sound reference: a registered id, or a file under `content/sounds`. */
+export function sampleSpecFor(id: string): SampleSpec | undefined {
+  const registered = SOUND_SAMPLES[id];
+  if (registered) return registered;
+  const file = SOUND_FILE.exec(id);
+  return file && !id.includes("..") ? { src: `content/${file[1]!}` } : undefined;
+}
 
 /** Every id backed by an authored sample (used by tests and the dev probe). */
 export const SAMPLED_SOUND_IDS: readonly string[] = Object.keys(SOUND_SAMPLES);
@@ -54,7 +121,8 @@ export interface SampleLibraryOptions {
 }
 
 /**
- * Lazily fetches and decodes {@link SOUND_SAMPLES}, one AudioBuffer per id.
+ * Lazily fetches and decodes {@link SOUND_SAMPLES}, one AudioBuffer per take.
+ * {@link SampleLibrary.preload} asks for the whole set ahead of a match.
  *
  * {@link bufferFor} is deliberately synchronous and non-blocking: it returns the
  * decoded buffer or `null`, and `null` means "use the synth this time". The
@@ -62,7 +130,9 @@ export interface SampleLibraryOptions {
  * a match is synthesized and every later one is the real recording.
  */
 export class SampleLibrary {
-  private readonly buffers = new Map<string, AudioBuffer>();
+  /** Decoded takes per id, in whatever order they finished. */
+  private readonly buffers = new Map<string, AudioBuffer[]>();
+  private readonly lastTake = new Map<string, AudioBuffer>();
   private readonly pending = new Set<string>();
   /** Ids whose fetch/decode failed — never retried, warned about exactly once. */
   private readonly failed = new Set<string>();
@@ -74,28 +144,47 @@ export class SampleLibrary {
     this.logger = options.logger ?? log;
   }
 
-  /** The decoded buffer for `id`, or null while it is missing (starts the load). */
+  /**
+   * A decoded take of `id`, or null while there is none (starts the load). One
+   * decoded take is enough to play; the rest join the rotation as they arrive.
+   */
   bufferFor(id: string, ctx: BaseAudioContext): AudioBuffer | null {
     const ready = this.buffers.get(id);
-    if (ready) return ready;
-    const spec = SOUND_SAMPLES[id];
+    if (ready) return this.pickTake(id, ready);
+    const spec = sampleSpecFor(id);
     if (!spec || this.pending.has(id) || this.failed.has(id)) return null;
     this.pending.add(id);
-    void this.load(spec.src)
-      .then((bytes) => ctx.decodeAudioData(bytes.slice(0)))
-      .then((buffer) => {
-        this.buffers.set(id, buffer);
-      })
-      .catch((error: unknown) => {
-        this.failed.add(id);
-        this.logger.warn(`sound sample "${id}" failed to load from "${spec.src}"; using its synth instead`, {
-          error,
-        });
-      })
-      .finally(() => {
-        this.pending.delete(id);
-      });
+    const loads = sampleFiles(spec).map((src) =>
+      this.load(src)
+        .then((bytes) => ctx.decodeAudioData(bytes.slice(0)))
+        .then((buffer) => {
+          const takes = this.buffers.get(id);
+          if (takes) takes.push(buffer);
+          else this.buffers.set(id, [buffer]);
+        })
+        .catch((error: unknown) => {
+          this.logger.warn(`sound sample "${id}" failed to load from "${src}"`, { error });
+        }),
+    );
+    void Promise.all(loads).then(() => {
+      if (!this.buffers.has(id)) this.failed.add(id); // no take at all: its synth stands in for good
+      this.pending.delete(id);
+    });
     return null;
+  }
+
+  private pickTake(id: string, takes: readonly AudioBuffer[]): AudioBuffer {
+    if (takes.length === 1) return takes[0]!;
+    const last = this.lastTake.get(id);
+    const fresh = takes.filter((take) => take !== last);
+    const pick = fresh[Math.floor(Math.random() * fresh.length)]!;
+    this.lastTake.set(id, pick);
+    return pick;
+  }
+
+  /** Start loading every registered sample, so a match opens on the real recordings. */
+  preload(ctx: BaseAudioContext): void {
+    for (const id of SAMPLED_SOUND_IDS) this.bufferFor(id, ctx);
   }
 
   /** True once `id`'s file is decoded and ready (dev probe/tests). */
@@ -106,6 +195,7 @@ export class SampleLibrary {
   /** Drop every decoded buffer — the context they were decoded against is gone. */
   clear(): void {
     this.buffers.clear();
+    this.lastTake.clear();
     this.pending.clear();
     this.failed.clear();
   }

@@ -111,7 +111,7 @@ import { BotDebugOverlay } from "./game/BotDebugOverlay.js";
 import { AudioManager } from "./audio/AudioManager.js";
 import { MusicController } from "./audio/MusicController.js";
 import { AudioFeedback } from "./audio/AudioFeedback.js";
-import { audioSettingsOf } from "./audio/soundIds.js";
+import { audioSettingsOf, spatialize } from "./audio/soundIds.js";
 import { ScreenShake } from "./game/juice/ScreenShake.js";
 import type { FlightHudBinding } from "./game/hud/FlightControls.js";
 import type { CameraView, ProjectedPoint } from "./game/hud/flightHudLayout.js";
@@ -571,6 +571,12 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   }
 
   function createMatchRuntime(session: GameSession): MatchRuntime {
+    audio.preload();
+    // The pilot's ears: the local hull while it lives, the chase rig's follow
+    // point once it doesn't (death, respawn gap), facing where the camera does.
+    const listenerPosition = (): { x: number; y: number; z: number } =>
+      playerShip(session.curSnapshot.ships, session.playerId)?.pos ?? playerFollow.position;
+    const listenerRight = (): Vector3 | null => scene.activeCamera?.getDirection(Vector3.RightReadOnly) ?? null;
     const viewManager = new ViewManager(
       scene,
       configService,
@@ -578,7 +584,15 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       quality.current,
       // Explosion sounds are picked from the effect config the view layer
       // already resolved per ship class — one variant lookup, visual + audio.
-      { playSound: (id, volume) => audio.play(id, volume), playerId: session.playerId },
+      {
+        playSound: (id, volume = 1, at) => {
+          const space = at && spatialize(at, listenerPosition(), listenerRight());
+          // The muffling filter leaves a blast's low end alone, so distance has to
+          // take level off as well or a far explosion is as loud as a near one.
+          audio.play(id, volume * (1 - 0.6 * (space?.muffle ?? 0)), space);
+        },
+        playerId: session.playerId,
+      },
     );
     const offline = !(session instanceof NetGameSession);
     const hud = new Hud(
@@ -658,12 +672,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     tacticalCamera.setPursuitShip(session.shipConfigIdFor(session.playerId) ?? null);
     tacticalCamera.setChaseMode(true);
 
-    // Other ships' sounds fade with range, so the feedback layer needs a listener
-    // and a way to place a source. The listener is the local hull while it lives
-    // and the chase rig's follow point once it doesn't (death, respawn gap).
+    // Other ships' sounds fade, muffle and pan with where they are, so the
+    // feedback layer needs a listener and a way to place a source.
     const audioFeedback = new AudioFeedback(configService, session.playerId, audio, {
-      listenerPosition: () =>
-        playerShip(session.curSnapshot.ships, session.playerId)?.pos ?? playerFollow.position,
+      listenerPosition,
+      listenerRight,
       entityPosition: (id) => session.curSnapshot.ships.find((s) => s.id === id)?.pos ?? null,
     });
     const screenShake = new ScreenShake(configService, session.playerId, tacticalCamera, bus);
@@ -1820,6 +1833,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // the settings overlay.
       if (simPaused) runtime.audioFeedback.stopChannels();
       else runtime.audioFeedback.syncChannels(cur.ships);
+      runtime.audioFeedback.syncEngine(simPaused ? null : (pc ?? null), dtMs);
       runtime.screenShake.consumeEvents(events);
       runtime.session.clearFrameEvents();
 

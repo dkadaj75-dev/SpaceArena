@@ -7,18 +7,31 @@ import type {
   SimEvent,
   ThemeConfig,
 } from "@space-arena/shared";
-import type { AudioManager } from "./AudioManager.js";
+import type { AudioManager, SoundSpace } from "./AudioManager.js";
 import {
   actionIdsForEvent,
   audioSettingsOf,
   cueSoundFor,
   distanceGain,
+  ENGINE_SOUNDS,
   soundRequestFromAction,
   soundSourceEntity,
+  spatialize,
   type AudioSettings,
 } from "./soundIds.js";
 
 const THEME_ID = "theme.default";
+
+const ENGINE_HUM_KEY = "engine:hum";
+const ENGINE_THRUST_KEY = "engine:thrust";
+/** Time constants for the drive following the stick, and for boost kicking in. */
+const ENGINE_SPOOL_MS = 450;
+const ENGINE_BOOST_MS = 160;
+
+interface FrameRequest {
+  volume: number;
+  space: SoundSpace | undefined;
+}
 
 /** Any world-space point — a snapshot `pos` or a Babylon `Vector3` both fit. */
 export interface AudioPoint {
@@ -35,6 +48,8 @@ export interface AudioPoint {
 export interface AudioFeedbackOptions {
   /** The local player's ears — own ship position, or the camera when it is gone. */
   listenerPosition?: () => AudioPoint | null | undefined;
+  /** The camera's unit right axis, for panning; without it sounds stay centred. */
+  listenerRight?: () => AudioPoint | null | undefined;
   /** A sim entity's current world position, or null/undefined when unplaceable. */
   entityPosition?: (id: EntityId) => AudioPoint | null | undefined;
 }
@@ -65,12 +80,18 @@ export interface AudioFeedbackOptions {
  * far its ship is from the local player (see {@link distanceGain}) and dropped
  * entirely past the silence radius. The local player's own module sounds and
  * every theme cue — which are all about the local player by construction —
- * always play at their authored volume.
+ * always play at their authored volume, dry and centred. Everyone else's are
+ * also muffled and panned by where their ship is (see {@link spatialize}).
  */
 export class AudioFeedback {
   private settings: AudioSettings;
-  /** This frame's sound id → loudest volume requested for it (closest source). */
-  private readonly frameVolumes = new Map<string, number>();
+  /** This frame's sound id → loudest request for it (closest source). */
+  private readonly frameVolumes = new Map<string, FrameRequest>();
+  /** Smoothed engine state; a throttle key is instant, a drive is not. */
+  private engineThrottle = 0;
+  private engineBoost = 0;
+  private engineBoostCued = false;
+  private engineRunning = false;
   /** Loop keys started by {@link syncChannels} and not yet stopped. */
   private readonly channelLoops = new Set<string>();
   /** Scratch set for the current frame's channels; reused to avoid per-frame allocation. */
@@ -110,6 +131,7 @@ export class AudioFeedback {
     this.disposed = true;
     this.frameVolumes.clear();
     this.stopAllChannels();
+    this.stopEngine();
   }
 
   consumeEvents(events: readonly SimEvent[]): void {
@@ -130,7 +152,7 @@ export class AudioFeedback {
         if (gain > 0) {
           for (let a = 0; a < actionIds.length; a++) {
             const request = soundRequestFromAction(this.configs.get<ActionConfig>("action", actionIds[a]!));
-            if (request) this.requestSound(request.id, request.volume * gain);
+            if (request) this.requestSound(request.id, request.volume * gain, this.spaceFor(soundSourceEntity(ev), listener));
           }
         }
       }
@@ -138,7 +160,10 @@ export class AudioFeedback {
       const cue = cueSoundFor(ev, this.playerId, this.settings.cues);
       if (cue) this.requestSound(cue, 1);
     }
-    for (const [id, volume] of this.frameVolumes) this.audio.play(id, volume);
+    for (const [id, { volume, space }] of this.frameVolumes) {
+      if (space) this.audio.play(id, volume, space);
+      else this.audio.play(id, volume);
+    }
   }
 
   /**
@@ -182,6 +207,7 @@ export class AudioFeedback {
         if (!actionIds || actionIds.length === 0) continue;
         const gain = this.gainForEntity(ship.id, listener);
         if (gain <= 0) continue;
+        const space = this.spaceFor(ship.id, listener);
         for (let a = 0; a < actionIds.length; a++) {
           const request = soundRequestFromAction(this.configs.get<ActionConfig>("action", actionIds[a]!));
           if (!request) continue;
@@ -189,7 +215,7 @@ export class AudioFeedback {
           // False = this id is not a looping sample (or its file has not
           // decoded yet); the fire event's one-shot covers that case, so the
           // key is not tracked and there is nothing to stop later.
-          if (this.audio.playLoop(key, request.id, request.volume * gain)) this.liveChannelLoops.add(key);
+          if (this.audio.playLoop(key, request.id, request.volume * gain, space)) this.liveChannelLoops.add(key);
         }
       }
     }
@@ -198,6 +224,66 @@ export class AudioFeedback {
     }
     this.channelLoops.clear();
     for (const key of this.liveChannelLoops) this.channelLoops.add(key);
+  }
+
+  /**
+   * Per-frame: the local ship's own engine — a drone that is always there and a
+   * roar that comes up with throttle and boost. Pass null while there is no ship
+   * to hear (dead, paused), which stops both.
+   *
+   * Only the local hull has one. Every other ship's would be a permanent layer
+   * of low noise under the fight that says nothing about where anyone is.
+   */
+  syncEngine(ship: Pick<ShipSnapshot, "throttle" | "modules"> | null, dtMs: number): void {
+    if (this.disposed || !ship || this.audio.effectiveVolume <= 0) {
+      this.stopEngine();
+      return;
+    }
+    this.engineRunning = true;
+    const throttle = Math.max(0, Math.min(1, ship.throttle));
+    this.engineThrottle += (throttle - this.engineThrottle) * (1 - Math.exp(-dtMs / ENGINE_SPOOL_MS));
+    this.engineBoost += ((this.isBoosting(ship) ? 1 : 0) - this.engineBoost) * (1 - Math.exp(-dtMs / ENGINE_BOOST_MS));
+    // A nearly empty tank stutters boost on and off, so the ignition cue arms
+    // again only once the smoothed value has really fallen.
+    if (!this.engineBoostCued && this.engineBoost > 0.4) {
+      this.engineBoostCued = true;
+      this.audio.play(ENGINE_SOUNDS.boost, 0.6);
+    } else if (this.engineBoostCued && this.engineBoost < 0.1) {
+      this.engineBoostCued = false;
+    }
+    const drive = this.engineThrottle;
+    const boost = this.engineBoost;
+    this.audio.playLoop(ENGINE_HUM_KEY, ENGINE_SOUNDS.hum, 0.2 + 0.12 * drive, undefined, 0.86 + 0.24 * drive + 0.1 * boost);
+    this.audio.playLoop(
+      ENGINE_THRUST_KEY,
+      ENGINE_SOUNDS.thrust,
+      // Never quite 0: the manager reads that as "stop", and would restart it.
+      0.001 + 0.2 * drive * drive + 0.22 * boost,
+      undefined,
+      0.8 + 0.25 * drive + 0.25 * boost,
+    );
+  }
+
+  /** The sim's own test for boost: a boost module that is active and has charge. */
+  private isBoosting(ship: Pick<ShipSnapshot, "throttle" | "modules">): boolean {
+    if (ship.throttle <= 0) return false;
+    return ship.modules.some(
+      (m) =>
+        m.state === "active" &&
+        m.energy > 0 &&
+        this.configs.get<ModuleConfig>("module", m.moduleId)?.boost !== undefined,
+    );
+  }
+
+  /** Cut the engine and let it spool up from cold next time (respawn). */
+  private stopEngine(): void {
+    if (!this.engineRunning) return;
+    this.engineRunning = false;
+    this.audio.stopLoop(ENGINE_HUM_KEY);
+    this.audio.stopLoop(ENGINE_THRUST_KEY);
+    this.engineThrottle = 0;
+    this.engineBoost = 0;
+    this.engineBoostCued = false;
   }
 
   /**
@@ -235,10 +321,23 @@ export class AudioFeedback {
     );
   }
 
+  /** Muffle/pan for a source, or undefined for the local ship and the unplaceable. */
+  private spaceFor(sourceId: EntityId | null, listener: AudioPoint | null): SoundSpace | undefined {
+    if (sourceId === null || sourceId === this.playerId || !listener) return undefined;
+    const source = this.options.entityPosition?.(sourceId);
+    return source ? spatialize(source, listener, this.options.listenerRight?.()) : undefined;
+  }
+
   /** Keep the loudest (nearest) request per id; the flush plays one voice each. */
-  private requestSound(id: string, volume: number): void {
+  private requestSound(id: string, volume: number, space?: SoundSpace): void {
     if (volume <= 0) return;
     const previous = this.frameVolumes.get(id);
-    if (previous === undefined || volume > previous) this.frameVolumes.set(id, volume);
+    // Inside the full-volume radius every volume ties, so the clearer one wins:
+    // the pilot's own shot must not be muffled by a distant one on the same tick.
+    const nearer =
+      previous === undefined ||
+      volume > previous.volume ||
+      (volume === previous.volume && (space?.muffle ?? 0) < (previous.space?.muffle ?? 0));
+    if (nearer) this.frameVolumes.set(id, { volume, space });
   }
 }

@@ -115,7 +115,7 @@ const FALLBACK_SHIP_RADIUS = 1.5;
 export type ShipConfigResolver = (id: EntityId) => string | undefined;
 
 /** Fire-and-forget sound playback by content sound id (see `audio/AudioManager`). */
-export type PlaySound = (id: string, volume?: number) => void;
+export type PlaySound = (id: string, volume?: number, at?: { x: number; y: number; z: number }) => void;
 
 const THEME_ID = "theme.default";
 
@@ -811,7 +811,7 @@ export class ViewManager {
     this.explosions.burst(effect, pos.x, pos.z, pos.y, shipVelocity);
     // Audio is not a quality-tier concern: a low tier drops particles, never the bang.
     const soundId = resolveSoundId(effect.sound);
-    if (soundId) this.playSound?.(soundId);
+    if (soundId) this.playSound?.(soundId, 1, pos);
   }
 
   /** Last known world position of a (possibly already removed) entity. */
@@ -1507,7 +1507,7 @@ export class ViewManager {
     this.explosions.burst(effect, x, z, y, undefined, MISSILE_IMPACT_SCALE);
     // Audio is not a quality-tier concern: a low tier drops particles, never the bang.
     const soundId = resolveSoundId(effect.sound);
-    if (soundId) this.playSound?.(soundId);
+    if (soundId) this.playSound?.(soundId, 1, { x, y, z });
   }
 
   /**

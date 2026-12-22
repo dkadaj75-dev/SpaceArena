@@ -41,6 +41,12 @@ class FakeContext {
   createBufferSource(): AudioBufferSourceNode {
     const source = new FakeSource(); this.sources.push(source); return source as unknown as AudioBufferSourceNode;
   }
+  createDynamicsCompressor(): DynamicsCompressorNode {
+    const p = (): FakeParam => new FakeParam();
+    return {
+      threshold: p(), knee: p(), ratio: p(), attack: p(), release: p(), connect: () => {},
+    } as unknown as DynamicsCompressorNode;
+  }
   createBuffer(_channels: number, length: number): AudioBuffer {
     return { getChannelData: () => new Float32Array(length) } as unknown as AudioBuffer;
   }

@@ -187,7 +187,7 @@ describe("missile impact explosion", () => {
     // Visibly smaller than the hull-death burst the same pool draws.
     expect(slot.scaling.x).toBeCloseTo(MISSILE_IMPACT_SCALE, 5);
     expect(playSound).toHaveBeenCalledTimes(1);
-    expect(playSound).toHaveBeenCalledWith("explosion_light");
+    expect(playSound).toHaveBeenCalledWith("explosion_light", 1, expect.objectContaining({ x: expect.any(Number) }));
 
     // The track is retired with the burst: further frames must not re-detonate it.
     view.render(gone, gone, 1, 16);

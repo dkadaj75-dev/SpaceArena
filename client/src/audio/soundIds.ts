@@ -75,6 +75,36 @@ export function distanceGain(distance: number): number {
   return (SOUND_SILENCE_DISTANCE - distance) / (SOUND_SILENCE_DISTANCE - SOUND_FULL_VOLUME_DISTANCE);
 }
 
+/** Distance at which another ship starts to sound muffled. */
+export const SOUND_CLEAR_DISTANCE = 20;
+/** Distance at which it is as muffled as it gets — a little past weapon range. */
+export const SOUND_MUFFLED_DISTANCE = 160;
+
+/**
+ * How muffled and how far to one side a sound at `source` is. This is separate
+ * from {@link distanceGain}: fights happen well inside its full-volume radius,
+ * so without it every ship in the arena sounds as if it were in the cockpit.
+ *
+ * `right` is the camera's unit right axis; without one the sound stays centred.
+ * Panning is held short of the extremes because a hard-panned bang is unnatural
+ * on headphones, and it fades out as the source reaches the listener.
+ */
+export function spatialize(
+  source: { x: number; y: number; z: number },
+  listener: { x: number; y: number; z: number },
+  right?: { x: number; y: number; z: number } | null,
+): { muffle: number; pan: number } {
+  const dx = source.x - listener.x;
+  const dy = source.y - listener.y;
+  const dz = source.z - listener.z;
+  const distance = Math.hypot(dx, dy, dz);
+  const muffle = clamp01(
+    (distance - SOUND_CLEAR_DISTANCE) / (SOUND_MUFFLED_DISTANCE - SOUND_CLEAR_DISTANCE),
+  );
+  const side = right ? dx * right.x + dy * right.y + dz * right.z : 0;
+  return { muffle, pan: (0.7 * side) / Math.max(distance, 10) };
+}
+
 /**
  * The entity whose position a module/effect sound should be heard FROM, or null
  * when the event names no ship (match-wide beats such as the countdown). Sim
@@ -152,6 +182,16 @@ export const HANGAR_LAUNCH_SOUNDS = {
   thrust: "launch_thrust",
 } as const;
 
+/**
+ * The local ship's own engine. Like the launch cues these belong to a sim value
+ * (throttle, boost) rather than to any config object.
+ */
+export const ENGINE_SOUNDS = {
+  hum: "engine_hum",
+  thrust: "engine_thrust",
+  boost: "boost_engage",
+} as const;
+
 /** Player-feedback cue ids, already placeholder-resolved (null = silent). */
 export interface AudioCueMap {
   playerDamaged: string | null;
@@ -211,7 +251,7 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   enabled: true,
   defaultMasterVolume: 0.8,
   defaultSfxVolume: 0.8,
-  maxVoices: 16,
+  maxVoices: 32,
   retriggerGapMs: 45,
   music: DEFAULT_MUSIC_SETTINGS,
   cues: {
