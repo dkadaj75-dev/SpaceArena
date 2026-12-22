@@ -15,6 +15,7 @@ function view(patch: Partial<TutorialStepView> = {}): TutorialStepView {
     highlight: undefined,
     stage: "flight",
     confirmable: false,
+    cinematic: false,
     ...patch,
   };
 }

@@ -1,0 +1,12 @@
+{
+  "id": "prop.menu-hangar-lift",
+  "type": "prop",
+  "version": 1,
+  "name": "Menu Hangar Lift",
+  "category": "structure",
+  "impactDamage": 0,
+  "render": {
+    "recipe": "model.static",
+    "model": "props/menu-hangar-lift.glb"
+  }
+}

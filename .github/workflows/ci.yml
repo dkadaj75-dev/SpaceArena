@@ -71,11 +71,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      # Welds all 16 placed lunar-rift chunks in world space and counts edges
-      # belonging to one triangle only — a hole in the ground the player sees as
-      # a dead-straight line of background at a grazing angle. Run at LOD 0, LOD
-      # 1, and checkerboarded (the normal in-play state, since chunk centres are
-      # 192u apart). Reads only committed content, so a plain checkout is enough.
+      # Flies rays through lunar-rift as ships can: a ray that slips out of the
+      # map or sees a surface from behind is a hole; drawn and solid surfaces
+      # that disagree are walls you can fly through, or invisible ones. Reads
+      # only committed content, so a plain checkout is enough.
       - run: npm run validate:terrain
 
   build:

@@ -25,6 +25,10 @@ export interface StepSignals {
   locked: boolean;
   /** Scripted actors that have died. */
   killed: ReadonlySet<TutorialActorRole>;
+  /** Actors have been spawned during the run and none of them is left. */
+  noneLeft: boolean;
+  /** The player's ship is flying: out of its bay, with the match running. */
+  launched: boolean;
   /** Screens the player has opened. */
   visited: ReadonlySet<TutorialStage>;
   /** The hangar's working loadout changed. */
@@ -57,6 +61,8 @@ export function emptySignals(): MutableStepSignals {
     toggled: new Set(),
     locked: false,
     killed: new Set(),
+    noneLeft: false,
+    launched: false,
     visited: new Set(),
     loadoutChanged: false,
     purchased: false,
@@ -82,10 +88,16 @@ export function conditionMet(condition: TutorialCondition, s: StepSignals): bool
       return s.shots >= condition.shots;
     case "module-toggled":
       return condition.family === undefined ? s.toggled.size > 0 : s.toggled.has(condition.family);
+    // Both also end when there is nothing left to do them to: a target shot down
+    // ahead of the lesson about it must not leave that lesson impossible.
     case "lock-acquired":
-      return s.locked;
+      return s.locked || s.noneLeft;
     case "kill":
-      return condition.target === "any" ? s.killed.size > 0 : s.killed.has(condition.target);
+      return s.noneLeft || (condition.target === "any" ? s.killed.size > 0 : s.killed.has(condition.target));
+    case "wave-cleared":
+      return s.noneLeft;
+    case "launched":
+      return s.launched;
     case "screen-visited":
       return s.visited.has(condition.screen);
     case "loadout-changed":

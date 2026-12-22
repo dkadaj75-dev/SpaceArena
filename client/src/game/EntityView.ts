@@ -130,6 +130,8 @@ export interface ViewManagerOptions {
   playSound?: PlaySound;
   /** Local entity keeps full ship effects and LOD0. */
   playerId?: EntityId;
+  /** Targets in the snapshot that are not ships, and must not be drawn as one. */
+  isStructure?: (id: EntityId) => boolean;
 }
 
 interface ShipView {
@@ -406,6 +408,7 @@ export class ViewManager {
   private readonly geometry: GeometryProbe;
   private readonly playSound: PlaySound | null;
   private readonly localPlayerId: EntityId | null;
+  private readonly isStructure: (id: EntityId) => boolean;
 
   // Reused scratch — no per-frame allocation.
   private readonly sFrom = new Vector3();
@@ -449,6 +452,7 @@ export class ViewManager {
     this.juice = options.juice ?? juiceSettingsOf(configs.get<ThemeConfig>("theme", THEME_ID));
     this.playSound = options.playSound ?? null;
     this.localPlayerId = options.playerId ?? null;
+    this.isStructure = options.isStructure ?? (() => false);
     this.wrecks = new ShipWreckBank(this.assets);
     this.explosions = new ExplosionFx(scene, this.juice.explosions, quality.particles, this.root);
     this.sparks = new SparkFx(scene, quality.particles);
@@ -1005,6 +1009,8 @@ export class ViewManager {
         view = undefined;
       }
       if (!view) {
+        // A target that is part of the scenery: whoever put it there draws it.
+        if (this.isStructure(s.id)) continue;
         view = this.createShipView(s);
         if (!view) continue;
         this.ships.set(s.id, view);

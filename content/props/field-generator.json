@@ -1,0 +1,28 @@
+{
+  "id": "prop.field-generator",
+  "type": "prop",
+  "version": 1,
+  "name": "Field Generator",
+  "category": "structure",
+  "impactDamage": 10,
+  "render": {
+    "recipe": "model.static",
+    "model": "props/field-generator.glb"
+  },
+  "collision": {
+    "positions": "ZmZmwAAAAABmZibAZmZmwAAAAABmZiZAZmZmwDMzk0BmZibAZmZmwDMzk0BmZiZAZmZmQAAAAABmZibAZmZmQAAAAABmZiZAZmZmQDMzk0BmZibAZmZmQDMzk0BmZiZA",
+    "indices": "AAAAAAEAAAADAAAAAAAAAAMAAAACAAAABAAAAAYAAAAHAAAABAAAAAcAAAAFAAAAAAAAAAQAAAAFAAAAAAAAAAUAAAABAAAAAgAAAAMAAAAHAAAAAgAAAAcAAAAGAAAAAAAAAAIAAAAGAAAAAAAAAAYAAAAEAAAAAQAAAAUAAAAHAAAAAQAAAAcAAAADAAAA",
+    "bounds": {
+      "min": {
+        "x": -3.6005,
+        "y": -0.0005,
+        "z": -2.6005
+      },
+      "max": {
+        "x": 3.6005,
+        "y": 4.6005,
+        "z": 2.6005
+      }
+    }
+  }
+}

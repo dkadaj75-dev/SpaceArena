@@ -76,6 +76,8 @@ export class World {
   readonly decoys = new Map<EntityId, Decoy>();
   /** Capture-the-flag flags, one per team (owner 2026-07-31). */
   readonly flags = new Map<EntityId, Flag>();
+  /** Ships that are really part of the ground (see `ArenaSimulation.spawnStructure`): shot at, never pushed. */
+  readonly structures = new Set<EntityId>();
 
   readonly events: SimEvent[] = [];
   private readonly orderQueue: QueuedOrder[] = [];
@@ -172,6 +174,7 @@ export class World {
     this.projectiles.delete(id);
     this.decoys.delete(id);
     this.flags.delete(id);
+    this.structures.delete(id);
     this.boundaryContacts.delete(id);
   }
 

@@ -389,6 +389,8 @@ export class ArenaSimulation {
       upgradeLevels?: UpgradeLevels;
       /** Equipped paint, kept with the record so a respawn comes back wearing it. */
       cosmeticId?: string;
+      /** The pad this ship was given by name; it comes back to the same one. */
+      pad?: ArenaConfig["spawnPoints"][number];
     }
   >();
   /** Deaths waiting out `respawn.delay`, in death order. */
@@ -478,6 +480,7 @@ export class ArenaSimulation {
    * Spawn a ship for `team` at the next free spawn point for that team.
    * `upgradeLevels` (optional, additive) are the player's DB upgrade purchase
    * counts, applied by the stat resolver; omitted ⇒ base stats.
+   * `spawnPointId` pins the ship to one authored pad, now and on every respawn.
    */
   spawnPlayer(
     shipId: string,
@@ -485,8 +488,10 @@ export class ArenaSimulation {
     team: number,
     upgradeLevels?: UpgradeLevels,
     cosmeticId?: string | null,
+    spawnPointId?: string,
   ): EntityId {
-    const sp = this.selectInitialSpawn(team, this.spawnRadiusFor(shipId));
+    const pad = this.world.arena.spawnPoints.find((sp) => sp.id !== undefined && sp.id === spawnPointId);
+    const sp = pad ?? this.selectInitialSpawn(team, this.spawnRadiusFor(shipId));
     this.teamsEverPresent.add(team);
     const id = spawnShipFromConfig(
       this.world,
@@ -499,7 +504,7 @@ export class ArenaSimulation {
       upgradeLevels,
       sp.pitch ?? 0,
     );
-    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId) });
+    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId), pad });
     // The pre-match wave's hold is the match countdown itself; a mid-match
     // joiner sits out the full pad hold like any respawn.
     this.enrollLaunch(id, sp.position, sp.heading, this.phase === "live" ? SPAWN_HOLD_SEC : 0);
@@ -633,6 +638,33 @@ export class ArenaSimulation {
     this.teamsEverPresent.add(team);
     const id = spawnShipFromConfig(this.world, this.configs, shipId, fitting, team, pos, heading, upgradeLevels, pitch);
     this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId) });
+    return id;
+  }
+
+  /** {@link spawnPlayerAt} for a scripted ship: once destroyed it stays destroyed, whatever the mode's respawn rule. */
+  spawnOnceAt(...args: Parameters<ArenaSimulation["spawnPlayerAt"]>): EntityId {
+    const id = this.spawnPlayerAt(...args);
+    this.spawnRecords.delete(id);
+    return id;
+  }
+
+  /**
+   * Place a stationary target: something a team has to defend. The sim only knows
+   * how to aim at and damage ships, so this is one, borrowing `shipId`'s armour,
+   * with its own hull points and size, no modules, and no part in collisions.
+   */
+  spawnStructure(
+    shipId: string,
+    team: number,
+    pos: { x: number; y?: number; z: number },
+    radius: number,
+    hull: number,
+  ): EntityId {
+    const id = this.spawnOnceAt(shipId, [], team, pos);
+    const core = this.world.shipCores.get(id)!;
+    core.hull = core.hullMax = hull;
+    this.world.colliders.get(id)!.radius = radius;
+    this.world.structures.add(id);
     return id;
   }
 
@@ -943,7 +975,7 @@ export class ArenaSimulation {
       const record = this.spawnRecords.get(pending.entityId);
       if (!record) continue; // left the match while dead — no ghost respawns
       if (this.world.isAlive(pending.entityId)) continue; // already back (defensive)
-      const sp = this.selectRespawn(record.team, this.spawnRadiusFor(record.shipId));
+      const sp = record.pad ?? this.selectRespawn(record.team, this.spawnRadiusFor(record.shipId));
       spawnShipFromConfig(
         this.world,
         this.configs,

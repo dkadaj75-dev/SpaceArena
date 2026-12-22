@@ -396,13 +396,13 @@ export class AudioManager {
   }
 
   /**
-   * Fetch and decode the whole sample set now. Called when a match is created so
+   * Fetch and decode the whole sample set now, or just `ids`. Called when a match is created so
    * the opening shots are the real recordings rather than their synth stand-ins.
    * A no-op while muted or before the first gesture.
    */
-  preload(): void {
+  preload(ids?: readonly string[]): void {
     const ctx = this.effectiveVolume > 0 ? this.ensureContext() : null;
-    if (ctx) this.samples.preload(ctx);
+    if (ctx) this.samples.preload(ctx, ids);
   }
 
   /** Stop one firing source's loop on a short fade, so the cut is not a click. */

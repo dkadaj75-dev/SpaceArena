@@ -1,0 +1,12 @@
+{
+  "id": "prop.menu-hangar",
+  "type": "prop",
+  "version": 1,
+  "name": "Menu Hangar",
+  "category": "structure",
+  "impactDamage": 0,
+  "render": {
+    "recipe": "model.static",
+    "model": "props/menu-hangar.glb"
+  }
+}

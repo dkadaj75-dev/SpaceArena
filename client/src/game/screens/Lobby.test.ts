@@ -303,6 +303,34 @@ describe("Lobby tutorial entry", () => {
     lobby.hide();
   });
 
+  it("puts a tutorial that authors a menu entry with the modes, under its own name", () => {
+    const base = tutorialConfigs();
+    const solo = { id: "tutorial.solo", type: "tutorial", version: 1, menu: { label: "Solo", blurb: "Hold the line" } };
+    const configs = (only: boolean) =>
+      ({
+        get: () => undefined,
+        getAll: (type: string) =>
+          type === "tutorial" ? [...(only ? [] : base.getAll(type)), solo] : (base.getAll as (t: string) => unknown[])(type),
+      }) as unknown as ConfigService;
+
+    const onChoose = vi.fn();
+    const lobby = mount(configs(false), onChoose);
+    const button = document.querySelector<HTMLButtonElement>('.sa-menu-play [data-lobby-action="solo"]')!;
+    expect(button.textContent).toContain("Solo");
+    expect(button.textContent).toContain("Hold the line");
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(onChoose).toHaveBeenCalledWith({ kind: "tutorial", id: "tutorial.solo" });
+    expect(document.querySelector('[data-lobby-action="tutorial"]')).not.toBeNull();
+    lobby.hide();
+    document.body.replaceChildren();
+
+    // A mission is not flight school: on its own it raises no Tutorial entry.
+    const alone = mount(configs(true), onChoose);
+    expect(document.querySelector('[data-lobby-action="tutorial"]')).toBeNull();
+    alone.hide();
+  });
+
   it("is absent from a content pack that ships no tutorial", () => {
     const lobby = mount(practiceConfigs(), vi.fn());
     expect(document.querySelector('[data-lobby-action="tutorial"]')).toBeNull();

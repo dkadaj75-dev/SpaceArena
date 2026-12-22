@@ -1,0 +1,444 @@
+import {
+  Color3,
+  HemisphericLight,
+  Quaternion,
+  TransformNode,
+  Vector3,
+  type AbstractMesh,
+  type InstancedMesh,
+  type Light,
+  type Mesh,
+  type Scene,
+} from "@babylonjs/core";
+import {
+  createLogger,
+  type ArenaConfig,
+  type ConfigService,
+  type MissionShot,
+  type ShipConfig,
+  type ShipSnapshot,
+  type SimEvent,
+  type ThemeConfig,
+  type TutorialConfig,
+  type TutorialStep,
+  type Vec3,
+} from "@space-arena/shared";
+import type { AudioManager } from "../../audio/AudioManager.js";
+import { AssetRegistry } from "../../core/AssetRegistry.js";
+import type { GameSession } from "../GameSession.js";
+import { juiceSettingsOf, type JuiceSettings } from "../juice/juiceSettings.js";
+import { ShipSocketRig, type ParticleQuality } from "../ShipSocketRig.js";
+import { findShip } from "../snapshotLookup.js";
+import type { TacticalCamera } from "../TacticalCamera.js";
+import type { TutorialOutcome, TutorialStepView } from "../tutorial/TutorialDirector.js";
+import { ContainmentField } from "./ContainmentField.js";
+import { MissionScreen, type MissionScreenCallbacks } from "./MissionScreen.js";
+import { Wormhole } from "./Wormhole.js";
+
+const log = createLogger("Mission");
+
+/** The rift's voice. Files rather than registered ids: only a mission ever loads them. */
+const SFX = "sounds/sfx/";
+const SOUND = {
+  stir: `${SFX}rift_stir.mp3`,
+  open: `${SFX}rift_open.mp3`,
+  shut: `${SFX}rift_shut.mp3`,
+  pass: `${SFX}rift_pass.mp3`,
+  drone: `${SFX}rift_loop.wav`,
+} as const;
+const DRONE_KEY = "mission.rift";
+
+/** Seconds a shot fades up from black when the one before it was not a shot, and out to one that is not. */
+const FADE_IN_SEC = 1.4;
+const FADE_OUT_SEC = 0.5;
+
+/** Seconds a ship takes to come out of the rift and leave the frame, and between two of them. */
+const ARRIVAL_SEC = 4.6;
+const ARRIVAL_GAP_SEC = 1.3;
+/** Share of the shot that has passed when the first one shows. */
+const ARRIVAL_START = 0.08;
+
+/** How much of the sunlight an open rift swallows. */
+const GLOOM = 0.78;
+
+/** How dark the station is once the reactor has gone. */
+const BLACKOUT = 0.45;
+
+/** Cold light that only falls on the attackers: black hulls, under a sun that has gone out. */
+const RAIDER_LIGHT = { intensity: 1.5, sky: new Color3(0.72, 0.84, 1), ground: new Color3(0.2, 0.16, 0.3) } as const;
+
+/** The slow turn around what was lost, on a failed mission. */
+const AFTERMATH = { distance: 52, height: 10, radPerSec: 0.045 } as const;
+
+export interface MissionStageDeps {
+  scene: Scene;
+  configs: ConfigService;
+  camera: TacticalCamera;
+  audio: Pick<AudioManager, "play" | "playLoop" | "stopLoop" | "preload">;
+  arena: ArenaConfig;
+  particles: ParticleQuality;
+  screen: MissionScreenCallbacks;
+}
+
+interface Arrival {
+  node: InstancedMesh;
+  rig: ShipSocketRig;
+  /** Quadratic curve: out of the rift, past the camera's shoulder, gone. */
+  path: [Vector3, Vector3, Vector3];
+  /** Seconds until it breaks the surface; negative once it has. */
+  wait: number;
+  out: boolean;
+}
+
+const smooth = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+const vec = ({ x, y = 0, z }: Vec3): Vector3 => new Vector3(x, y, z);
+
+/**
+ * What a mission adds to a tutorial: the rift, the containment field round the
+ * thing being defended, the camera shots, and the end card. The director decides
+ * WHEN things happen; this draws them. It never touches the sim, except that the
+ * frame loop holds the sim while {@link holding} is true, and that the player's
+ * ship leaves it when the closing shots begin.
+ *
+ * Loaded with the mission, not with the game.
+ */
+export class MissionStage {
+  private readonly screen: MissionScreen;
+  private readonly rift: Wormhole | null = null;
+  private readonly field: ContainmentField | null = null;
+  private readonly fieldNode: TransformNode;
+  private readonly assets: AssetRegistry;
+  private readonly juice: JuiceSettings;
+  private readonly lights: { light: Light; intensity: number }[];
+  private readonly raiderLight: HemisphericLight;
+  private shot: { step: TutorialStep; move: MissionShot; length: number; sec: number; fadeIn: boolean; fadeOut: boolean } | null = null;
+  private arrivals: Arrival[] = [];
+  private aftermathSec = -1;
+  /** The player has had the controls, so from here on the world does not wait for the camera. */
+  private flown = false;
+  private integrity = 1;
+  /** How black the picture is, 0–1: the camera's own fades, and the lamps going. */
+  private fade = 0;
+  private blackout = 0;
+  private time = 0;
+  /** Seconds since the rift last tore, for the shake and the lamps. */
+  private sinceTear = Infinity;
+  private readonly eye = new Vector3();
+  private readonly target = new Vector3();
+
+  constructor(private readonly config: TutorialConfig, private readonly deps: MissionStageDeps) {
+    const { scene, configs, arena, particles } = deps;
+    this.assets = new AssetRegistry(scene);
+    this.juice = juiceSettingsOf(configs.get<ThemeConfig>("theme", "theme.default"));
+    this.screen = new MissionScreen(document.body, config.defend?.name, deps.screen);
+    this.fade = config.steps[0]?.shot ? 1 : 0;
+    this.screen.setVeil(this.fade);
+
+    const budget = particles.enabled ? particles.budgetMultiplier : 0;
+    if (config.rift) {
+      const sun = arena.render?.skybox.sun?.dir ?? [0, 1, 0];
+      this.rift = new Wormhole(scene, {
+        position: vec(config.rift.position),
+        radius: config.rift.radius,
+        groundY: arena.bounds.shape === "box" ? (arena.bounds.floorY ?? 0) : 0,
+        sun: { x: sun[0]!, y: sun[1]!, z: sun[2]! },
+        motes: Math.round(900 * budget),
+        detail: budget >= 1 ? 40 : 20,
+      });
+    }
+    this.fieldNode = new TransformNode("mission.field", scene);
+    if (config.defend) {
+      this.fieldNode.position = vec(config.defend.position);
+      this.field = new ContainmentField(scene, this.fieldNode, config.defend.radius);
+    }
+    this.lights = scene.lights.filter((light) => light.isEnabled()).map((light) => ({ light, intensity: light.intensity }));
+    this.raiderLight = new HemisphericLight("mission.raiders", new Vector3(-0.4, 0.8, -0.5), scene);
+    this.raiderLight.intensity = RAIDER_LIGHT.intensity;
+    this.raiderLight.diffuse = RAIDER_LIGHT.sky;
+    this.raiderLight.groundColor = RAIDER_LIGHT.ground;
+    this.raiderLight.includedOnlyMeshes = this.raiderHulls();
+    const cues = config.steps.flatMap((step) => (step.sound ? [step.sound] : []));
+    deps.audio.preload([...new Set([...Object.values(SOUND), ...cues])]);
+  }
+
+  /** The shared masters of every hull that flies against the player, at every level of detail. */
+  private raiderHulls(): AbstractMesh[] {
+    const { configs } = this.deps;
+    const ids = this.config.steps.flatMap((step) => (step.wave ?? []).map((raider) => raider.ship));
+    return [...new Set(ids)].flatMap((id) => {
+      const ship = configs.get<ShipConfig>("ship", id);
+      if (!ship) return [];
+      const hull: Mesh = this.assets.getShipMaster(ship.render);
+      return [hull, ...hull.getLODLevels().flatMap((level) => (level.mesh ? [level.mesh] : []))];
+    });
+  }
+
+  /** The mission has the camera: a shot is playing, or it is over. */
+  get filming(): boolean {
+    return this.shot !== null || this.aftermathSec >= 0;
+  }
+
+  /** The sim waits: the opening is still playing and the pilot is not in the cockpit yet. */
+  get holding(): boolean {
+    return this.filming && !this.flown;
+  }
+
+  /** Put a step's words on screen; the coach mark takes the ones that are not cinematic. */
+  present(view: TutorialStepView | null): void {
+    if (view?.cinematic) this.screen.showShot(view.instructor, view.title, view.text);
+  }
+
+  /** A step begins, or is cut past on the way to another one. */
+  enter(step: TutorialStep, cut: boolean): void {
+    const { audio } = this.deps;
+    if (step.rift && this.rift) {
+      this.rift.enter(step.rift, cut);
+      if (!cut) {
+        audio.play(SOUND[step.rift]);
+        if (step.rift !== "stir") this.sinceTear = 0;
+      }
+    }
+    if (cut) return;
+    if (step.sound) audio.play(step.sound);
+    if (step.wave?.some((ship) => !ship.at)) this.breach();
+    this.clearArrivals();
+
+    const wasHolding = this.shot !== null;
+    if (!step.shot || step.condition.kind !== "dwell") {
+      this.shot = null;
+      this.flown = true;
+      this.screen.endShot();
+      this.fade = 0;
+      if (wasHolding) this.deps.camera.setCinematicShot(null);
+      return;
+    }
+    const next = this.config.steps[this.config.steps.indexOf(step) + 1];
+    this.shot = {
+      step,
+      move: step.shot,
+      length: step.condition.seconds,
+      sec: 0,
+      fadeIn: !wasHolding,
+      fadeOut: next !== undefined && !next.shot,
+    };
+    if (step.arrivals && this.config.rift) this.stageArrivals(step.arrivals.ship, step.arrivals.count, step.shot, this.shot.length);
+  }
+
+  /** Something came through. */
+  private breach(): void {
+    this.rift?.surge();
+    this.deps.audio.play(SOUND.pass);
+  }
+
+  consumeEvents(events: readonly SimEvent[], defendId: number | null): void {
+    if (defendId === null) return;
+    for (const ev of events) {
+      if (ev.type === "damage" && ev.targetId === defendId) {
+        if (ev.pos) this.field?.hit(ev.pos);
+        this.screen.alarm();
+      } else if (ev.type === "entityDestroyed" && ev.entityId === defendId) {
+        this.integrity = 0;
+        this.sinceTear = 0;
+      }
+    }
+  }
+
+  /** One frame, after the chase rig and the launch sequence have had their say about the camera. */
+  update(dtMs: number, session: GameSession, defendId: number | null): void {
+    const dt = dtMs / 1000;
+    this.time += dt;
+    this.sinceTear += dt;
+    // Nobody is flying it any more: it would drift through the closing shots, or be shot down in them.
+    if (this.filming && this.flown) session.retirePlayer();
+    const snapshot = session.curSnapshot;
+    const defended = defendId === null ? undefined : findShip(snapshot, defendId);
+    if (defended) this.integrity = defended.hull / defended.hullMax;
+    let hostiles = 0;
+    for (const ship of snapshot.ships) if (ship.team !== session.playerTeam) hostiles++;
+    this.screen.updateGauge(this.integrity, hostiles, dtMs);
+
+    const player = findShip(snapshot, session.playerId);
+    this.updateArrivals(dt, player);
+    this.updateCamera(dt);
+    const eye = this.filming ? this.eye : this.deps.camera.camera.globalPosition;
+    this.field?.update(dt, eye, this.integrity);
+    if (this.rift) this.updateRift(dtMs, eye);
+
+    // The lamps stutter as the rift tears, and go when the reactor does.
+    const stutter = Math.max(0, 1 - this.sinceTear / 2.6);
+    const flicker = stutter * (0.5 + 0.5 * Math.sin(this.time * 47) * Math.sin(this.time * 31));
+    if (this.integrity <= 0) this.blackout = Math.min(BLACKOUT, this.blackout + dt * 0.4);
+    this.screen.setVeil(1 - (1 - this.fade) * (1 - 0.4 * flicker) * (1 - this.blackout));
+  }
+
+  private updateRift(dtMs: number, eye: Vector3): void {
+    const { audio } = this.deps;
+    const rift = this.rift!;
+    rift.update(dtMs, eye);
+
+    // The sun goes out by degrees; the base's own lamps stay lit.
+    for (const { light, intensity } of this.lights) light.intensity = intensity * (1 - GLOOM * rift.pose.gloom);
+
+    if (rift.pose.size > 0.05) {
+      const near = Math.max(0, 1 - Vector3.Distance(eye, rift.root.position) / 260);
+      audio.playLoop(DRONE_KEY, SOUND.drone, 0.12 + 0.75 * near * near);
+      // Inside it there is nothing to see.
+      if (!this.filming) {
+        const depth = 1 - Vector3.Distance(eye, rift.root.position) / (rift.pose.size * this.config.rift!.radius);
+        this.fade = smooth(depth * 6);
+      }
+    } else {
+      audio.stopLoop(DRONE_KEY);
+    }
+  }
+
+  private updateCamera(dt: number): void {
+    const { camera } = this.deps;
+    const { shot } = this;
+    if (shot) {
+      shot.sec += dt;
+      const t = shot.sec / shot.length;
+      const eased = smooth(t);
+      const { from, to = from, lookAt, lookTo = lookAt } = shot.move;
+      Vector3.LerpToRef(vec(from), vec(to), eased, this.eye);
+      Vector3.LerpToRef(vec(lookAt), vec(lookTo), eased, this.target);
+      const fadeIn = shot.fadeIn ? 1 - smooth(shot.sec / FADE_IN_SEC) : 0;
+      const fadeOut = shot.fadeOut ? smooth((shot.sec - shot.length + FADE_OUT_SEC) / FADE_OUT_SEC) : 0;
+      this.fade = Math.max(fadeIn, fadeOut);
+    } else if (this.aftermathSec >= 0 && this.config.defend) {
+      this.aftermathSec += dt;
+      const turn = this.aftermathSec * AFTERMATH.radPerSec - 2.2;
+      this.target.copyFrom(this.fieldNode.position);
+      this.eye.copyFrom(this.target);
+      this.eye.x += Math.cos(turn) * AFTERMATH.distance;
+      this.eye.y += AFTERMATH.height;
+      this.eye.z += Math.sin(turn) * AFTERMATH.distance;
+      this.fade = 0;
+    } else {
+      return;
+    }
+    // Someone is holding this camera, and the ground is moving.
+    const shake = 0.05 + 0.5 * Math.max(0, 1 - this.sinceTear / 3.5) ** 2;
+    this.target.x += shake * Math.sin(this.time * (shake > 0.1 ? 41 : 0.9));
+    this.target.y += shake * Math.sin(this.time * (shake > 0.1 ? 53 : 1.3) + 1);
+    camera.setCinematicShot(this.eye, this.target);
+  }
+
+  // --- ships coming through ---------------------------------------------------
+
+  /**
+   * Drawn, not simulated: during a shot the sim is held and the pilot is still in
+   * the bay. The real attackers are waiting where these are headed.
+   */
+  private stageArrivals(shipId: string, count: number, move: MissionShot, length: number): void {
+    const { scene, configs, particles } = this.deps;
+    const ship = configs.get<ShipConfig>("ship", shipId);
+    if (!ship || !this.config.rift) {
+      log.warn(`no ship ${shipId} to bring through the rift`);
+      return;
+    }
+    const centre = vec(this.config.rift.position);
+    const eye = vec(move.to ?? move.from);
+    const toEye = eye.subtract(centre);
+    toEye.y = 0;
+    toEye.normalize();
+    const side = new Vector3(-toEye.z, 0, toEye.x);
+    for (let i = 0; i < count; i++) {
+      const node = this.assets.getShipMaster(ship.render).createInstance(`mission.arrival.${i}`);
+      node.rotationQuaternion = Quaternion.Identity();
+      node.isPickable = false;
+      node.setEnabled(false);
+      const spread = i - (count - 1) / 2;
+      const { radius } = this.config.rift;
+      const start = centre.add(side.scale(spread * radius * 0.4)).add(toEye.scale(radius * 0.4));
+      // Straight at the camera, and past it: close enough to see what they are.
+      const bend = Vector3.Lerp(centre, eye, 0.6).add(side.scale(spread * radius * 0.5));
+      const end = Vector3.Lerp(centre, eye, 1.5).add(side.scale(spread * 16 || 8));
+      this.arrivals.push({
+        node,
+        rig: new ShipSocketRig(scene, configs, this.assets, ship, node, [], particles, this.juice),
+        path: [start, bend, end],
+        wait: length * ARRIVAL_START + i * ARRIVAL_GAP_SEC,
+        out: false,
+      });
+    }
+  }
+
+  private updateArrivals(dt: number, like: ShipSnapshot | undefined): void {
+    for (const arrival of this.arrivals) {
+      arrival.wait -= dt;
+      const t = -arrival.wait / ARRIVAL_SEC;
+      const flying = t > 0 && t < 1;
+      arrival.node.setEnabled(flying);
+      if (!flying || !like) continue;
+      if (!arrival.out) {
+        arrival.out = true;
+        this.breach();
+      }
+      // Slow out of the surface, as if it did not want to let go, then gone.
+      const s = 0.45 * t + 0.55 * t ** 4;
+      const [a, b, c] = arrival.path;
+      const at = curve(a, b, c, s);
+      const heading = curve(a, b, c, Math.min(1, s + 0.01)).subtract(at).normalize();
+      arrival.node.position.copyFrom(at);
+      const bank = new Vector3(0, 1, 0).add(Vector3.Cross(heading, Vector3.Up()).scale(0.5 * Math.sin(t * 3))).normalize();
+      Quaternion.FromLookDirectionRHToRef(heading, bank, arrival.node.rotationQuaternion!);
+      const pose: ShipSnapshot = {
+        ...like,
+        id: -1,
+        pos: at,
+        throttle: 1,
+        velocity: heading.scale(30),
+        modules: [],
+      };
+      arrival.rig.updateEmitters(pose, pose, performance.now());
+      arrival.rig.updatePlumes(pose, pose, dt * 1000);
+    }
+  }
+
+  private clearArrivals(): void {
+    for (const { rig, node } of this.arrivals) {
+      rig.dispose();
+      node.dispose();
+    }
+    this.arrivals = [];
+  }
+
+  // --- the end ----------------------------------------------------------------
+
+  /** The run is over: hold the last picture (or turn around the wreck) and show how it went. */
+  conclude(outcome: TutorialOutcome, score: { kills: number; seconds: number }): void {
+    const failed = outcome === "failed";
+    this.screen.endShot();
+    if (failed) this.shot = null;
+    else if (this.shot) this.shot.fadeOut = false;
+    if (!this.shot) this.aftermathSec = 0;
+    this.screen.showResult(
+      outcome,
+      failed ? "Station lost" : this.config.name ?? "Mission complete",
+      failed ? this.config.defend?.lostText ?? "" : this.config.completeToast,
+      { ...score, integrity: this.integrity },
+    );
+  }
+
+  dispose(): void {
+    const { audio, camera } = this.deps;
+    this.clearArrivals();
+    this.rift?.dispose();
+    this.field?.dispose();
+    this.fieldNode.dispose();
+    this.raiderLight.dispose();
+    this.screen.dispose();
+    audio.stopLoop(DRONE_KEY);
+    for (const { light, intensity } of this.lights) light.intensity = intensity;
+    camera.setCinematicShot(null);
+  }
+}
+
+function curve(a: Vector3, b: Vector3, c: Vector3, t: number): Vector3 {
+  const u = 1 - t;
+  return a.scale(u * u).addInPlace(b.scale(2 * u * t)).addInPlace(c.scale(t * t));
+}

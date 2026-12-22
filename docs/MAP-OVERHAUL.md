@@ -289,6 +289,11 @@ The minimum for credible 5v5 CTF in slot canyons:
 
 ## 7. The generator tool — `tools/generate-lunar-rift.ts`
 
+> **Superseded (2026-12-22).** Lunar Rift is built by [`tools/arena-kit`](../tools/arena-kit/README.md);
+> the generator described here, and the models it made, are only in git history now.
+> The lanes, bases, tunnels and size below still hold, because bots and balance are tuned to them; the
+> walls, floor, bays and props are new, their light is baked, and `npm run validate:terrain` checks them.
+
 Deterministic, parameterized, re-runnable: layout data → terrain GLB chunks + prop configs +
 the arena JSON (spawns, flags, navGraph, bounds, placements). Re-running with the same params
 is byte-stable (seeded murmur/fBm only — remember the weak-hash lesson: murmur required).

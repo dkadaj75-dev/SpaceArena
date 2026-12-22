@@ -492,11 +492,88 @@ def beam_fire():
     return (hum * 0.9 + core * 0.45 + ring * 0.3) * am + grains("crackle", n, 70, 300, 3200) * 0.4, -16
 
 
+# --- the Solo mission's rift ------------------------------------------------------
+# Struck gongs, collapsing rubble and far-off detonations, slowed until they lose
+# their pitch, and played backwards wherever something is being pulled in.
+def backwards(x, attack=0.01):
+    return fade(x[::-1].copy(), 0.4, attack)
+
+
+def rift_stir():
+    """Something is there. Nothing has happened yet."""
+    n = 6.0
+    groan = freeze(["gong_02", "slam_03"], n, 0.22, 28, 420)
+    return space(mix(
+        (swell(groan, 3.2, 1.8) * 0.2, 1.0),
+        (swell(tone(n, 31, 44, 1.0), 3.5, 1.5), 0.8),
+        (backwards(load("gong_01", 0.35, 4.6)), 0.5, 0.6),
+        (swell(band(load("rock_falling_03", 0.3, 5), 90, 1400), 2.0, 2.5), 0.35, 0.8),
+    ), 0.8, 3.0, 900), -17
+
+
+def rift_open():
+    """The pull, one beat of nothing, then the ground hearing about it."""
+    pull = mix(
+        (backwards(load("gong_02", 0.3, 3.2)), 0.9),
+        (backwards(load("boom_2", 0.35, 3.2)), 0.7),
+        (swell(tone(3.2, 190, 38, 1.6), 2.6, 0.1), 0.45),
+    )
+    hit = mix(
+        (load("lowFrequency_explosion_001", 0.5), 1.0),
+        (load("boom_4", 0.4, 4.5), 1.0, 0.02),
+        (decay(tone(5.0, 58, 21, 3), 1.6, 0.02), 1.1),
+        (swell(load("gong_01", 0.22, 6), 0.05, 4.5), 0.75, 0.05),
+        (swell(freeze(["gong_02", "spring_05"], 6.0, 0.25, 30, 600), 0.6, 4.5) * 0.2, 0.7),
+        (swell(band(load("rock_breaking_01", 0.35, 5), 80, 1500), 0.3, 3.5), 0.4, 0.5),
+    )
+    return space(drive(mix((pull, 0.75), (hit, 1.0, 3.35)), 1.5), 0.8, 4.0, 1100), -13
+
+
+def rift_pass():
+    """A hull breaking the surface: a wet slap, then the note it leaves ringing."""
+    return space(drive(mix(
+        (backwards(load("boom_3", 0.6, 0.7), 0.004), 0.7),
+        (load("lowFrequency_explosion_001", 0.75, 2.0), 0.9, 0.66),
+        (decay(tone(1.8, 120, 30, 5), 0.5), 0.9, 0.66),
+        (swell(load("gong_02", 0.4, 2.6), 0.03, 2.2), 0.5, 0.68),
+        (sweep_lp(load("slam_07", 0.5, 1.2), 1800, 200), 0.5, 0.66),
+    ), 1.5), 0.6, 2.2, 1200), -15.5
+
+
+def rift_shut():
+    """Everything it let out, taken back. It ends on silence, not on an echo."""
+    pull = mix(
+        (backwards(load("gong_01", 0.25, 3.2), 0.004), 1.0),
+        (backwards(load("boom_1", 0.3, 3.2), 0.004), 0.9),
+        (swell(freeze(["gong_02", "slam_02"], 3.2, 0.3, 30, 700), 3.0, 0.05) * 0.2, 0.9),
+        (swell(tone(3.2, 26, 150, 1.0), 3.0, 0.03), 0.6),
+    )
+    return space(drive(mix((pull, 1.0), (decay(tone(2.4, 70, 18, 4), 0.7, 0.004), 1.2, 3.2),
+                           (load("lowFrequency_explosion_001", 0.4, 2.4), 0.8, 3.2)), 1.5), 0.35, 1.6, 700), -14
+
+
+def base_alarm():
+    """The base's own horn, heard across the yard: a struck gong held like a note, three blasts."""
+    blast_ = freeze(["gong_01"], 1.1, 0.9, 180, 1500)
+    horn = 0.16 * blast_ + sum(tone(1.1, f, f * 1.05, 2) * g for f, g in ((233, 0.7), (277, 0.5), (466, 0.22), (699, 0.12)))
+    horn = drive(swell(horn, 0.08, 0.25), 2.2)
+    return outdoors(mix((horn, 1.0), (horn, 1.0, 1.7), (horn, 1.0, 3.4)), 0.9, 2.4, 1500), -18.5
+
+
+def rift_loop():
+    """Standing under it."""
+    n = 10.0
+    breath = 1 + 0.35 * loop_tone(n, 0.1) + 0.15 * loop_tone(n, 0.3, 0.4)
+    core = loop_tone(n, 33) + 0.7 * loop_tone(n, 33.4, 0.3) + 0.3 * loop_tone(n, 49.6, 0.6)
+    return (freeze(["gong_02", "slam_03"], n, 0.2, 26, 380) * 0.8 + core * 0.7) * breath, -21
+
+
 ONE_SHOTS = [laser_fire, kinetic_fire, missile_fire, hit_thud, shield_hit, shield_up, shield_down, tether_fire,
              repair_pulse, boost_engage, boost_disengage, explosion_light, explosion_ship, explosion_heavy,
              explosion_rock, launch_thrust, lock_acquired, lock_lost, fire_blocked, kill_confirm, boundary_warn,
-             countdown_tick, countdown_go, hangar_countdown_tick, hangar_countdown_go]
-LOOPS = [engine_hum, engine_thrust, beam_fire]
+             countdown_tick, countdown_go, hangar_countdown_tick, hangar_countdown_go,
+             rift_stir, rift_open, rift_pass, rift_shut, base_alarm]
+LOOPS = [engine_hum, engine_thrust, beam_fire, rift_loop]
 # Takes per sound (each function gets the take index). Keep in step with `takes` in samples.ts.
 TAKES = {laser_fire: 4, kinetic_fire: 4, missile_fire: 2, hit_thud: 3, shield_hit: 3,
          explosion_light: 3, explosion_ship: 3, explosion_heavy: 2, explosion_rock: 2}

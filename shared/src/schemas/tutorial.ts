@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { baseShape, configId } from "./base.js";
-import { moduleFamily } from "./common.js";
+import { moduleFamily, vec3 } from "./common.js";
 
 /**
  * A TUTORIAL: the onboarding flow authored as data, not as a switch statement in
@@ -19,6 +19,10 @@ import { moduleFamily } from "./common.js";
  * tutorial that put both targets in the arena at once would be teaching the
  * player to fight two ships before it had taught them to shoot one.
  *
+ * A tutorial may also be a MISSION: the same list of steps with a camera, a hole
+ * in the sky and something to defend. Those are the optional fields further down
+ * (`shot`, `rift`, `wave`, `defend`, …); a plain lesson uses none of them.
+ *
  * The client half is `client/src/game/tutorial/` — {@link TutorialDirector}
  * walks this list, `tutorialConditions.ts` evaluates the tests, and the overlay
  * draws the coach mark. Nothing in there knows the flow; it only knows how to
@@ -30,7 +34,7 @@ export const tutorialStage = z.enum(["flight", "lobby", "hangar", "shop"]);
 export type TutorialStage = z.infer<typeof tutorialStage>;
 
 /** Which scripted actor a step spawns / asks the player to kill. */
-export const tutorialActorRole = z.enum(["dummy", "bot"]);
+export const tutorialActorRole = z.enum(["dummy", "bot", "raider"]);
 export type TutorialActorRole = z.infer<typeof tutorialActorRole>;
 
 /**
@@ -77,6 +81,10 @@ export const tutorialCondition = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("lock-acquired") }),
   /** A scripted actor died. `any` accepts either. */
   z.object({ kind: z.literal("kill"), target: z.union([tutorialActorRole, z.literal("any")]) }),
+  /** Every scripted actor spawned so far is dead. */
+  z.object({ kind: z.literal("wave-cleared") }),
+  /** The player's ship is out of its bay and answering the stick. */
+  z.object({ kind: z.literal("launched") }),
   /** The player opened a screen (this is how the menu steps are taught). */
   z.object({ kind: z.literal("screen-visited"), screen: tutorialStage }),
   /** The hangar's working loadout changed — a module was fitted, swapped or cleared. */
@@ -117,8 +125,27 @@ export const tutorialSpawn = z.object({
   team: z.number().int().nonnegative().default(1),
   /** Name shown on the reticle and in the kill feed. */
   callsign: z.string().optional(),
+  /**
+   * World position to appear at, nose toward what the mission defends. Omitted
+   * ⇒ a `wave` ship comes out of the rift and a `spawn` goes on the player's nose.
+   */
+  at: vec3.optional(),
 });
 export type TutorialSpawn = z.infer<typeof tutorialSpawn>;
+
+/** One camera move, played over the whole step. World units; the ends are eased. */
+export const missionShot = z.object({
+  from: vec3,
+  /** Where the camera ends up. Omitted ⇒ it holds. */
+  to: vec3.optional(),
+  lookAt: vec3,
+  lookTo: vec3.optional(),
+});
+export type MissionShot = z.infer<typeof missionShot>;
+
+/** What the rift does when a step begins. It stays that way until told otherwise. */
+export const missionRiftCue = z.enum(["stir", "open", "shut"]);
+export type MissionRiftCue = z.infer<typeof missionRiftCue>;
 
 export const tutorialStep = z.object({
   /** Slug, unique within the tutorial. Used by tests and telemetry, never shown. */
@@ -135,6 +162,16 @@ export const tutorialStep = z.object({
   spawn: tutorialSpawn.optional(),
   /** Linger this long after the condition fires, so the beat lands. */
   holdMs: z.number().nonnegative().optional(),
+  /** MISSION. A cinematic step: the sim is held and `text` becomes a subtitle. Needs a `dwell`. */
+  shot: missionShot.optional(),
+  /** MISSION. Change the rift's state. */
+  rift: missionRiftCue.optional(),
+  /** MISSION. Ships to show coming out of the rift during this step's `shot`. */
+  arrivals: z.object({ ship: configId, count: z.number().int().min(1).max(6) }).optional(),
+  /** MISSION. Attackers that enter the fight with this step. */
+  wave: z.array(tutorialSpawn).min(1).optional(),
+  /** MISSION. Played once as the step begins: a sound id, or a file under `content/sounds`. */
+  sound: z.string().optional(),
 });
 export type TutorialStep = z.infer<typeof tutorialStep>;
 
@@ -152,15 +189,51 @@ export const tutorialSchema = z.object({
   pilot: z.object({
     ship: configId,
     fitting: z.array(z.string().nullable()).min(1),
+    /** The arena spawn point to start (and restart) from. Omitted ⇒ the team's first free one. */
+    spawnPoint: z.string().optional(),
   }),
   /** Who is talking. Shown on every coach mark. */
   instructor: z.string().default("ARENA COMMAND"),
   /** Toast raised when the last step completes. */
   completeToast: z.string().min(1),
+  /** Its own entry in the menu's Play list. Without one it is reached as the Tutorial. */
+  menu: z.object({ label: z.string().min(1), blurb: z.string().default("") }).optional(),
+  /** MISSION. Where the attackers come from. */
+  rift: z.object({ position: vec3, radius: z.number().positive() }).optional(),
+  /**
+   * MISSION. What the attackers are after: a stationary target on the player's
+   * side, `radius` across its containment field. Losing it fails the mission.
+   */
+  defend: z
+    .object({
+      name: z.string().min(1),
+      position: vec3,
+      radius: z.number().positive(),
+      hull: z.number().positive(),
+      /** Shown when it is lost. */
+      lostText: z.string().min(1),
+    })
+    .optional(),
   steps: z.array(tutorialStep).min(1),
+}).superRefine((config, ctx) => {
+  config.steps.forEach((step, i) => {
+    const refuse = (field: string, message: string): void =>
+      ctx.addIssue({ code: "custom", path: ["steps", i, field], message });
+    if (step.shot && (step.stage !== "flight" || step.condition.kind !== "dwell")) {
+      refuse("shot", "a shot needs `stage: flight` and a `dwell` condition, which is its length");
+    }
+    if (step.arrivals && !step.shot) refuse("arrivals", "arrivals are only seen during a `shot`");
+    if ((step.rift || step.arrivals) && !config.rift) refuse("rift", "the tutorial authors no `rift`");
+    if (step.wave?.some((ship) => !ship.at) && !config.rift) refuse("wave", "a wave ship without `at` needs a `rift`");
+  });
 });
 
 export type TutorialConfig = z.infer<typeof tutorialSchema>;
 
 /** The canonical onboarding flow shipped with the default pack. */
 export const BASICS_TUTORIAL_ID = "tutorial.basics";
+
+/** Whether a tutorial is a mission: staged, scored, and possible to lose. */
+export function isMission(config: Pick<TutorialConfig, "rift" | "defend">): boolean {
+  return config.rift !== undefined || config.defend !== undefined;
+}

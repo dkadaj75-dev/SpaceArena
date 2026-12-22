@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigService, dist3, facingVec, setGlobalLogLevel, type ShipConfig, type SimEvent } from "@space-arena/shared";
+import { applyDamageToShip, ConfigService, dist3, facingVec, setGlobalLogLevel, type ShipConfig, type SimEvent } from "@space-arena/shared";
 import { GameSession, sanitizeFitting } from "./GameSession.js";
 
 setGlobalLogLevel("error");
@@ -215,5 +215,76 @@ describe("a stored fitting full of deleted module ids (2026-08-22)", () => {
     const ship = configs.get<ShipConfig>("ship", "ship.interceptor")!;
     const me = session.curSnapshot.ships.find((s) => s.id === session.playerId)!;
     expect(me.modules.map((m) => m.moduleId)).toEqual(ship.defaultFitting);
+  });
+});
+
+describe("a mission's match", () => {
+  const PLANT = { x: 0, y: 15, z: 0 };
+  const PAD = "sp-blue-3";
+
+  function missionSession(): GameSession {
+    return new GameSession(configs, "arena.lunar-rift", "gamemode.solo", 1, {
+      playerShipId: "ship.interceptor",
+      playerFitting: ["module.laser-mk1"],
+      playerSpawnPoint: PAD,
+    });
+  }
+  const find = (session: GameSession, id: number) => session.curSnapshot.ships.find((s) => s.id === id);
+  const destroy = (session: GameSession, id: number) => applyDamageToShip(session.sim.world, id, null, 1e6, "kinetic");
+
+  it("starts and restarts the player on the pad it named", () => {
+    const session = missionSession();
+    const pad = session.sim.world.arena.spawnPoints.find((sp) => sp.id === PAD)!.position;
+    expect(find(session, session.playerId)!.pos).toMatchObject({ x: pad.x, z: pad.z });
+    run(session, 12);
+    expect(find(session, session.playerId)!.pos.z).not.toBeCloseTo(pad.z, 0);
+    destroy(session, session.playerId);
+    session.tick(DT);
+    expect(find(session, session.playerId)).toBeUndefined();
+    let back;
+    for (let i = 0; i < 6 / DT && !back; i++) {
+      session.tick(DT);
+      back = find(session, session.playerId);
+    }
+    expect(back!.pos).toMatchObject({ x: pad.x, z: pad.z });
+  });
+
+  it("stands a target that nothing bumps into, and that attackers go for unprompted", () => {
+    const session = missionSession();
+    const plant = session.spawnStructure("Plant", PLANT, 18, 2400);
+    expect(session.structures.has(plant)).toBe(true);
+    expect(find(session, plant)).toMatchObject({ team: session.playerTeam, hull: 2400, hullMax: 2400, colliderRadius: 18 });
+    session.spawnScripted({
+      shipId: "ship.talon",
+      profile: "bot.raider",
+      fitting: ["module.laser-mk1", null, "module.engine-earth-eng1", "module.generator-earth-eng1"],
+      at: { x: 34, y: 36, z: -26, heading: 2.5, pitch: -0.4 },
+    });
+    // One of theirs, inside it from the first tick: only a collision could hurt this one.
+    const inside = session.spawnScripted({ shipId: "ship.talon", at: { x: 4, y: 20, z: 4, heading: 0, pitch: 0 } })!;
+    const events = run(session, 25);
+    expect(find(session, plant)!.pos).toMatchObject(PLANT);
+    expect(find(session, plant)!.hull).toBeLessThan(2400);
+    expect(events.some((e) => e.type === "damage" && e.targetId === inside && e.sourceId === null)).toBe(false);
+  });
+
+  it("brings back neither a raider nor the target once they are down", () => {
+    const session = missionSession();
+    const plant = session.spawnStructure("Plant", PLANT, 18, 2400);
+    const raider = session.spawnScripted({ shipId: "ship.talon", at: { x: 30, y: 30, z: 0, heading: 0, pitch: 0 } })!;
+    destroy(session, plant);
+    destroy(session, raider);
+    const down = run(session, 6).filter((e) => e.type === "entityDestroyed").map((e) => (e as { entityId: number }).entityId);
+    expect(down.sort()).toEqual([plant, raider].sort());
+    expect(session.curSnapshot.ships.map((s) => s.id)).toEqual([session.playerId]);
+  });
+
+  it("retires the player's ship without a kill or a respawn", () => {
+    const session = missionSession();
+    session.retirePlayer();
+    session.retirePlayer();
+    expect(session.curSnapshot.ships).toEqual([]);
+    expect(run(session, 5).some((e) => e.type === "entityDestroyed")).toBe(false);
+    expect(session.curSnapshot.ships).toEqual([]);
   });
 });

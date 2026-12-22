@@ -1,0 +1,28 @@
+{
+  "id": "gamemode.solo",
+  "type": "gamemode",
+  "version": 1,
+  "name": "Station 33",
+  "teams": "1v1",
+  "launch": "offline",
+  "defaultArena": "arena.lunar-rift",
+  "winCondition": {
+    "type": "destroyTargets",
+    "count": 99
+  },
+  "eliminationEndsMatch": false,
+  "respawn": {
+    "enabled": true,
+    "delay": 2.5
+  },
+  "boundaryRule": {
+    "type": "damageAndBounce",
+    "damagePerSec": 0,
+    "restitution": 0.82
+  },
+  "rewards": {
+    "win": 0,
+    "loss": 0,
+    "perKill": 0
+  }
+}

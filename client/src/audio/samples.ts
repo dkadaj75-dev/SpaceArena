@@ -98,7 +98,7 @@ export const SOUND_SAMPLES: Record<string, SampleSpec> = {
   engine_thrust: { src: "content/sounds/sfx/engine_thrust.wav", loop: true, bed: true },
 };
 
-/** `sounds/laser.ogg` — content naming a file outright instead of a registered id. */
+/** `sounds/laser.ogg` — content naming a file outright instead of a registered id. `…_loop.wav` is a loop. */
 const SOUND_FILE = /^(?:content\/)?(sounds\/[^:]+\.(?:mp3|ogg|wav))$/i;
 
 /** The sample behind a sound reference: a registered id, or a file under `content/sounds`. */
@@ -106,7 +106,7 @@ export function sampleSpecFor(id: string): SampleSpec | undefined {
   const registered = SOUND_SAMPLES[id];
   if (registered) return registered;
   const file = SOUND_FILE.exec(id);
-  return file && !id.includes("..") ? { src: `content/${file[1]!}` } : undefined;
+  return file && !id.includes("..") ? { src: `content/${file[1]!}`, loop: id.endsWith("_loop.wav") } : undefined;
 }
 
 /** Every id backed by an authored sample (used by tests and the dev probe). */
@@ -182,9 +182,9 @@ export class SampleLibrary {
     return pick;
   }
 
-  /** Start loading every registered sample, so a match opens on the real recordings. */
-  preload(ctx: BaseAudioContext): void {
-    for (const id of SAMPLED_SOUND_IDS) this.bufferFor(id, ctx);
+  /** Start loading every registered sample (or `ids`), so a match opens on the real recordings. */
+  preload(ctx: BaseAudioContext, ids: readonly string[] = SAMPLED_SOUND_IDS): void {
+    for (const id of ids) this.bufferFor(id, ctx);
   }
 
   /** True once `id`'s file is decoded and ready (dev probe/tests). */

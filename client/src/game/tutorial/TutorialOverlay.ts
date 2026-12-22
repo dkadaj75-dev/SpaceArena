@@ -48,6 +48,8 @@ const HIGHLIGHT_SELECTORS: Record<TutorialHighlight, readonly string[]> = {
 export interface TutorialOverlayCallbacks {
   onSkip: () => void;
   onConfirm: () => void;
+  /** A mission: the way out is called leaving, and there is no lesson count. */
+  mission?: boolean;
 }
 
 /**
@@ -115,7 +117,8 @@ export class TutorialOverlay {
     this.skipBtn = document.createElement("button");
     this.skipBtn.type = "button";
     this.skipBtn.className = "sa-tutorial-skip";
-    this.skipBtn.textContent = "Skip tutorial";
+    this.skipBtn.textContent = callbacks.mission ? "Leave mission" : "Skip tutorial";
+    this.counter.hidden = callbacks.mission ?? false;
     this.skipBtn.dataset["tutorialSkip"] = "";
     this.skipBtn.addEventListener("click", () => callbacks.onSkip());
     actions.append(this.confirmBtn, this.skipBtn);

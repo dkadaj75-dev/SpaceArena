@@ -68,14 +68,13 @@ describe("launchShotPose", () => {
    * The regression this file exists for: a shot tuned to the model's BOUNDING
    * BOX rather than its interior put the camera inside the hangar ceiling.
    *
-   * The bounds below are measured — rays cast from a shipped pad against
-   * `prop.ctf-hangar-bay`'s collision mesh — and each keeps a unit of margin
-   * off the measured surface, so a future bay that is tighter than the shipped
+   * The bounds below are the clear interior of `prop.launch-bay-*` seen from a
+   * shipped pad, and each keeps a unit of margin off the surface, so a future bay that is tighter than the shipped
    * one fails here rather than in someone's match.
    */
   it("stays inside the bay's MEASURED interior, at every point of the push-in", () => {
-    /** Ray-probed clearances from the pad, in world units. */
-    const INTERIOR = { ceiling: 4.07, deck: 2.75, side: 8.1, rear: 3.5 };
+    /** Clearances from the pad, in world units. */
+    const INTERIOR = { ceiling: 6.7, deck: 2.8, side: 10.5, rear: 8 };
     const MARGIN = 1;
     const out = newLaunchShotPose();
     for (const sec of [0, 0.5, 1, 2, LAUNCH_SHOT.pushInSec, 10]) {
@@ -90,7 +89,7 @@ describe("launchShotPose", () => {
   });
 
   /**
-   * The eye is close enough that the ship and the bay mouth are ~55° apart, so
+   * The eye is close enough that the ship and the bay mouth are ~38° apart, so
    * the framing only works on the widened cinematic FOV. Pinned here because the
    * two numbers are set in different files and neither reads as load-bearing on
    * its own.

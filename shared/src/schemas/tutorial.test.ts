@@ -6,7 +6,7 @@ import { collectReferences, validateConfig, type ConfigRef } from "./index.js";
 import { gamemodeSchema } from "./gamemode.js";
 import { hardpointsOf, shipSchema } from "./ship.js";
 import { moduleSchema, type ModuleConfig } from "./module.js";
-import { BASICS_TUTORIAL_ID, tutorialSchema, type TutorialConfig } from "./tutorial.js";
+import { BASICS_TUTORIAL_ID, isMission, tutorialSchema, type TutorialConfig } from "./tutorial.js";
 
 const CONTENT_ROOT = fileURLToPath(new URL("../../../content/", import.meta.url));
 
@@ -201,5 +201,92 @@ describe("shipped tutorial — flight school", () => {
     for (const step of tutorial.steps) {
       expect(step.text.length, `${step.id} instruction`).toBeLessThanOrEqual(180);
     }
+  });
+});
+
+describe("mission fields", () => {
+  const at = { x: 0, y: 10, z: 0 };
+  const parse = (step: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+    const draft = { ...minimal(), ...extra };
+    draft["steps"] = [{ ...(minimal()["steps"] as Record<string, unknown>[])[0], ...step }];
+    return tutorialSchema.safeParse(draft).success;
+  };
+  const shot = { from: at, lookAt: at };
+  const dwell = { kind: "dwell", seconds: 4 };
+  const rift = { rift: { position: at, radius: 10 } };
+
+  it("films only a flight step that ends on its own", () => {
+    expect(parse({ shot, condition: dwell })).toBe(true);
+    expect(parse({ shot })).toBe(false);
+    expect(parse({ shot, condition: dwell, stage: "hangar" })).toBe(false);
+  });
+
+  it("wants a rift before anything can come out of one", () => {
+    const raider = { role: "raider", ship: "ship.talon" };
+    expect(parse({ rift: "open" })).toBe(false);
+    expect(parse({ rift: "open" }, rift)).toBe(true);
+    expect(parse({ wave: [raider] })).toBe(false);
+    expect(parse({ wave: [{ ...raider, at }] })).toBe(true);
+    expect(parse({ wave: [raider] }, rift)).toBe(true);
+    expect(parse({ shot, condition: dwell, arrivals: { ship: "ship.talon", count: 2 } }, rift)).toBe(true);
+    expect(parse({ arrivals: { ship: "ship.talon", count: 2 } }, rift)).toBe(false);
+  });
+
+  it("reports the ships and modules of a wave as references", () => {
+    const draft = minimal();
+    const step = (draft["steps"] as Record<string, unknown>[])[0]!;
+    step["wave"] = [{ role: "raider", ship: "ship.talon", at, profile: "bot.raider", fitting: ["module.laser-mk1"] }];
+    const refs = collectReferences(tutorialSchema.parse(draft)).map((ref) => ref.id);
+    expect(refs).toEqual(expect.arrayContaining(["ship.talon", "bot.raider", "module.laser-mk1"]));
+  });
+});
+
+describe("shipped mission — Station 33", () => {
+  const mission = tutorialSchema.parse(load("tutorials/solo.json")) as TutorialConfig;
+  const mode = gamemodeSchema.parse(load("gamemodes/solo.json"));
+  const waves = mission.steps.filter((step) => step.wave);
+
+  it("is a mission with its own menu entry; flight school is neither", () => {
+    expect(isMission(mission)).toBe(true);
+    expect(mission.menu?.label).toBe("Solo");
+    const basics = tutorialSchema.parse(load("tutorials/basics.json")) as TutorialConfig;
+    expect(isMission(basics)).toBe(false);
+    expect(basics.menu).toBeUndefined();
+  });
+
+  it("is flown offline for no reward, in a mode that puts a dead pilot back and never ends itself", () => {
+    expect(mission.gamemode).toBe(mode.id);
+    expect(mode.launch).toBe("offline");
+    expect(mode.rewards).toMatchObject({ win: 0, loss: 0, perKill: 0 });
+    expect(mode.respawn?.enabled).toBe(true);
+    expect(mode.eliminationEndsMatch).toBe(false);
+    const total = waves.reduce((sum, step) => sum + step.wave!.length, 0);
+    expect(mode.winCondition).toMatchObject({ type: "destroyTargets" });
+    expect((mode.winCondition as { count: number }).count).toBeGreaterThan(total);
+  });
+
+  it("opens the rift before it sends anything through, and shuts it at the end", () => {
+    const cues = mission.steps.flatMap((step) => (step.rift ? [step.rift] : []));
+    expect(cues).toEqual(["stir", "open", "shut"]);
+    const opened = mission.steps.findIndex((step) => step.rift === "open");
+    expect(mission.steps.findIndex((step) => step.arrivals ?? step.wave)).toBeGreaterThan(opened);
+    expect(mission.steps.at(-1)!.shot).toBeDefined();
+  });
+
+  it("waits for each wave to be cleared before the next one", () => {
+    expect(waves).toHaveLength(3);
+    for (const wave of waves) {
+      const from = mission.steps.indexOf(wave);
+      const next = mission.steps.findIndex((step, i) => i > from && step.wave);
+      const until = mission.steps.slice(from, next < 0 ? undefined : next);
+      expect(until.some((step) => step.condition.kind === "wave-cleared"), wave.id).toBe(true);
+    }
+  });
+
+  it("keeps the rift clear of the field it hangs over", () => {
+    const { position: hole, radius } = mission.rift!;
+    const { position: plant, radius: field } = mission.defend!;
+    const gap = Math.hypot(hole.x - plant.x, (hole.y ?? 0) - (plant.y ?? 0), hole.z - plant.z);
+    expect(gap).toBeGreaterThan(radius + field);
   });
 });

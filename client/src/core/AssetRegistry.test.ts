@@ -655,7 +655,9 @@ function upwardFaceOracle(
 
 const ORIENTATION_FIXTURES = [
   ...Array.from({ length: 16 }, (_, index) => `props/lunar-rift-chunk-${index}.glb`),
-  "props/lunar-rift-flagpad.glb",
+  "props/lunar-rift-he3-plant.glb",
+  "props/launch-bay-blue.glb",
+  "props/launch-bay-red.glb",
   "props/lunar-rift-boulder-a.glb",
   "ships/human_medium_lod0.glb",
 ];
@@ -815,14 +817,11 @@ describe("AssetRegistry shipped glTF face orientation", () => {
     );
     expect(chunkOneFloor).toHaveLength(3);
     expect(chunkOneFloor.every((row) => row.frontFacesUp)).toBe(true);
-    // RIFT_WALL deliberately contains near-vertical faces; it has no reliable
-    // upward-facing oracle triangle. Validate the terrain floor primitive and
-    // retain the aggregate orientation assertion for every other fixture.
-    expect(
-      matrix
-        .filter((row) => !row.file.startsWith("props/lunar-rift-chunk-") || row.primitive === 0)
-        .every((row) => row.frontFacesUp),
-    ).toBe(true);
+    // A corner chunk can hold nothing but walls, and a primitive with no face
+    // that points up has no oracle triangle to judge by.
+    const judged = matrix.filter((row) => row.diskCrossY > 0.3);
+    expect(judged.length).toBeGreaterThan(matrix.length * 0.9);
+    expect(judged.filter((row) => !row.frontFacesUp)).toEqual([]);
   }, 30_000);
 });
 

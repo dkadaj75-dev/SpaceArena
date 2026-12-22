@@ -1,4 +1,4 @@
-import { NullEngine, PointLight, Scene, SpotLight, TransformNode } from "@babylonjs/core";
+import { MeshBuilder, NullEngine, PointLight, Scene, SpotLight, StandardMaterial, TransformNode } from "@babylonjs/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { HangarBay } from "./HangarBay.js";
 
@@ -10,7 +10,7 @@ describe("HangarBay lifecycle", () => {
     scene.dispose();
   });
 
-  it("scopes its IBL, procedural maps, lights and shadow map to one bay visit", () => {
+  it("scopes its IBL, lights and shadow map to one bay visit", () => {
     const parent = new TransformNode("stage", scene);
     const baseline = {
       materials: scene.materials.length,
@@ -19,7 +19,6 @@ describe("HangarBay lifecycle", () => {
     };
     const bay = new HangarBay(scene, parent);
 
-    expect(scene.materials.length).toBeGreaterThan(baseline.materials);
     expect(scene.lights.length).toBeGreaterThan(baseline.lights);
     bay.dispose();
 
@@ -27,6 +26,42 @@ describe("HangarBay lifecycle", () => {
     expect(scene.materials).toHaveLength(baseline.materials);
     expect(scene.textures).toHaveLength(baseline.textures);
     expect(scene.lights).toHaveLength(baseline.lights);
+    parent.dispose();
+  });
+
+  it("stands the room round the ship, lit by the overhead lamp alone, and leaves the shared model behind", async () => {
+    const parent = new TransformNode("stage", scene);
+    const master = MeshBuilder.CreateBox("room", { size: 1 }, scene);
+    master.material = new StandardMaterial("roomMaterial", scene);
+    master.setEnabled(false);
+    const bay = new HangarBay(scene, parent, { padRadius: 18, room: Promise.resolve(master) });
+    await Promise.resolve();
+
+    const [room] = bay.root.getChildMeshes(true);
+    expect(room!.isEnabled()).toBe(true);
+    expect(room!.scaling.x).toBeCloseTo(2);
+    expect(room!.receiveShadows).toBe(true);
+    // Its own light is baked in; a second helping from the hull's lamps would wash it out.
+    expect(room!.lightSources.map((l) => l.name)).toEqual(["hangarBay.overhead"]);
+
+    bay.dispose();
+    expect(room!.isDisposed()).toBe(true);
+    expect(scene.materials).toContain(master.material);
+    master.dispose(false, true);
+    parent.dispose();
+  });
+
+  it("ignores a room that arrives after the player has left", async () => {
+    const parent = new TransformNode("stage", scene);
+    const master = MeshBuilder.CreateBox("late", { size: 1 }, scene);
+    let arrive: (m: typeof master) => void = () => undefined;
+    const bay = new HangarBay(scene, parent, { room: new Promise((r) => (arrive = r)) });
+    bay.dispose();
+    const meshes = scene.meshes.length;
+    arrive(master);
+    await Promise.resolve();
+    expect(scene.meshes).toHaveLength(meshes);
+    master.dispose();
     parent.dispose();
   });
 
@@ -39,6 +74,25 @@ describe("HangarBay lifecycle", () => {
    * dispose. (The menu diorama sets that gain and does NOT restore it, which is
    * how the hangar came to inherit a night sky's ambient in the first place.)
    */
+  it("stands the hull's feet on the lift, as far as the lift travels", () => {
+    const parent = new TransformNode("stage", scene);
+    const bay = new HangarBay(scene, parent, { padRadius: 10 });
+    const lift = scene.transformNodes.find((node) => node.name === "hangarBay.lift")!;
+    bay.standAt(-1.5);
+    expect(lift.position.y).toBeCloseTo(-1.5, 6);
+    // Never through the floor, never up into the hull.
+    bay.standAt(-50);
+    const low = lift.position.y;
+    bay.standAt(50);
+    const high = lift.position.y;
+    expect(low).toBeLessThan(-1.5);
+    expect(low).toBeGreaterThan(-4);
+    expect(high).toBeLessThan(0);
+    expect(high).toBeGreaterThan(-1.5);
+    bay.dispose();
+    parent.dispose();
+  });
+
   it("keeps its brighter rig on the stage, and hands the scene's ambient gain back", () => {
     const parent = new TransformNode("stage", scene);
     // Stand in for what the menu diorama leaves behind on the way in.
