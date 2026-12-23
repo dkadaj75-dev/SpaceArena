@@ -12,6 +12,29 @@ import { MAX_UPLOAD_BYTES, uploadEditorModel } from "./src/editor/editorUploadMo
 const CONTENT_DIR = fileURLToPath(new URL("../content/", import.meta.url));
 
 /**
+ * Dev only. Vite lets browsers keep a pre-bundled dependency for a year. That is safe for `chunk.js?v=<hash>`,
+ * but a chunk the engine imports on demand has no `?v=` in its address, while its contents name others that do.
+ * After the next re-bundle, a phone that has been here before still holds the old one, which asks for files that
+ * are gone. One of them, `rgbdDecode.fragment`, prepares the table every PBR material waits for: the phone then
+ * loaded every model and drew none of them. So those are checked on every visit.
+ */
+function freshDependenciesPlugin(): Plugin {
+  return {
+    name: "space-arena:fresh-dependencies",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (/\/deps\/[^?]+$/.test(req.url ?? "")) {
+          const setHeader = res.setHeader.bind(res);
+          res.setHeader = (name, value) => setHeader(name, /^cache-control$/i.test(name) ? "no-cache" : value);
+        }
+        next();
+      });
+    },
+  };
+}
+
+/**
  * Phase 0 task 0.5 — content pipeline plugin.
  *
  * How content reaches the client in dev: this plugin adds a middleware that
@@ -350,8 +373,11 @@ export default defineConfig(({ command }) => ({
     // busy-port auto-increment otherwise applies from the 5173 default.
     port: process.env.PORT ? Number(process.env.PORT) : undefined,
   },
+  // Not the default `.vite`: devices kept year-long copies of what was served from there (see freshDependenciesPlugin).
+  cacheDir: "node_modules/.vite-dev",
   plugins: [
     contentPipelinePlugin(),
+    freshDependenciesPlugin(),
     stylesheetCommentsPlugin(),
     VitePWA({
       // Off in dev: a service worker caching a Vite dev server is a debugging

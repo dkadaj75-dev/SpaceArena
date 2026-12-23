@@ -944,6 +944,47 @@ describe("SceneBuilder props and authored box bounds", () => {
     builder.dispose();
   });
 
+  it("shows props that were placed while the arena was hidden", async () => {
+    vi.spyOn(SceneLoader, "ImportMeshAsync").mockImplementation(() => {
+      const part = MeshBuilder.CreateBox("propPart", { size: 1 }, scene);
+      return Promise.resolve({ meshes: [part] } as unknown as ISceneLoaderAsyncResult);
+    });
+    expect(
+      configs.replace({
+        id: "prop.wall",
+        type: "prop",
+        version: 1,
+        name: "Wall",
+        category: "structure",
+        impactDamage: 0,
+        render: { recipe: "model.static", model: "props/wall-hidden.glb" },
+      }).ok,
+    ).toBe(true);
+    expect(
+      configs.replace({ ...ARENA, propPlacements: [{ propId: "prop.wall", position: { x: 4, z: 6 } }] }).ok,
+    ).toBe(true);
+    const placed = () => scene.transformNodes.find((node) => node.name.startsWith("prop.0"));
+    const builder = new SceneBuilder(scene, configs, bus, quality());
+    builder.buildArena("arena.test");
+    await vi.waitFor(() => expect(placed()).toBeDefined());
+
+    // Back in the menu, the player picks another quality: the arena is rebuilt out of sight.
+    builder.setVisible(false);
+    const before = placed();
+    const next = quality();
+    builder.setQuality({ ...next, scene: { ...next.scene, starfieldPoints: next.scene.starfieldPoints + 1 } });
+    await vi.waitFor(() => {
+      expect(placed()).toBeDefined();
+      expect(placed()).not.toBe(before);
+    });
+    expect(placed()!.isEnabled()).toBe(false);
+
+    builder.setVisible(true);
+    expect(placed()!.isEnabled()).toBe(true);
+    expect(placed()!.getChildMeshes().every((mesh) => mesh.isEnabled())).toBe(true);
+    builder.dispose();
+  });
+
   it("compiles vertex-colored PBR props with VERTEXCOLOR before freezing", async () => {
     const positions = [-1, 0, 0, 1, 0, 0, 0, 1, 0];
     const indices = [0, 1, 2];

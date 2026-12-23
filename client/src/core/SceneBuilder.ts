@@ -986,7 +986,10 @@ export class SceneBuilder {
         };
         if (prop.category === "terrain" && mesh.material) this.groundMaterials.add(mesh.material);
       });
-      instance.setEnabled(this.visible);
+      // On, even while the arena is hidden: the root hides everything under it, and showing the arena again only
+      // switches the root back on. A prop switched off here (a slow load, or a quality change made in the menu)
+      // would stay off for good.
+      instance.setEnabled(true);
       if (this.frozen) {
         const materialMeshes = new Map<Material, AbstractMesh>();
         forEachMesh(instance, (mesh) => {
