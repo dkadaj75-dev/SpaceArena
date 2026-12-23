@@ -240,8 +240,8 @@ function registerShaders(): void {
   store["wormholeMotesFragmentShader"] = MOTE_FRAGMENT;
 }
 
-/** `stir`: a trembling knot of black. `open`: full size and settling. `shut`: gone. */
-export type WormholeState = "stir" | "open" | "shut";
+/** `stir`: a trembling knot of black. `open`: full size and settling. `swell`: forced wider. `shut`: gone. */
+export type WormholeState = "stir" | "open" | "swell" | "shut";
 
 /** Everything about the hole that moves, in one place and free of Babylon so the timing is testable. */
 export interface WormholePose {
@@ -258,6 +258,9 @@ export interface WormholePose {
 /** Seconds the hole takes to tear open, and to fall shut. */
 export const WORMHOLE_OPEN_SEC = 5;
 export const WORMHOLE_SHUT_SEC = 3.2;
+/** How wide it is forced for something too big for it, and how long that takes. */
+const SWOLLEN = 1.75;
+const SWELL_SEC = 6;
 /** How restless the surface stays once it is open. */
 const OPEN_CHAOS = 0.2;
 
@@ -266,8 +269,8 @@ const smooth = (t: number): number => {
   return c * c * (3 - 2 * c);
 };
 
-/** The hole `sec` seconds after it was told to enter `state`. */
-export function wormholePose(state: WormholeState, sec: number, out: WormholePose): WormholePose {
+/** The hole `sec` seconds after it was told to enter `state`; `from` is its size when it began to shut. */
+export function wormholePose(state: WormholeState, sec: number, out: WormholePose, from = 1): WormholePose {
   if (state === "stir") {
     const grown = smooth(sec / 3);
     out.size = grown * (0.16 + 0.025 * Math.sin(sec * 7.3) + 0.02 * Math.sin(sec * 17));
@@ -281,10 +284,17 @@ export function wormholePose(state: WormholeState, sec: number, out: WormholePos
     out.chaos = 1 - (1 - OPEN_CHAOS) * smooth((sec - 1.5) / 5.5);
     out.pull = 0.5 + 0.5 * smooth(t);
     out.gloom = 0.35 + 0.65 * smooth(t);
+  } else if (state === "swell") {
+    const t = sec / SWELL_SEC;
+    const strain = smooth(t) * Math.max(0, 1 - Math.max(0, sec - SWELL_SEC) / 6);
+    out.size = 1 + (SWOLLEN - 1) * smooth(t) + 0.03 * strain * Math.sin(sec * 11);
+    out.chaos = OPEN_CHAOS + (0.75 - OPEN_CHAOS) * strain;
+    out.pull = 1;
+    out.gloom = 1;
   } else {
     const t = Math.min(1, sec / WORMHOLE_SHUT_SEC);
     // It fights, then it is gone all at once.
-    out.size = t >= 1 ? 0 : (1 + 0.1 * Math.sin(sec * 9) * t) * (1 - t ** 5);
+    out.size = t >= 1 ? 0 : from * (1 + 0.1 * Math.sin(sec * 9) * t) * (1 - t ** 5);
     out.chaos = OPEN_CHAOS + (1 - OPEN_CHAOS) * smooth(t * 1.6);
     out.pull = 1 - t;
     out.gloom = 1 - smooth((sec - WORMHOLE_SHUT_SEC * 0.8) / 2.5);
@@ -325,6 +335,7 @@ export class Wormhole {
   private sec = 0;
   private time = 0;
   private sinceSurge = Infinity;
+  private shutFrom = 1;
 
   constructor(private readonly scene: Scene, private readonly options: WormholeOptions) {
     registerShaders();
@@ -388,6 +399,7 @@ export class Wormhole {
   /** Begin a change of state; `settled` jumps to how it looks once the change is long over. */
   enter(state: WormholeState, settled = false): void {
     if (!this.state && state !== "shut") this.photograph();
+    if (state === "shut") this.shutFrom = this.pose.size || 1;
     this.state = state;
     this.sec = settled ? 60 : 0;
     if (!settled && state !== "stir") this.surge();
@@ -405,7 +417,7 @@ export class Wormhole {
     this.sec += dt;
     this.time += dt;
     this.sinceSurge += dt;
-    const pose = wormholePose(this.state, this.sec, this.pose);
+    const pose = wormholePose(this.state, this.sec, this.pose, this.shutFrom);
     const visible = pose.size > 0.002;
     this.show(visible);
     if (!visible) return;

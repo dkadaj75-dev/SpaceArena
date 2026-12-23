@@ -198,6 +198,7 @@ export interface AudioCueMap {
   shieldAbsorb: string | null;
   playerKill: string | null;
   playerDeath: string | null;
+  repairStarted: string | null;
   boundaryWarning: string | null;
   /** Sensors completing a lock on the local player's candidate (FLIGHT.md §2/§4). */
   lockAcquired: string | null;
@@ -259,6 +260,7 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
     shieldAbsorb: null,
     playerKill: null,
     playerDeath: null,
+    repairStarted: null,
     boundaryWarning: null,
     lockAcquired: null,
     lockLost: null,
@@ -307,6 +309,7 @@ export function audioSettingsOf(theme: ThemeConfig | undefined): AudioSettings {
       shieldAbsorb: resolveSoundId(cues?.shieldAbsorb),
       playerKill: resolveSoundId(cues?.playerKill),
       playerDeath: resolveSoundId(cues?.playerDeath),
+      repairStarted: resolveSoundId(cues?.repairStarted),
       boundaryWarning: resolveSoundId(cues?.boundaryWarning),
       lockAcquired: resolveSoundId(cues?.lockAcquired),
       lockLost: resolveSoundId(cues?.lockLost),
@@ -335,6 +338,8 @@ export function cueSoundFor(event: SimEvent, playerId: EntityId, cues: AudioCueM
       if (event.entityId === playerId) return cues.playerDeath;
       return event.killerId === playerId ? cues.playerKill : null;
     }
+    case "repairStarted":
+      return event.entityId === playerId ? cues.repairStarted : null;
     case "boundaryHit":
       return event.entityId === playerId && event.rule !== "bounce" ? cues.boundaryWarning : null;
     // Lock flips (FLIGHT.md §4). Both directions get a cue: unlike the haptic,

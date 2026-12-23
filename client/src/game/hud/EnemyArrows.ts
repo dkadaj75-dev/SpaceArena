@@ -24,7 +24,7 @@ interface ArrowSlot {
   lastScale: number;
   lastFriendly: boolean | null;
   /** Objective slot appearance; enemy slots retain the regular chevron. */
-  kind: "enemy" | "flag" | "base";
+  kind: "enemy" | "flag" | "base" | "repair";
   visible: boolean;
 }
 
@@ -57,6 +57,8 @@ export class EnemyArrows {
   private readonly flagSlots: ArrowSlot[] = [];
   /** Bases have their own reservation, independent of both flags and ships. */
   private readonly baseSlots: ArrowSlot[] = [];
+  /** One: the nearest repair gate that is ready, while the pilot needs it. */
+  private readonly repairSlots: ArrowSlot[] = [];
   private layout: FlightHudLayout;
   /** Per-frame scratch — nothing here allocates. */
   private readonly placement: ArrowPlacement = { x: 0, y: 0, rotationRad: 0 };
@@ -64,6 +66,7 @@ export class EnemyArrows {
   private used = 0;
   private flagUsed = 0;
   private baseUsed = 0;
+  private repairUsed = 0;
 
   constructor(root: HTMLElement, layout: FlightHudLayout) {
     this.layout = layout;
@@ -190,6 +193,17 @@ export class EnemyArrows {
       }
       .hud-enemy-arrow.base .hud-enemy-arrow-distance { color: var(--hud-danger, var(--sa-red-500)); }
       .hud-enemy-arrow.base.friendly .hud-enemy-arrow-distance { color: var(--hud-primary, var(--sa-blue-500)); }
+      /* The way to a repair gate, shown to a hurt pilot: a plus sign, in the
+         green the repaired-hull numbers use. */
+      .hud-enemy-arrow.repair .hud-enemy-marker-glyph {
+        border: 0;
+        background: var(--sa-green-500);
+        clip-path: polygon(36% 0, 64% 0, 64% 36%, 100% 36%, 100% 64%, 64% 64%, 64% 100%, 36% 100%, 36% 64%, 0 64%, 0 36%, 36% 36%);
+        transform: translate(-50%, -50%) scale(1.5);
+        filter: none;
+      }
+      .hud-enemy-arrow.repair .hud-enemy-arrow-glyph { background: var(--sa-green-500); filter: none; }
+      .hud-enemy-arrow.repair .hud-enemy-arrow-distance { color: var(--sa-green-500); opacity: 1; }
       .hud-enemy-arrow-distance {
         position: absolute;
         left: 50%;
@@ -218,6 +232,7 @@ export class EnemyArrows {
     this.buildPool(layout.enemyArrows.maxCount, this.slots, "enemy");
     this.buildPool(2, this.flagSlots, "flag");
     this.buildPool(2, this.baseSlots, "base");
+    this.buildPool(1, this.repairSlots, "repair");
   }
 
   /**
@@ -229,17 +244,9 @@ export class EnemyArrows {
     this.layout = layout;
     this.buildPool(layout.enemyArrows.maxCount, this.slots, "enemy");
     const markerPx = `${layout.enemyArrows.markerSizePx}px`;
-    for (let i = 0; i < this.slots.length; i++) {
-      this.slots[i]!.marker.style.width = markerPx;
-      this.slots[i]!.marker.style.height = markerPx;
-    }
-    for (let i = 0; i < this.flagSlots.length; i++) {
-      this.flagSlots[i]!.marker.style.width = markerPx;
-      this.flagSlots[i]!.marker.style.height = markerPx;
-    }
-    for (let i = 0; i < this.baseSlots.length; i++) {
-      this.baseSlots[i]!.marker.style.width = markerPx;
-      this.baseSlots[i]!.marker.style.height = markerPx;
+    for (const slot of [...this.slots, ...this.flagSlots, ...this.baseSlots, ...this.repairSlots]) {
+      slot.marker.style.width = markerPx;
+      slot.marker.style.height = markerPx;
     }
     // Geometry moved under every arrow; the next frame re-places the live ones
     // and this hides whatever is currently parked at a stale position.
@@ -288,6 +295,7 @@ export class EnemyArrows {
     this.used = 0;
     this.flagUsed = 0;
     this.baseUsed = 0;
+    this.repairUsed = 0;
   }
 
   /**
@@ -351,34 +359,22 @@ export class EnemyArrows {
    * the two CTF objectives remain discoverable in a crowded fight.
    */
   placeFlag(point: ProjectedPoint, distanceUnits: number, friendly: boolean): boolean {
-    const arrows = this.layout.enemyArrows;
-    if (!arrows.enabled || this.flagUsed >= this.flagSlots.length) return false;
-    const slot = this.flagSlots[this.flagUsed++]!;
-    const offScreen = offScreenArrowPlacement(point, this.layout.viewport, arrows, this.placement);
-    if (!offScreen) {
-      this.placement.x = point.x;
-      this.placement.y = point.y;
-      this.placement.rotationRad = 0;
-    }
-    this.write(
-      slot,
-      this.placement,
-      distanceUnits,
-      Math.max(arrows.markerMinOpacity, arrowOpacity(distanceUnits, arrows)),
-      false,
-      !offScreen,
-      offScreen ? 1.25 : arrows.outOfRangeScale,
-      friendly,
-    );
-    return true;
+    return this.placeObjective(this.flagSlots[this.flagUsed++], point, distanceUnits, friendly, 1.25);
   }
 
   /** Place a CTF delivery base as a location beacon, on-screen or at the edge. */
   placeBase(point: ProjectedPoint, distanceUnits: number, friendly: boolean): boolean {
-    const arrows = this.layout.enemyArrows;
-    if (!arrows.enabled || this.baseUsed >= this.baseSlots.length) return false;
+    return this.placeObjective(this.baseSlots[this.baseUsed++], point, distanceUnits, friendly, 1);
+  }
 
-    const slot = this.baseSlots[this.baseUsed++]!;
+  /** Point a hurt pilot at a repair gate. */
+  placeRepair(point: ProjectedPoint, distanceUnits: number): boolean {
+    return this.placeObjective(this.repairSlots[this.repairUsed++], point, distanceUnits, true, 1);
+  }
+
+  private placeObjective(slot: ArrowSlot | undefined, point: ProjectedPoint, distanceUnits: number, friendly: boolean, edgeScale: number): boolean {
+    const arrows = this.layout.enemyArrows;
+    if (!arrows.enabled || !slot) return false;
     const offScreen = offScreenArrowPlacement(point, this.layout.viewport, arrows, this.placement);
     if (!offScreen) {
       this.placement.x = point.x;
@@ -392,7 +388,7 @@ export class EnemyArrows {
       Math.max(arrows.markerMinOpacity, arrowOpacity(distanceUnits, arrows)),
       false,
       !offScreen,
-      offScreen ? 1 : arrows.outOfRangeScale,
+      offScreen ? edgeScale : arrows.outOfRangeScale,
       friendly,
     );
     return true;
@@ -400,20 +396,15 @@ export class EnemyArrows {
 
   /** End a frame: hide every slot the frame did not claim. */
   finish(): void {
-    for (let i = this.used; i < this.slots.length; i++) {
-      const slot = this.slots[i]!;
-      if (!slot.visible) continue;
-      slot.visible = false;
-      slot.el.classList.remove("visible");
-    }
-    for (let i = this.flagUsed; i < this.flagSlots.length; i++) {
-      const slot = this.flagSlots[i]!;
-      if (!slot.visible) continue;
-      slot.visible = false;
-      slot.el.classList.remove("visible");
-    }
-    for (let i = this.baseUsed; i < this.baseSlots.length; i++) {
-      const slot = this.baseSlots[i]!;
+    this.hideFrom(this.slots, this.used);
+    this.hideFrom(this.flagSlots, this.flagUsed);
+    this.hideFrom(this.baseSlots, this.baseUsed);
+    this.hideFrom(this.repairSlots, this.repairUsed);
+  }
+
+  private hideFrom(slots: ArrowSlot[], used: number): void {
+    for (let i = used; i < slots.length; i++) {
+      const slot = slots[i]!;
       if (!slot.visible) continue;
       slot.visible = false;
       slot.el.classList.remove("visible");
@@ -491,6 +482,7 @@ export class EnemyArrows {
     this.slots.length = 0;
     this.flagSlots.length = 0;
     this.baseSlots.length = 0;
+    this.repairSlots.length = 0;
     this.container.remove();
   }
 }

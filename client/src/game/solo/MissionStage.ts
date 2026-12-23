@@ -14,6 +14,7 @@ import {
   createLogger,
   type ArenaConfig,
   type ConfigService,
+  type MissionArrivals,
   type MissionShot,
   type ShipConfig,
   type ShipSnapshot,
@@ -42,6 +43,7 @@ const SFX = "sounds/sfx/";
 const SOUND = {
   stir: `${SFX}rift_stir.mp3`,
   open: `${SFX}rift_open.mp3`,
+  swell: `${SFX}rift_open.mp3`,
   shut: `${SFX}rift_shut.mp3`,
   pass: `${SFX}rift_pass.mp3`,
   drone: `${SFX}rift_loop.wav`,
@@ -51,6 +53,11 @@ const DRONE_KEY = "mission.rift";
 /** Seconds a shot fades up from black when the one before it was not a shot, and out to one that is not. */
 const FADE_IN_SEC = 1.4;
 const FADE_OUT_SEC = 0.5;
+/** And the pilot's own view comes back over. */
+const RETURN_SEC = 0.7;
+
+/** The world slows as the boss breaks up. */
+const LAST_BLOW = { sec: 2.2, pace: 0.3 } as const;
 
 /** Seconds a ship takes to come out of the rift and leave the frame, and between two of them. */
 const ARRIVAL_SEC = 4.6;
@@ -65,10 +72,12 @@ const GLOOM = 0.78;
 const BLACKOUT = 0.45;
 
 /** Cold light that only falls on the attackers: black hulls, under a sun that has gone out. */
-const RAIDER_LIGHT = { intensity: 1.5, sky: new Color3(0.72, 0.84, 1), ground: new Color3(0.2, 0.16, 0.3) } as const;
+const RAIDER_LIGHT = { intensity: 2, sky: new Color3(0.72, 0.84, 1), ground: new Color3(0.2, 0.16, 0.3) } as const;
 
 /** The slow turn around what was lost, on a failed mission. */
 const AFTERMATH = { distance: 52, height: 10, radPerSec: 0.045 } as const;
+/** Or, when it was the pilot, the camera backing away from the wreck. */
+const WRECK_RISE = 1.6;
 
 export interface MissionStageDeps {
   scene: Scene;
@@ -85,9 +94,15 @@ interface Arrival {
   rig: ShipSocketRig;
   /** Quadratic curve: out of the rift, past the camera's shoulder, gone. */
   path: [Vector3, Vector3, Vector3];
+  /** Seconds it takes over it. */
+  sec: number;
   /** Seconds until it breaks the surface; negative once it has. */
   wait: number;
   out: boolean;
+  /** Leaves smoke behind it; from right beside it, that is only fog on the lens. */
+  smokes: boolean;
+  /** Turn a point in the ship's own axes into one in the world. */
+  aboard: (point: Vector3) => void;
 }
 
 const smooth = (t: number): number => {
@@ -114,15 +129,19 @@ export class MissionStage {
   private readonly juice: JuiceSettings;
   private readonly lights: { light: Light; intensity: number }[];
   private readonly raiderLight: HemisphericLight;
-  private shot: { step: TutorialStep; move: MissionShot; length: number; sec: number; fadeIn: boolean; fadeOut: boolean } | null = null;
+  private shot: { move: MissionShot; length: number; sec: number; fadeIn: boolean; fadeOut: boolean; closing: boolean } | null = null;
   private arrivals: Arrival[] = [];
   private aftermathSec = -1;
-  /** The player has had the controls, so from here on the world does not wait for the camera. */
-  private flown = false;
   private integrity = 1;
-  /** How black the picture is, 0–1: the camera's own fades, and the lamps going. */
+  /** How black the picture is, 0–1: the camera's own fades, being inside the rift, and the lamps going. */
   private fade = 0;
+  private depth = 0;
   private blackout = 0;
+  private bossId: number | null = null;
+  private sinceBoss = Infinity;
+  /** Where the player's ship was last seen. */
+  private readonly lastSeen = new Vector3();
+  private downed = false;
   private time = 0;
   /** Seconds since the rift last tore, for the shake and the lamps. */
   private sinceTear = Infinity;
@@ -167,7 +186,7 @@ export class MissionStage {
   /** The shared masters of every hull that flies against the player, at every level of detail. */
   private raiderHulls(): AbstractMesh[] {
     const { configs } = this.deps;
-    const ids = this.config.steps.flatMap((step) => (step.wave ?? []).map((raider) => raider.ship));
+    const ids = this.config.steps.flatMap((step) => [...(step.wave ?? []), ...(step.arrivals ? [step.arrivals] : [])].map(({ ship }) => ship));
     return [...new Set(ids)].flatMap((id) => {
       const ship = configs.get<ShipConfig>("ship", id);
       if (!ship) return [];
@@ -181,9 +200,13 @@ export class MissionStage {
     return this.shot !== null || this.aftermathSec >= 0;
   }
 
-  /** The sim waits: the opening is still playing and the pilot is not in the cockpit yet. */
-  get holding(): boolean {
-    return this.filming && !this.flown;
+  /**
+   * How fast the sim runs. It waits for a shot that ends with the pilot back at
+   * the controls, and not for the closing ones: by then it is only scenery.
+   */
+  get pace(): number {
+    if (this.shot && !this.shot.closing) return 0;
+    return this.sinceBoss < LAST_BLOW.sec ? LAST_BLOW.pace : 1;
   }
 
   /** Put a step's words on screen; the coach mark takes the ones that are not cinematic. */
@@ -206,25 +229,24 @@ export class MissionStage {
     if (step.wave?.some((ship) => !ship.at)) this.breach();
     this.clearArrivals();
 
-    const wasHolding = this.shot !== null;
+    const wasFilming = this.shot !== null;
     if (!step.shot || step.condition.kind !== "dwell") {
       this.shot = null;
-      this.flown = true;
       this.screen.endShot();
-      this.fade = 0;
-      if (wasHolding) this.deps.camera.setCinematicShot(null);
+      this.fade = wasFilming ? 1 : 0;
+      if (wasFilming) this.deps.camera.setCinematicShot(null);
       return;
     }
-    const next = this.config.steps[this.config.steps.indexOf(step) + 1];
+    const rest = this.config.steps.slice(this.config.steps.indexOf(step) + 1);
     this.shot = {
-      step,
       move: step.shot,
       length: step.condition.seconds,
       sec: 0,
-      fadeIn: !wasHolding,
-      fadeOut: next !== undefined && !next.shot,
+      fadeIn: !wasFilming,
+      fadeOut: rest.length > 0 && !rest[0]!.shot,
+      closing: rest.every((later) => later.shot !== undefined),
     };
-    if (step.arrivals && this.config.rift) this.stageArrivals(step.arrivals.ship, step.arrivals.count, step.shot, this.shot.length);
+    if (step.arrivals && this.config.rift) this.stageArrivals(step.arrivals, step.shot, this.shot.length);
   }
 
   /** Something came through. */
@@ -242,25 +264,32 @@ export class MissionStage {
       } else if (ev.type === "entityDestroyed" && ev.entityId === defendId) {
         this.integrity = 0;
         this.sinceTear = 0;
+      } else if (ev.type === "entityDestroyed" && ev.entityId === this.bossId) {
+        this.sinceBoss = 0;
       }
     }
   }
 
   /** One frame, after the chase rig and the launch sequence have had their say about the camera. */
-  update(dtMs: number, session: GameSession, defendId: number | null): void {
+  update(dtMs: number, session: GameSession, defendId: number | null, bossId: number | null): void {
     const dt = dtMs / 1000;
     this.time += dt;
     this.sinceTear += dt;
+    this.sinceBoss += dt;
+    this.bossId = bossId;
     // Nobody is flying it any more: it would drift through the closing shots, or be shot down in them.
-    if (this.filming && this.flown) session.retirePlayer();
+    if (this.shot?.closing || this.aftermathSec >= 0) session.retirePlayer();
     const snapshot = session.curSnapshot;
     const defended = defendId === null ? undefined : findShip(snapshot, defendId);
     if (defended) this.integrity = defended.hull / defended.hullMax;
     let hostiles = 0;
     for (const ship of snapshot.ships) if (ship.team !== session.playerTeam) hostiles++;
     this.screen.updateGauge(this.integrity, hostiles, dtMs);
+    const boss = bossId === null || this.filming ? undefined : findShip(snapshot, bossId);
+    this.screen.updateBoss(session.displayNameFor(bossId ?? -1) ?? "", boss ? boss.hull / boss.hullMax : null);
 
     const player = findShip(snapshot, session.playerId);
+    if (player) this.lastSeen.set(player.pos.x, player.pos.y, player.pos.z);
     this.updateArrivals(dt, player);
     this.updateCamera(dt);
     const eye = this.filming ? this.eye : this.deps.camera.camera.globalPosition;
@@ -271,7 +300,7 @@ export class MissionStage {
     const stutter = Math.max(0, 1 - this.sinceTear / 2.6);
     const flicker = stutter * (0.5 + 0.5 * Math.sin(this.time * 47) * Math.sin(this.time * 31));
     if (this.integrity <= 0) this.blackout = Math.min(BLACKOUT, this.blackout + dt * 0.4);
-    this.screen.setVeil(1 - (1 - this.fade) * (1 - 0.4 * flicker) * (1 - this.blackout));
+    this.screen.setVeil(1 - (1 - this.fade) * (1 - this.depth) * (1 - 0.4 * flicker) * (1 - this.blackout));
   }
 
   private updateRift(dtMs: number, eye: Vector3): void {
@@ -282,13 +311,14 @@ export class MissionStage {
     // The sun goes out by degrees; the base's own lamps stay lit.
     for (const { light, intensity } of this.lights) light.intensity = intensity * (1 - GLOOM * rift.pose.gloom);
 
+    this.depth = 0;
     if (rift.pose.size > 0.05) {
       const near = Math.max(0, 1 - Vector3.Distance(eye, rift.root.position) / 260);
       audio.playLoop(DRONE_KEY, SOUND.drone, 0.12 + 0.75 * near * near);
       // Inside it there is nothing to see.
       if (!this.filming) {
         const depth = 1 - Vector3.Distance(eye, rift.root.position) / (rift.pose.size * this.config.rift!.radius);
-        this.fade = smooth(depth * 6);
+        this.depth = smooth(depth * 6);
       }
     } else {
       audio.stopLoop(DRONE_KEY);
@@ -298,16 +328,26 @@ export class MissionStage {
   private updateCamera(dt: number): void {
     const { camera } = this.deps;
     const { shot } = this;
+    let fov: number | undefined;
     if (shot) {
       shot.sec += dt;
       const t = shot.sec / shot.length;
       const eased = smooth(t);
-      const { from, to = from, lookAt, lookTo = lookAt } = shot.move;
+      const { from, to = from, lookAt, lookTo = lookAt, fov: lens, fovTo = lens } = shot.move;
       Vector3.LerpToRef(vec(from), vec(to), eased, this.eye);
       Vector3.LerpToRef(vec(lookAt), vec(lookTo), eased, this.target);
+      if (shot.move.ride && this.arrivals[0]) {
+        for (const point of [this.eye, this.target]) this.arrivals[0].aboard(point);
+      }
+      if (lens !== undefined) fov = ((lens + (fovTo! - lens) * eased) * Math.PI) / 180;
       const fadeIn = shot.fadeIn ? 1 - smooth(shot.sec / FADE_IN_SEC) : 0;
       const fadeOut = shot.fadeOut ? smooth((shot.sec - shot.length + FADE_OUT_SEC) / FADE_OUT_SEC) : 0;
       this.fade = Math.max(fadeIn, fadeOut);
+    } else if (this.aftermathSec >= 0 && this.downed) {
+      this.aftermathSec += dt;
+      this.target.copyFrom(this.lastSeen);
+      this.eye.y += dt * WRECK_RISE;
+      this.fade = 0;
     } else if (this.aftermathSec >= 0 && this.config.defend) {
       this.aftermathSec += dt;
       const turn = this.aftermathSec * AFTERMATH.radPerSec - 2.2;
@@ -318,13 +358,14 @@ export class MissionStage {
       this.eye.z += Math.sin(turn) * AFTERMATH.distance;
       this.fade = 0;
     } else {
+      this.fade = Math.max(0, this.fade - dt / RETURN_SEC);
       return;
     }
-    // Someone is holding this camera, and the ground is moving.
-    const shake = 0.05 + 0.5 * Math.max(0, 1 - this.sinceTear / 3.5) ** 2;
+    // Someone is holding this camera, and the ground is moving. A long lens shows it more.
+    const shake = (0.05 + 0.5 * Math.max(0, 1 - this.sinceTear / 3.5) ** 2) * (fov === undefined ? 1 : 0.35);
     this.target.x += shake * Math.sin(this.time * (shake > 0.1 ? 41 : 0.9));
     this.target.y += shake * Math.sin(this.time * (shake > 0.1 ? 53 : 1.3) + 1);
-    camera.setCinematicShot(this.eye, this.target);
+    camera.setCinematicShot(this.eye, this.target, fov);
   }
 
   // --- ships coming through ---------------------------------------------------
@@ -333,7 +374,7 @@ export class MissionStage {
    * Drawn, not simulated: during a shot the sim is held and the pilot is still in
    * the bay. The real attackers are waiting where these are headed.
    */
-  private stageArrivals(shipId: string, count: number, move: MissionShot, length: number): void {
+  private stageArrivals({ ship: shipId, count, to, sec = ARRIVAL_SEC, headStart }: MissionArrivals, move: MissionShot, length: number): void {
     const { scene, configs, particles } = this.deps;
     const ship = configs.get<ShipConfig>("ship", shipId);
     if (!ship || !this.config.rift) {
@@ -341,11 +382,11 @@ export class MissionStage {
       return;
     }
     const centre = vec(this.config.rift.position);
-    const eye = vec(move.to ?? move.from);
-    const toEye = eye.subtract(centre);
-    toEye.y = 0;
-    toEye.normalize();
-    const side = new Vector3(-toEye.z, 0, toEye.x);
+    const goal = to ? vec(to) : Vector3.Lerp(centre, vec(move.to ?? move.from), 1.5);
+    const out = goal.subtract(centre);
+    out.y = 0;
+    out.normalize();
+    const side = new Vector3(-out.z, 0, out.x);
     for (let i = 0; i < count; i++) {
       const node = this.assets.getShipMaster(ship.render).createInstance(`mission.arrival.${i}`);
       node.rotationQuaternion = Quaternion.Identity();
@@ -353,16 +394,19 @@ export class MissionStage {
       node.setEnabled(false);
       const spread = i - (count - 1) / 2;
       const { radius } = this.config.rift;
-      const start = centre.add(side.scale(spread * radius * 0.4)).add(toEye.scale(radius * 0.4));
-      // Straight at the camera, and past it: close enough to see what they are.
-      const bend = Vector3.Lerp(centre, eye, 0.6).add(side.scale(spread * radius * 0.5));
-      const end = Vector3.Lerp(centre, eye, 1.5).add(side.scale(spread * 16 || 8));
+      const start = centre.add(side.scale(spread * radius * 0.4)).add(out.scale(radius * 0.4));
+      // Past the camera, unless told where to go: close enough to see what they are.
+      const bend = Vector3.Lerp(centre, goal, 0.4).add(side.scale(spread * radius * 0.5));
+      const end = goal.add(side.scale(to ? spread * radius : spread * 16 || 8));
       this.arrivals.push({
         node,
         rig: new ShipSocketRig(scene, configs, this.assets, ship, node, [], particles, this.juice),
         path: [start, bend, end],
-        wait: length * ARRIVAL_START + i * ARRIVAL_GAP_SEC,
+        sec,
+        wait: (headStart === undefined ? length * ARRIVAL_START : -headStart) + i * ARRIVAL_GAP_SEC,
         out: false,
+        smokes: !move.ride,
+        aboard: (point) => void point.applyRotationQuaternionInPlace(node.rotationQuaternion!).addInPlace(node.position),
       });
     }
   }
@@ -370,7 +414,7 @@ export class MissionStage {
   private updateArrivals(dt: number, like: ShipSnapshot | undefined): void {
     for (const arrival of this.arrivals) {
       arrival.wait -= dt;
-      const t = -arrival.wait / ARRIVAL_SEC;
+      const t = -arrival.wait / arrival.sec;
       const flying = t > 0 && t < 1;
       arrival.node.setEnabled(flying);
       if (!flying || !like) continue;
@@ -394,7 +438,7 @@ export class MissionStage {
         velocity: heading.scale(30),
         modules: [],
       };
-      arrival.rig.updateEmitters(pose, pose, performance.now());
+      if (arrival.smokes) arrival.rig.updateEmitters(pose, pose, performance.now());
       arrival.rig.updatePlumes(pose, pose, dt * 1000);
     }
   }
@@ -410,16 +454,18 @@ export class MissionStage {
   // --- the end ----------------------------------------------------------------
 
   /** The run is over: hold the last picture (or turn around the wreck) and show how it went. */
-  conclude(outcome: TutorialOutcome, score: { kills: number; seconds: number }): void {
+  conclude(outcome: TutorialOutcome, score: { kills: number; seconds: number }, downed = false): void {
     const failed = outcome === "failed";
+    this.downed = downed;
+    if (downed) this.eye.copyFrom(this.deps.camera.camera.globalPosition);
     this.screen.endShot();
     if (failed) this.shot = null;
     else if (this.shot) this.shot.fadeOut = false;
     if (!this.shot) this.aftermathSec = 0;
     this.screen.showResult(
       outcome,
-      failed ? "Station lost" : this.config.name ?? "Mission complete",
-      failed ? this.config.defend?.lostText ?? "" : this.config.completeToast,
+      downed ? "Shot down" : failed ? "Station lost" : this.config.name ?? "Mission complete",
+      (downed ? this.config.pilot.lostText : failed ? this.config.defend?.lostText : this.config.completeToast) ?? "",
       { ...score, integrity: this.integrity },
     );
   }

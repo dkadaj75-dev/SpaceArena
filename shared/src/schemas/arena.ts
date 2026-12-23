@@ -274,6 +274,27 @@ export const arenaRender = z.object({
 });
 export type ArenaRender = z.infer<typeof arenaRender>;
 
+/**
+ * A place that mends hulls (see `sim/systems/RepairSystem`): fly through one
+ * hurt and it works on the ship for `overSec`, then goes dark for `cooldownSec`.
+ */
+const repairGate = z.object({
+  id: z.string().min(1),
+  /** Middle of the opening. */
+  position: vec3,
+  /** Reach of the field from `position`. */
+  radius: z.number().positive(),
+  /** Which way the opening faces, in radians like a spawn's. Only drawn. */
+  heading: z.number().optional(),
+  /** Hull points given back in one visit. */
+  heal: z.number().positive(),
+  overSec: z.number().positive(),
+  cooldownSec: z.number().nonnegative(),
+  /** Whose ships it serves; omitted, anyone's. */
+  team: z.number().int().nonnegative().optional(),
+});
+export type RepairGateConfig = z.infer<typeof repairGate>;
+
 export const arenaSchema = z
   .object({
     ...baseShape("arena"),
@@ -291,6 +312,8 @@ export const arenaSchema = z
     spawnLaunch: z.boolean().optional(),
     /** Per-team flag bases; required only by capture-the-flag gamemodes. */
     flagBases: z.array(flagBase).optional(),
+    /** Rings that mend the ships flying through them, in any gamemode. */
+    repairGates: z.array(repairGate).optional(),
     lighting: z
       .object({
         ambientColor: z.string().optional(),

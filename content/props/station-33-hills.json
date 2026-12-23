@@ -1,0 +1,12 @@
+{
+  "id": "prop.station-33-hills",
+  "type": "prop",
+  "version": 1,
+  "name": "Station 33 Hills",
+  "category": "terrain",
+  "impactDamage": 0,
+  "render": {
+    "recipe": "model.static",
+    "model": "props/station-33-hills.glb"
+  }
+}

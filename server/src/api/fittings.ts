@@ -1,5 +1,5 @@
 import { Router, type Response } from "express";
-import { loadoutFittingId, saveLoadoutBodySchema, type HardpointMap, type ShipConfig } from "@space-arena/shared";
+import { loadoutFittingId, playerShip, saveLoadoutBodySchema, type HardpointMap } from "@space-arena/shared";
 import { getConfigService } from "../configService.js";
 import { fittingsRepo, ownedModulesRepo, profilesRepo } from "../db/repos.js";
 import { asyncHandler, parseBody, requireAuth, sendError, type AuthedRequest } from "./http.js";
@@ -60,7 +60,7 @@ export function createFittingsRouter(): Router {
       const shipId = req.params.shipId as string;
       // A stale client PUTting a legacy row uuid lands here and gets a clean
       // 404 rather than minting a loadout for a ship that does not exist.
-      if (!getConfigService().get<ShipConfig>("ship", shipId)) {
+      if (!playerShip(getConfigService(), shipId)) {
         sendError(res, 404, "not-found", "unknown ship");
         return;
       }

@@ -32,4 +32,5 @@ export const SIM_TICK_RATE = 60;
 // and `AsteroidState.hp` (no rock health bar exists). Colyseus encodes by
 // declaration index, so an older client would mis-decode every field after the
 // first hole.
-export const PROTOCOL_VERSION = 7;
+// 8: `ArenaState.repairGates`, the moving parts of an arena's repair gates.
+export const PROTOCOL_VERSION = 8;

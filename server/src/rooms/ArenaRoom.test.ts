@@ -142,6 +142,13 @@ describe("ArenaRoom", () => {
     await c2.leave();
   });
 
+  it("seats a client that asks for an enemy's hull in a player's one", async () => {
+    const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1", minPlayers: 2 });
+    const c1 = await colyseus.connectTo(room, { shipId: "ship.gunship" });
+    expect(room.state.players.get(c1.sessionId)!.shipId).toBe("ship.interceptor");
+    await c1.leave();
+  });
+
   it("flies ships, acks valid orders, rejects invalid ones, and reflects module toggles", async () => {
     const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1", minPlayers: 2 });
     const c1 = await colyseus.connectTo(room, { shipId: "ship.interceptor" });

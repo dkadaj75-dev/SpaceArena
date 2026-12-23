@@ -110,6 +110,8 @@ export const shipSchema = z
      * content edit rather than a code change.
      */
     price: z.number().int().nonnegative().optional(),
+    /** `false` ⇒ only a script puts it in the air: never offered, sold, or joined with (see `playerShips`). */
+    playable: z.boolean().optional(),
     core: shipCore,
     /** Upgrade track ids (`upgrade.*`), one per core track. */
     upgradeTracks: z.object({

@@ -218,6 +218,7 @@ describe("cueSoundFor", () => {
     shieldAbsorb: "shield_hit",
     playerKill: "kill_confirm",
     playerDeath: "explosion_heavy",
+    repairStarted: "repair_pulse",
     boundaryWarning: "boundary_warn",
     lockAcquired: "lock_acquired",
     lockLost: "lock_lost",
@@ -237,6 +238,11 @@ describe("cueSoundFor", () => {
     expect(cueSoundFor({ type: "entityDestroyed", entityId: PLAYER, killerId: ENEMY, isAsteroid: false }, PLAYER, cues)).toBe("explosion_heavy");
     // Asteroids never produce a player cue — their explosion effect owns the sound.
     expect(cueSoundFor({ type: "entityDestroyed", entityId: 7, killerId: PLAYER, isAsteroid: true }, PLAYER, cues)).toBeNull();
+  });
+
+  it("marks a repair gate taking the player on, and nobody else", () => {
+    expect(cueSoundFor({ type: "repairStarted", entityId: PLAYER, gateId: "repair-1" }, PLAYER, cues)).toBe("repair_pulse");
+    expect(cueSoundFor({ type: "repairStarted", entityId: ENEMY, gateId: "repair-1" }, PLAYER, cues)).toBeNull();
   });
 
   it("ignores harmless boundary bounces", () => {

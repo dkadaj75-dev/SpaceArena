@@ -72,6 +72,8 @@ export type SimEvent =
    * so it is never larger than the hole it filled.
    */
   | { type: "hullRepaired"; targetId: EntityId; sourceId: EntityId; amount: number; moduleId: string }
+  /** A repair gate took a ship on; `hullRepaired` follows for each step of the work. */
+  | { type: "repairStarted"; entityId: EntityId; gateId: string }
   | {
       type: "projectileFired";
       ownerId: EntityId;

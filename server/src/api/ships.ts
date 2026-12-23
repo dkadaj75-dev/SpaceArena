@@ -2,9 +2,10 @@ import { Router } from "express";
 import {
   buyShipBodySchema,
   hardpointsOf,
+  playerShip,
+  playerShips,
   shipPrice,
   upgradeBodySchema,
-  type ShipConfig,
   type UpgradeConfig,
   type UpgradeTrackName,
 } from "@space-arena/shared";
@@ -35,7 +36,7 @@ export function createShipsRouter(): Router {
     "/",
     asyncHandler(async (req: AuthedRequest, res) => {
       const configs = getConfigService();
-      const ships = configs.getAll<ShipConfig>("ship").map((ship) => ({
+      const ships = playerShips(configs).map((ship) => ({
         id: ship.id,
         name: ship.name,
         class: ship.class,
@@ -63,7 +64,7 @@ export function createShipsRouter(): Router {
       const body = parseBody(res, buyShipBodySchema, req.body);
       if (!body) return;
       const configs = getConfigService();
-      const ship = configs.get<ShipConfig>("ship", body.shipId);
+      const ship = playerShip(configs, body.shipId);
       if (!ship) {
         sendError(res, 404, "unknown-ship", `unknown ship: ${body.shipId}`);
         return;
@@ -99,7 +100,7 @@ export function createShipsRouter(): Router {
       if (!body) return;
       const configs = getConfigService();
       const shipId = req.params.shipId as string;
-      const ship = configs.get<ShipConfig>("ship", shipId);
+      const ship = playerShip(configs, shipId);
       if (!ship) {
         sendError(res, 404, "unknown-ship", `unknown ship: ${shipId}`);
         return;

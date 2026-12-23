@@ -223,7 +223,7 @@ describe("a mission's match", () => {
   const PAD = "sp-blue-3";
 
   function missionSession(): GameSession {
-    return new GameSession(configs, "arena.lunar-rift", "gamemode.solo", 1, {
+    return new GameSession(configs, "arena.station-33", "gamemode.solo", 1, {
       playerShipId: "ship.interceptor",
       playerFitting: ["module.laser-mk1"],
       playerSpawnPoint: PAD,
@@ -232,7 +232,7 @@ describe("a mission's match", () => {
   const find = (session: GameSession, id: number) => session.curSnapshot.ships.find((s) => s.id === id);
   const destroy = (session: GameSession, id: number) => applyDamageToShip(session.sim.world, id, null, 1e6, "kinetic");
 
-  it("starts and restarts the player on the pad it named", () => {
+  it("starts the player on the pad it named, once", () => {
     const session = missionSession();
     const pad = session.sim.world.arena.spawnPoints.find((sp) => sp.id === PAD)!.position;
     expect(find(session, session.playerId)!.pos).toMatchObject({ x: pad.x, z: pad.z });
@@ -241,12 +241,8 @@ describe("a mission's match", () => {
     destroy(session, session.playerId);
     session.tick(DT);
     expect(find(session, session.playerId)).toBeUndefined();
-    let back;
-    for (let i = 0; i < 6 / DT && !back; i++) {
-      session.tick(DT);
-      back = find(session, session.playerId);
-    }
-    expect(back!.pos).toMatchObject({ x: pad.x, z: pad.z });
+    run(session, 6);
+    expect(find(session, session.playerId)).toBeUndefined();
   });
 
   it("stands a target that nothing bumps into, and that attackers go for unprompted", () => {
@@ -277,6 +273,19 @@ describe("a mission's match", () => {
     const down = run(session, 6).filter((e) => e.type === "entityDestroyed").map((e) => (e as { entityId: number }).entityId);
     expect(down.sort()).toEqual([plant, raider].sort());
     expect(session.curSnapshot.ships.map((s) => s.id)).toEqual([session.playerId]);
+  });
+
+  it("puts the big one's fire on what is defended, and lets it be scuttled without a killer", () => {
+    const session = missionSession();
+    const plant = session.spawnStructure("Plant", PLANT, 18, 2400);
+    const boss = session.spawnScripted({ shipId: "ship.gunship", profile: "bot.gunship", fitting: configs.get<ShipConfig>("ship", "ship.gunship")!.defaultFitting, at: { x: 0, y: 64, z: -26, heading: Math.PI / 2, pitch: 0 } })!;
+    const events = run(session, 25);
+    const hits = events.filter((e) => e.type === "damage" && e.sourceId === boss) as { targetId: number }[];
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.filter((hit) => hit.targetId === plant).length).toBeGreaterThan(hits.length / 2);
+    session.scuttle(boss);
+    const down = run(session, 1).filter((e) => e.type === "entityDestroyed");
+    expect(down).toMatchObject([{ entityId: boss, killerId: null }]);
   });
 
   it("retires the player's ship without a kill or a respawn", () => {

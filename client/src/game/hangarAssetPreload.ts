@@ -1,4 +1,4 @@
-import type { ConfigService, ModuleConfig, ShipConfig } from "@space-arena/shared";
+import { playerShips, type ConfigService, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
 import type { ModelLoadJob } from "../core/modelLoadQueue.js";
 
 export interface HangarLoadoutSelection {
@@ -32,7 +32,7 @@ export function hangarPriorityJobs(
 
 /** Locked/shop hulls use the same deduplicating background queue. */
 export function allHangarShipJobs(configs: ConfigService): ModelLoadJob[] {
-  return configs.getAll<ShipConfig>("ship")
+  return playerShips(configs)
     .filter((ship) => typeof ship.render.model === "string")
     .map((ship) => ({ id: ship.id, render: ship.render }));
 }

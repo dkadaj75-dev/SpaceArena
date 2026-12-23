@@ -12,7 +12,7 @@ import {
 } from "@space-arena/shared";
 import {
   ArenaState, PlayerState, ProjectileState, ModuleState,
-  DecoyState, FlagState, TeamScoreState,
+  DecoyState, FlagState, RepairGateState, TeamScoreState,
 } from "./ArenaState.js";
 
 /**
@@ -279,6 +279,14 @@ export function applySnapshot(
     flag.dropRemaining = f.dropRemaining;
   }
   for (const key of [...state.flags.keys()]) if (!liveFlags.has(key)) state.flags.delete(key);
+
+  snap.repairGates?.forEach((g, index) => {
+    const key = String(index);
+    let gate = state.repairGates.get(key);
+    if (!gate) state.repairGates.set(key, (gate = new RepairGateState()));
+    gate.patientEntityId = g.patientId ?? -1;
+    gate.charge = Math.round(g.charge * 255);
+  });
 
   // Asteroids: the destroyed flag and nothing else. Remaining `hp` used to ride
   // along; no client ever decoded it, so protocol 7 dropped the field.

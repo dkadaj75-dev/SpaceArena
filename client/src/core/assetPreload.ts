@@ -7,6 +7,7 @@ import type {
   RenderRecipe,
   ShipConfig,
 } from "@space-arena/shared";
+import { playerShips } from "@space-arena/shared";
 import type { AssetRegistry } from "./AssetRegistry.js";
 
 /**
@@ -142,9 +143,10 @@ export function arenaRockSurfaces(configs: ConfigService, arenaId: string): stri
   return [...sets];
 }
 
-/** Ship configs that actually author a hull GLB. */
-function shipConfigsWithModels(configs: ConfigService): ShipConfig[] {
-  return configs.getAll<ShipConfig>("ship").filter((ship) => typeof ship.render.model === "string");
+/** Ship configs that actually author a hull GLB: those named, or every hull a pilot can bring. */
+function shipConfigsWithModels(configs: ConfigService, ids?: ReadonlySet<string>): ShipConfig[] {
+  const ships = ids ? configs.getAll<ShipConfig>("ship").filter((ship) => ids.has(ship.id)) : playerShips(configs);
+  return ships.filter((ship) => typeof ship.render.model === "string");
 }
 
 /**
@@ -260,9 +262,11 @@ export function preloadMatchModels(
    * including `assetPreload.test.ts` — are unaffected.
    */
   lodBias?: number,
+  /** The only hulls this match can ever show, when its script says so. Omitted loads the fleet. */
+  shipIds?: ReadonlySet<string>,
 ): MatchPreload {
   const jobs: PreloadJob[] = [
-    ...shipConfigsWithModels(configs).map((ship) => ({
+    ...shipConfigsWithModels(configs, shipIds).map((ship) => ({
       shipId: ship.id,
       run: () => preloadShipHull(assets, ship, lodBias),
     })),

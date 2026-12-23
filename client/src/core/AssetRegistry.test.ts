@@ -333,6 +333,50 @@ describe("AssetRegistry asteroid masters (§10 5.6)", () => {
     assets.dispose();
   });
 
+  const HULL: RenderRecipe = {
+    recipe: "procedural.arrowhead",
+    model: "ships/hull.glb",
+    lods: [{ model: "ships/hull-1.glb", distance: 40 }, { model: "ships/hull-2.glb", distance: 90 }],
+  };
+
+  it.each([[0, "ships/hull.glb"], [1, "ships/hull-1.glb"], [5, "ships/hull-2.glb"]])(
+    "on a device that skips %i hull levels, starts from %s and never fetches a heavier one",
+    async (levels, first) => {
+      stubModelImport();
+      AssetRegistry.setSkippedHullLevels(scene, levels);
+      const assets = new AssetRegistry(scene);
+      const master = await assets.ensureModel(HULL);
+      await assets.applyModelLods(master!, HULL.lods!, 1);
+      expect(assets.getShipMaster(HULL).name).toBe(`master.model.${first}`);
+      const fetched = vi.mocked(SceneLoader.ImportMeshAsync).mock.calls.map(([, , file]) => `ships/${String(file)}`);
+      const all = [HULL.model!, ...HULL.lods!.map((lod) => lod.model)];
+      expect([...new Set(fetched)]).toEqual(all.slice(all.indexOf(first)));
+      assets.dispose();
+    },
+  );
+
+  it("tries a model again when the connection drops, but not one that is not there", async () => {
+    stubModelImport();
+    const load = vi.mocked(SceneLoader.ImportMeshAsync);
+    const working = load.getMockImplementation()!;
+    const assets = new AssetRegistry(scene);
+    load.mockImplementationOnce(() => Promise.reject(new Error("Network error: failed to load rock-a.glb")));
+    expect(await assets.ensureModel(MODEL_RENDER)).not.toBeNull();
+    expect(load).toHaveBeenCalledTimes(2);
+
+    load.mockClear();
+    load.mockImplementation(() => Promise.reject(new Error("Error status: 404 Unable to load gone.glb")));
+    const gone = { ...MODEL_RENDER, model: "fixtures/gone.glb" };
+    expect(await assets.ensureModel(gone)).toBeNull();
+    expect(await assets.ensureModel(gone)).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    load.mockImplementation(working);
+    AssetRegistry.forgetFailedModels(scene);
+    expect(await assets.ensureModel(gone)).not.toBeNull();
+    assets.dispose();
+  });
+
   it("detaches its LOD levels from the shared model master on dispose", async () => {
     stubModelImport();
     const assets = new AssetRegistry(scene);

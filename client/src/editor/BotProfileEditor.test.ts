@@ -104,7 +104,7 @@ describe("BotProfileEditor panel", () => {
     // Tunables render with their behaviour-specific control (enum -> <select>).
     const preference = panel.element.querySelector<HTMLSelectElement>('[name="behaviors.engage.targetPreference"]');
     expect(preference?.tagName).toBe("SELECT");
-    expect(Array.from(preference!.options).map((o) => o.value)).toEqual(["nearest", "lowestHull"]);
+    expect(Array.from(preference!.options).map((o) => o.value)).toEqual(["nearest", "lowestHull", "largest"]);
 
     const addable = Array.from(
       panel.element.querySelectorAll<HTMLSelectElement>(".ed-record > .ed-record-add select")[0]!.options,

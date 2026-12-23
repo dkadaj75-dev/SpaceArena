@@ -34,7 +34,7 @@ export const tutorialStage = z.enum(["flight", "lobby", "hangar", "shop"]);
 export type TutorialStage = z.infer<typeof tutorialStage>;
 
 /** Which scripted actor a step spawns / asks the player to kill. */
-export const tutorialActorRole = z.enum(["dummy", "bot", "raider"]);
+export const tutorialActorRole = z.enum(["dummy", "bot", "raider", "boss"]);
 export type TutorialActorRole = z.infer<typeof tutorialActorRole>;
 
 /**
@@ -140,11 +140,33 @@ export const missionShot = z.object({
   to: vec3.optional(),
   lookAt: vec3,
   lookTo: vec3.optional(),
+  /**
+   * A close-up: all four points are measured from the first arriving ship, in
+   * its own axes (x to its right, y up, z ahead), so the camera flies with it.
+   */
+  ride: z.boolean().optional(),
+  /** Vertical field of view in degrees, for a longer lens than the game's own. */
+  fov: z.number().min(8).max(80).optional(),
+  /** Eased to by the end. */
+  fovTo: z.number().min(8).max(80).optional(),
 });
 export type MissionShot = z.infer<typeof missionShot>;
 
+/** Ships shown coming out of the rift during a shot. Drawn, not simulated. */
+export const missionArrivals = z.object({
+  ship: configId,
+  count: z.number().int().min(1).max(6),
+  /** Where they fly to. Omitted ⇒ straight past the camera. */
+  to: vec3.optional(),
+  /** Seconds each takes to get there. */
+  sec: z.number().positive().optional(),
+  /** Seconds of that already behind the first one as the shot begins. */
+  headStart: z.number().nonnegative().optional(),
+});
+export type MissionArrivals = z.infer<typeof missionArrivals>;
+
 /** What the rift does when a step begins. It stays that way until told otherwise. */
-export const missionRiftCue = z.enum(["stir", "open", "shut"]);
+export const missionRiftCue = z.enum(["stir", "open", "swell", "shut"]);
 export type MissionRiftCue = z.infer<typeof missionRiftCue>;
 
 export const tutorialStep = z.object({
@@ -167,7 +189,7 @@ export const tutorialStep = z.object({
   /** MISSION. Change the rift's state. */
   rift: missionRiftCue.optional(),
   /** MISSION. Ships to show coming out of the rift during this step's `shot`. */
-  arrivals: z.object({ ship: configId, count: z.number().int().min(1).max(6) }).optional(),
+  arrivals: missionArrivals.optional(),
   /** MISSION. Attackers that enter the fight with this step. */
   wave: z.array(tutorialSpawn).min(1).optional(),
   /** MISSION. Played once as the step begins: a sound id, or a file under `content/sounds`. */
@@ -191,6 +213,8 @@ export const tutorialSchema = z.object({
     fitting: z.array(z.string().nullable()).min(1),
     /** The arena spawn point to start (and restart) from. Omitted ⇒ the team's first free one. */
     spawnPoint: z.string().optional(),
+    /** MISSION. Shown when the pilot is shot down in a gamemode without respawns. */
+    lostText: z.string().optional(),
   }),
   /** Who is talking. Shown on every coach mark. */
   instructor: z.string().default("ARENA COMMAND"),
@@ -223,6 +247,7 @@ export const tutorialSchema = z.object({
       refuse("shot", "a shot needs `stage: flight` and a `dwell` condition, which is its length");
     }
     if (step.arrivals && !step.shot) refuse("arrivals", "arrivals are only seen during a `shot`");
+    if (step.shot?.ride && !step.arrivals?.to) refuse("shot", "a `ride` needs `arrivals` with a `to` to fly along with");
     if ((step.rift || step.arrivals) && !config.rift) refuse("rift", "the tutorial authors no `rift`");
     if (step.wave?.some((ship) => !ship.at) && !config.rift) refuse("wave", "a wave ship without `at` needs a `rift`");
   });

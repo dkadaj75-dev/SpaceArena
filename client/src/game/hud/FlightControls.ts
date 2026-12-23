@@ -5,6 +5,7 @@ import {
   type EntityId,
   type ModuleConfig,
   type ModuleSnapshot,
+  type RepairGateSnapshot,
   type ShipConfig,
   type ShipSnapshot,
   type Snapshot,
@@ -83,6 +84,21 @@ export function carriesFlag(snapshot: Pick<Snapshot, "flags">, id: EntityId): bo
     if (snapshot.flags[i]!.carrierId === id) return true;
   }
   return false;
+}
+
+/** A pilot under this share of hull is shown the way to a repair gate. */
+const REPAIR_CUE_BELOW = 0.7;
+
+/** The closest gate that would take this ship on right now. */
+export function nearestRepairGate(gates: readonly RepairGateSnapshot[], ship: Pick<ShipSnapshot, "pos" | "team">): RepairGateSnapshot | null {
+  let best: RepairGateSnapshot | null = null;
+  let bestDistance = Infinity;
+  for (const gate of gates) {
+    if (gate.charge < 1 || gate.patientId !== null || (gate.team !== null && gate.team !== ship.team)) continue;
+    const distance = Math.hypot(gate.pos.x - ship.pos.x, gate.pos.y - ship.pos.y, gate.pos.z - ship.pos.z);
+    if (distance < bestDistance) [best, bestDistance] = [gate, distance];
+  }
+  return best;
 }
 
 /**
@@ -522,6 +538,12 @@ export class FlightControls {
           if (!this.binding.project(flag.home.x, flag.home.y, flag.home.z, this.projected)) continue;
           const distance = Math.hypot(flag.home.x - px, flag.home.y - py, flag.home.z - pz);
           this.enemyArrows.placeBase(this.projected, distance, flag.team === ship.team);
+        }
+      }
+      if (cur.repairGates && ship.hull < ship.hullMax * REPAIR_CUE_BELOW) {
+        const gate = nearestRepairGate(cur.repairGates, ship);
+        if (gate && this.binding.project(gate.pos.x, gate.pos.y, gate.pos.z, this.projected)) {
+          this.enemyArrows.placeRepair(this.projected, Math.hypot(gate.pos.x - px, gate.pos.y - py, gate.pos.z - pz));
         }
       }
     }

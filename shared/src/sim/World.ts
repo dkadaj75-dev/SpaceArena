@@ -9,6 +9,7 @@ import type {
   FlightState,
   ModulesComp,
   Projectile,
+  RepairGate,
   ShipCore,
   ShipLoadout,
   SlowEffect,
@@ -78,6 +79,8 @@ export class World {
   readonly flags = new Map<EntityId, Flag>();
   /** Ships that are really part of the ground (see `ArenaSimulation.spawnStructure`): shot at, never pushed. */
   readonly structures = new Set<EntityId>();
+  /** The arena's repair gates, in authored order. Not entities: nothing can hit or lock one. */
+  readonly repairGates: RepairGate[];
 
   readonly events: SimEvent[] = [];
   private readonly orderQueue: QueuedOrder[] = [];
@@ -119,6 +122,14 @@ export class World {
     this.spatial = new SpatialHash(tuning.spatialCellSize ?? 16);
     this.staticWorld = new StaticWorld(arena.propPlacements ?? [], (id) => configs.get<PropConfig>("prop", id));
     this.navRoute = new NavRoute(arena.navGraph);
+    this.repairGates = (arena.repairGates ?? []).map((config) => ({
+      config,
+      pos: { x: config.position.x, y: config.position.y ?? 0, z: config.position.z },
+      patientId: null,
+      stepsLeft: 0,
+      stepTimer: 0,
+      cooldown: 0,
+    }));
   }
 
   /**

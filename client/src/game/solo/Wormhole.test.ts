@@ -17,6 +17,15 @@ describe("wormhole poses", () => {
     expect(pose("open", 60).chaos).toBeGreaterThan(0);
   });
 
+  it("is forced wider for something big, and shuts from there", () => {
+    expect(pose("swell", 0).size).toBeCloseTo(1, 2);
+    const wide = pose("swell", 60);
+    expect(wide.size).toBeGreaterThan(1.5);
+    expect(wide).toMatchObject({ gloom: 1, pull: 1 });
+    expect(wormholePose("shut", 0, pose("shut", 0), wide.size).size).toBeCloseTo(wide.size, 5);
+    expect(wormholePose("shut", WORMHOLE_SHUT_SEC, pose("shut", 0), wide.size).size).toBe(0);
+  });
+
   it("shuts from where it was open, and leaves nothing behind", () => {
     const open = pose("open", 60);
     const start = pose("shut", 0);

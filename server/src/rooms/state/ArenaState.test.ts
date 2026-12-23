@@ -5,6 +5,7 @@ import {
   AsteroidState,
   DecoyState,
   FlagState,
+  RepairGateState,
   ModuleState,
   PlayerState,
   ProjectileState,
@@ -45,6 +46,7 @@ const WIRE_CLASSES: ReadonlyArray<readonly [WireClassName, new () => object]> = 
   ["AsteroidState", AsteroidState],
   ["DecoyState", DecoyState],
   ["FlagState", FlagState],
+  ["RepairGateState", RepairGateState],
   ["TeamScoreState", TeamScoreState],
   ["ArenaState", ArenaState],
 ];

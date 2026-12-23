@@ -14,6 +14,7 @@ import { abilitySystem } from "./systems/AbilitySystem.js";
 import { collisionSystem } from "./systems/CollisionSystem.js";
 import { cleanupSystem } from "./systems/CleanupSystem.js";
 import { ctfSystem, returnFlagHome, tryCapture } from "./systems/CtfSystem.js";
+import { repairSteps, repairSystem } from "./systems/RepairSystem.js";
 import { combatSystem, latchFireState } from "./systems/CombatSystem.js";
 import { energySystem } from "./systems/EnergySystem.js";
 import { jettisonSystem } from "./systems/JettisonSystem.js";
@@ -63,6 +64,8 @@ export interface ShipSnapshot {
   pos: { x: number; y: number; z: number };
   /** Authoritative collision radius used by navigation clearance. */
   colliderRadius?: number;
+  /** A building to defend rather than a ship, see {@link ArenaSimulation.spawnStructure}. */
+  structure?: true;
   heading: number;
   /** Nose elevation in radians, positive climbing. */
   pitch: number;
@@ -197,6 +200,19 @@ export interface FlagSnapshot {
   trail: { x: number; y: number; z: number }[];
 }
 
+/** One of the arena's repair gates, as a renderer or a pilot needs it. */
+export interface RepairGateSnapshot {
+  pos: { x: number; y: number; z: number };
+  radius: number;
+  heading: number;
+  /** Whose ships it serves, or null for anyone's. */
+  team: number | null;
+  /** The ship it is mending right now. */
+  patientId: EntityId | null;
+  /** 1 = ready. Runs down over a repair and back up over the cooldown. */
+  charge: number;
+}
+
 export interface ProjectileSnapshot {
   id: EntityId;
   kind: "kinetic" | "missile";
@@ -310,6 +326,8 @@ export interface Snapshot {
   decoys: DecoySnapshot[];
   /** Capture-the-flag flags; empty in every other mode. */
   flags: FlagSnapshot[];
+  /** Present only where the arena has gates, in authored order. */
+  repairGates?: RepairGateSnapshot[];
 }
 
 /** Element-wise id-list equality — both lists are ascending, so order counts. */
@@ -913,6 +931,7 @@ export class ArenaSimulation {
     // Between collision and cleanup on purpose: a carrier killed this tick still
     // has a transform, so its flag drops where it died rather than at the origin.
     ctfSystem(w, dt);
+    repairSystem(w, dt);
     cleanupSystem(w);
     latchFireState(w);
 
@@ -1180,6 +1199,7 @@ export class ArenaSimulation {
         team: w.teams.get(id)!.team,
         pos: { x: tf.pos.x, y: tf.pos.y, z: tf.pos.z },
         colliderRadius: w.colliders.get(id)!.radius,
+        ...(w.structures.has(id) && { structure: true as const }),
         heading: tf.heading,
         pitch: tf.pitch,
         up: { x: tf.up.x, y: tf.up.y, z: tf.up.z },
@@ -1288,6 +1308,18 @@ export class ArenaSimulation {
       projectiles,
       decoys,
       flags,
+      ...(w.repairGates.length > 0 && {
+        repairGates: w.repairGates.map(({ config, pos, patientId, stepsLeft, cooldown }): RepairGateSnapshot => ({
+          pos: { ...pos },
+          radius: config.radius,
+          heading: config.heading ?? 0,
+          team: config.team ?? null,
+          patientId,
+          charge: patientId !== null
+            ? stepsLeft / repairSteps(config.overSec)
+            : config.cooldownSec > 0 ? 1 - cooldown / config.cooldownSec : 1,
+        })),
+      }),
     };
   }
 }

@@ -19,7 +19,9 @@ export interface MissionScreenCallbacks {
 const STYLE_ID = "sa-mission-style";
 /** On `document.body` while a shot plays: the HUD belongs to the pilot, not to the camera. */
 const CINEMA_CLASS = "sa-cinema";
-/** On `document.body` for the whole mission: the match score line has nothing to say here. */
+/** The right edge of the radar, for whatever has to stay clear of it. */
+const RADAR_VAR = "--sa-mission-radar";
+/** On `document.body` for the whole mission: a story has no score line, kill feed or killing sprees. */
 const MISSION_CLASS = "sa-on-mission";
 /** Below this share of integrity the gauge turns red. */
 const CRITICAL = 0.35;
@@ -37,6 +39,9 @@ export class MissionScreen {
   private readonly gaugeFill = element("div", "sa-mission-gauge-fill");
   private readonly gaugeText = element("span", "sa-mission-gauge-text");
   private readonly hostiles = element("span", "sa-mission-hostiles");
+  private readonly boss = element("div", "sa-mission-gauge boss");
+  private readonly bossName = element("span", "sa-mission-gauge-name");
+  private readonly bossFill = element("div", "sa-mission-gauge-fill");
   private readonly caption: HTMLElement;
   private alarmMs = 0;
   private shown = { percent: -1, hostiles: -1 };
@@ -60,6 +65,13 @@ export class MissionScreen {
     this.gauge.append(head, track);
     this.gauge.hidden = defended === undefined;
 
+    const bossHead = element("div", "sa-mission-gauge-head");
+    bossHead.append(this.bossName);
+    const bossTrack = element("div", "sa-mission-gauge-track");
+    bossTrack.append(this.bossFill);
+    this.boss.append(bossHead, bossTrack);
+    this.boss.hidden = true;
+
     this.root.append(
       this.veil,
       element("div", "sa-mission-bar top"),
@@ -68,6 +80,7 @@ export class MissionScreen {
       this.caption,
       skip,
       this.gauge,
+      this.boss,
     );
     parent.append(this.root);
     document.body.classList.add(MISSION_CLASS);
@@ -87,6 +100,8 @@ export class MissionScreen {
   endShot(): void {
     document.body.classList.remove(CINEMA_CLASS);
     delete this.root.dataset["shot"];
+    const radar = document.querySelector(".hud-minimap")?.getBoundingClientRect().right;
+    if (radar) document.body.style.setProperty(RADAR_VAR, `${Math.round(radar)}px`);
   }
 
   /** 0 = clear, 1 = black. */
@@ -113,6 +128,15 @@ export class MissionScreen {
       this.shown.hostiles = hostiles;
       this.hostiles.textContent = hostiles === 0 ? "" : `${hostiles} hostile${hostiles === 1 ? "" : "s"}`;
     }
+  }
+
+  /** What is left of the big one, 0..1; null while there is none. */
+  updateBoss(name: string, hull: number | null): void {
+    this.boss.hidden = hull === null;
+    if (hull === null) return;
+    if (this.bossName.textContent !== name) this.bossName.textContent = name;
+    const share = `scaleX(${hull.toFixed(3)})`;
+    if (this.bossFill.style.transform !== share) this.bossFill.style.transform = share;
   }
 
   /** The end card. It stays until one of its buttons is pressed. */
@@ -147,6 +171,7 @@ export class MissionScreen {
 
   dispose(): void {
     document.body.classList.remove(CINEMA_CLASS, MISSION_CLASS);
+    document.body.style.removeProperty(RADAR_VAR);
     this.root.remove();
   }
 }
@@ -189,13 +214,38 @@ const CSS = `
   position: fixed;
   inset: 0;
   z-index: 24;
-  overflow: hidden;
+  /* Not "hidden", which can still be scrolled: focusing Skip pulled the parked lower bar into view. */
+  overflow: clip;
   pointer-events: none;
   color: var(--sa-white);
   font: var(--sa-type-body);
 }
 body.sa-cinema #hud { visibility: hidden !important; }
-body.sa-on-mission :is(.hud-match-status, .hud-scoreboard-btn) { display: none !important; }
+body.sa-on-mission :is(.hud-match-status, .hud-scoreboard-btn, .hud-kill-announce, .hud-kill-feed) { display: none !important; }
+/* The coach card sits beside the radar, which these missions keep pointing at, and below the gauges. */
+body.sa-on-mission .sa-tutorial[data-stage="flight"] .sa-tutorial-card {
+  --beside: calc(var(--sa-mission-radar, 140px) + 12px);
+  left: var(--beside);
+  top: calc(env(safe-area-inset-top, 0px) + 84px);
+  width: min(320px, calc(100vw - var(--beside) - 12px));
+}
+body.sa-on-mission .sa-tutorial-hint { color: var(--sa-n-300); }
+/* A small screen cannot spare the room for long: the words fold away once read, the title stays. */
+@media (max-width: 600px), (max-height: 500px) {
+  body.sa-on-mission .sa-tutorial-card { padding: 8px 12px; }
+  body.sa-on-mission .sa-tutorial-head { display: none; }
+  body.sa-on-mission .sa-tutorial-actions { margin-top: 0; }
+  body.sa-on-mission .sa-tutorial-skip { padding: 4px 0; color: var(--sa-n-300); }
+  body.sa-on-mission .sa-tutorial-card.enter :is(.sa-tutorial-text, .sa-tutorial-hint) {
+    overflow: hidden;
+    animation: sa-mission-fold 400ms ease-in 9s both;
+  }
+}
+/* On its side a phone is short: the way out shares the title's line. */
+@media (max-height: 500px) {
+  body.sa-on-mission .sa-tutorial-actions { position: absolute; right: 12px; top: 8px; }
+}
+@keyframes sa-mission-fold { from { max-height: 120px; } to { max-height: 0; margin-top: 0; opacity: 0; } }
 .sa-mission-veil { position: absolute; inset: 0; background: var(--sa-n-900); opacity: 0; }
 .sa-mission-bar {
   position: absolute;
@@ -238,7 +288,7 @@ body.sa-on-mission :is(.hud-match-status, .hud-scoreboard-btn) { display: none !
   font: var(--sa-type-caption);
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--sa-blue-500);
+  color: var(--sa-blue-400);
 }
 .sa-mission-speaker:empty { display: none; }
 .sa-mission-line { font-size: 1.15em; line-height: 1.4; }
@@ -285,6 +335,10 @@ body.sa-on-mission :is(.hud-match-status, .hud-scoreboard-btn) { display: none !
 .sa-mission-gauge.hit .sa-mission-gauge-fill, .sa-mission-gauge.critical .sa-mission-gauge-fill { background: var(--sa-red-500); }
 .sa-mission-gauge.hit .sa-mission-gauge-head, .sa-mission-gauge.critical .sa-mission-gauge-text { color: var(--sa-red-500); }
 .sa-mission-hostiles { color: var(--sa-red-500); }
+.sa-mission-gauge.boss { top: calc(env(safe-area-inset-top, 0px) + 50px); width: min(440px, 56vw); }
+.sa-mission-gauge.boss .sa-mission-gauge-head { justify-content: center; letter-spacing: 0.3em; }
+.sa-mission-gauge.boss .sa-mission-gauge-fill { background: var(--sa-red-500); transform-origin: center; }
+.sa-mission-gauge[hidden] { display: none; }
 .sa-mission-card {
   position: absolute;
   left: 50%;

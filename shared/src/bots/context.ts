@@ -1,7 +1,7 @@
 import type { BotprofileConfig } from "../schemas/botprofile.js";
 import type { ProjectileSnapshot, ShipSnapshot, Snapshot } from "../sim/ArenaSimulation.js";
 import type { EntityId } from "../sim/components.js";
-import { hasLineOfSightAmong, type LosCircle } from "../sim/los.js";
+import { hasLineOfSightAmong, sightPoint, type LosCircle, type LosPoint } from "../sim/los.js";
 import { dist3 } from "../sim/math.js";
 import type { BotRole } from "./roleAllocator.js";
 import type { StaticWorld } from "../collision/staticWorld.js";
@@ -176,6 +176,11 @@ function asteroidSpheres(snapshot: Snapshot): { blockers: LosCircle[]; hazards: 
   return { blockers: cachedBlockers, hazards: cachedHazards };
 }
 
+/** Where to look to see `ship` from `from`. */
+export function visiblePoint(from: LosPoint, ship: ShipSnapshot): LosPoint {
+  return ship.structure ? sightPoint(from, ship.pos, ship.colliderRadius ?? 0) : ship.pos;
+}
+
 /** Build the read-only decision context for one bot from a snapshot. */
 export function buildBotContext(input: BuildContextInput): BotContext {
   const { snapshot, self, profile } = input;
@@ -191,7 +196,7 @@ export function buildBotContext(input: BuildContextInput): BotContext {
 
   const target = input.targetId !== null ? (enemies.find((e) => e.id === input.targetId) ?? null) : null;
   const distance = target ? dist3(self.pos, target.pos) : Infinity;
-  const hasLoS = target ? hasLineOfSightAmong(self.pos, target.pos, blockers, input.staticWorld) : false;
+  const hasLoS = target ? hasLineOfSightAmong(self.pos, visiblePoint(self.pos, target), blockers, input.staticWorld) : false;
 
   const [rawMin, rawMax] = profile.preferredRange;
   const preferredMin = Math.min(rawMin, rawMax);

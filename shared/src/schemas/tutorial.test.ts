@@ -232,6 +232,14 @@ describe("mission fields", () => {
     expect(parse({ arrivals: { ship: "ship.talon", count: 2 } }, rift)).toBe(false);
   });
 
+  it("rides along only with something that is going somewhere", () => {
+    const arrivals = { ship: "ship.talon", count: 1 };
+    const ride = { shot: { ...shot, ride: true }, condition: dwell };
+    expect(parse({ ...ride, arrivals: { ...arrivals, to: at } }, rift)).toBe(true);
+    expect(parse({ ...ride, arrivals }, rift)).toBe(false);
+    expect(parse(ride, rift)).toBe(false);
+  });
+
   it("reports the ships and modules of a wave as references", () => {
     const draft = minimal();
     const step = (draft["steps"] as Record<string, unknown>[])[0]!;
@@ -254,11 +262,12 @@ describe("shipped mission — Station 33", () => {
     expect(basics.menu).toBeUndefined();
   });
 
-  it("is flown offline for no reward, in a mode that puts a dead pilot back and never ends itself", () => {
+  it("is flown offline for no reward, on one life, in a mode that never ends itself", () => {
     expect(mission.gamemode).toBe(mode.id);
     expect(mode.launch).toBe("offline");
     expect(mode.rewards).toMatchObject({ win: 0, loss: 0, perKill: 0 });
-    expect(mode.respawn?.enabled).toBe(true);
+    expect(mode.respawn.enabled).toBe(false);
+    expect(mission.pilot.lostText).toBeTruthy();
     expect(mode.eliminationEndsMatch).toBe(false);
     const total = waves.reduce((sum, step) => sum + step.wave!.length, 0);
     expect(mode.winCondition).toMatchObject({ type: "destroyTargets" });
@@ -267,20 +276,34 @@ describe("shipped mission — Station 33", () => {
 
   it("opens the rift before it sends anything through, and shuts it at the end", () => {
     const cues = mission.steps.flatMap((step) => (step.rift ? [step.rift] : []));
-    expect(cues).toEqual(["stir", "open", "shut"]);
+    expect(cues).toEqual(["stir", "open", "swell", "shut"]);
     const opened = mission.steps.findIndex((step) => step.rift === "open");
     expect(mission.steps.findIndex((step) => step.arrivals ?? step.wave)).toBeGreaterThan(opened);
     expect(mission.steps.at(-1)!.shot).toBeDefined();
   });
 
-  it("waits for each wave to be cleared before the next one", () => {
-    expect(waves).toHaveLength(3);
-    for (const wave of waves) {
-      const from = mission.steps.indexOf(wave);
-      const next = mission.steps.findIndex((step, i) => i > from && step.wave);
-      const until = mission.steps.slice(from, next < 0 ? undefined : next);
-      expect(until.some((step) => step.condition.kind === "wave-cleared"), wave.id).toBe(true);
-    }
+  it("clears the raiders out of the yard, then sends the big one with its escort, filmed first", () => {
+    const big = mission.steps.findIndex((step) => step.wave?.some((ship) => ship.role === "boss"));
+    const cleared = mission.steps.findIndex((step) => step.condition.kind === "wave-cleared");
+    expect(cleared).toBeGreaterThan(0);
+    expect(big).toBeGreaterThan(cleared);
+    expect(mission.steps.slice(big + 1).some((step) => step.wave)).toBe(false);
+    expect(mission.steps[big]!.condition).toEqual({ kind: "kill", target: "boss" });
+    const boss = mission.steps[big]!.wave!.find((ship) => ship.role === "boss")!;
+    const film = mission.steps.slice(cleared + 1, big).filter((step) => step.arrivals?.ship === boss.ship);
+    expect(film.map((step) => step.shot?.ride ?? false)).toEqual([false, true]);
+    expect(film[0]!.arrivals!.to).toEqual(boss.at);
+  });
+
+  it("goes in close on one of the first ones out", () => {
+    const first = mission.steps.find((step) => step.shot?.ride)!;
+    expect(first.arrivals!.ship).toBe("ship.raider");
+    expect(first.shot!.fov!).toBeLessThan(40);
+  });
+
+  it("sends nothing the player could own", () => {
+    for (const id of new Set(waves.flatMap((step) => step.wave!.map((ship) => ship.ship))))
+      expect(load(`ships/${id.replace("ship.", "")}.json`)).toMatchObject({ playable: false });
   });
 
   it("keeps the rift clear of the field it hangs over", () => {

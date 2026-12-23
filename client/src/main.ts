@@ -33,9 +33,10 @@ import {
   type GamemodeConfig,
   type TutorialConfig,
   type TuningConfig,
-  type ShipConfig,
   type ThemeConfig,
   type FrameAttitude,
+  playerShips,
+  type QualityConfig,
   type ArenaConfig,
   interpolateFrame,
   teamSizeOf,
@@ -49,6 +50,7 @@ import { designTokenCssVars } from "./game/themeTokens.js";
 import { createUpdateGate } from "./core/swUpdate.js";
 import { installTouchGuards } from "./core/touchGuards.js";
 import { preloadArenaModels, preloadMatchModels, preloadShipModels, type MatchPreload } from "./core/assetPreload.js";
+import { AssetRegistry } from "./core/AssetRegistry.js";
 import { createBootAssetRegistry } from "./core/bootAssets.js";
 import { MenuDiorama } from "./game/screens/MenuDiorama.js";
 import { ModelLoadQueue } from "./core/modelLoadQueue.js";
@@ -447,7 +449,10 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   });
 
   // One subscription fans the active tier out to every consumer.
+  const applyHullLevels = (cfg: QualityConfig): void => AssetRegistry.setSkippedHullLevels(scene, cfg.scene.ships?.skipLevels ?? 0);
+  applyHullLevels(quality.current);
   quality.onChange((cfg) => {
+    applyHullLevels(cfg);
     sceneBuilder.setQuality(cfg);
     runtime?.viewManager.setQuality(cfg);
     // Ship hull LODs are applied once at preload time (§below), so a tier
@@ -1018,7 +1023,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     if (!authored || (authored.kind ?? "none") === "none") return null;
     if (!menuDiorama) menuDiorama = new MenuDiorama(scene, configService, preloadAssets, authored);
     const selection = loadHangarSelection();
-    const shipId = selection.shipId ?? configService.getAll<ShipConfig>("ship")[0]?.id ?? null;
+    const shipId = selection.shipId ?? playerShips(configService)[0]?.id ?? null;
     menuDiorama.showHull(shipId, shipId ? ownership.selectedCosmetic(shipId) : null);
     menuDiorama.activate();
     return menuDiorama;
@@ -1243,12 +1248,13 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // again would be the game arguing with them.
       if (!isMission(config)) markTutorialCompleted();
       const score = { kills: tutorial?.kills ?? 0, seconds: tutorial?.flightSec ?? 0 };
+      const downed = tutorial?.downed ?? false;
       tutorial = null;
       tutorialOverlay?.dispose();
       tutorialOverlay = null;
       hangar.onLoadoutChanged = null;
       if (mission && outcome !== "skipped") {
-        mission.conclude(outcome, score);
+        mission.conclude(outcome, score, downed);
         return;
       }
       if (outcome === "completed") {
@@ -1322,7 +1328,10 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           playerDisplayName: authState.status === "authed" ? authState.profile.displayName : "Cadet",
         },
       );
-      await prepareSessionArena(session);
+      // Nobody joins a scripted match, so the ships its steps name are all there will ever be.
+      const cast = config.steps.flatMap((step) => [step.spawn?.ship, ...(step.wave ?? []).map((ship) => ship.ship), step.arrivals?.ship]);
+      AssetRegistry.forgetFailedModels(scene);
+      await prepareSessionArena(session, undefined, new Set([config.pilot.ship, ...cast.filter((id) => id !== undefined)]));
       const { MissionStage } = (await stageModule) ?? {};
       await matchLoading.dismiss();
       if (tutorial?.config !== config) return; // left while it was loading
@@ -1744,6 +1753,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    */
   function beginMatchAssets(arenaId: string): PendingMatchAssets {
     matchAssetsActive = true;
+    AssetRegistry.forgetFailedModels(scene);
     setArena(arenaId);
     return {
       arenaId,
@@ -1783,7 +1793,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    * ships from a script long after launch, and for those the only safe blocking
    * set is all of them.
    */
-  async function prepareSessionArena(session: GameSession, pending?: PendingMatchAssets): Promise<void> {
+  async function prepareSessionArena(
+    session: GameSession,
+    pending?: PendingMatchAssets,
+    shipIds?: ReadonlySet<string>,
+  ): Promise<void> {
     matchAssetsActive = true;
     setArena(session.arenaId);
     matchLoading.showSession(session, import.meta.env.BASE_URL);
@@ -1797,6 +1811,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       session.arenaId,
       (loaded, total) => matchLoading.setAssetProgress(loaded, total),
       quality.current.scene.ships?.lodBias,
+      shipIds,
     ).ready();
   }
 
@@ -1833,7 +1848,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
 
   function renderFrame(dtMsOverride?: number): void {
     const dtMs = dtMsOverride ?? engine.getDeltaTime();
-    if (!simPaused && !mission?.holding) loop.step(dtMs);
+    if (!simPaused && mission?.pace !== 0) loop.step(dtMs * (mission?.pace ?? 1));
 
     if (runtime) {
       // Resample the session for THIS frame before anything reads its snapshots.
@@ -1934,7 +1949,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     // and a camera shot measured in seconds would be over before it was seen.
     const stageMs = simPaused ? 0 : Math.min(dtMs, 100);
     tutorial?.update(stageMs, runtime?.session.curSnapshot, runtime?.session.prevSnapshot);
-    if (runtime && !simPaused) mission?.update(stageMs, runtime.session, tutorial?.defendId ?? null);
+    if (runtime && !simPaused) mission?.update(stageMs, runtime.session, tutorial?.defendId ?? null, tutorial?.bossId ?? null);
     tacticalCamera.update(dtMs / 1000);
     scene.render();
   }

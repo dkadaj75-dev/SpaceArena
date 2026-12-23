@@ -95,7 +95,7 @@ function snapshot(ships: ShipSnapshot[]): Snapshot {
 
 /** A session stub: the director only ever asks it for an id and a spawn. */
 function session(spawn: (s: ScriptedSpawn) => number | null = () => 7): GameSession {
-  return { playerId: PLAYER, spawnScripted: vi.fn(spawn), spawnStructure: vi.fn(() => PLANT) } as unknown as GameSession;
+  return { playerId: PLAYER, spawnScripted: vi.fn(spawn), spawnStructure: vi.fn(() => PLANT), scuttle: vi.fn() } as unknown as GameSession;
 }
 
 describe("TutorialDirector — walking the steps", () => {
@@ -516,7 +516,7 @@ describe("TutorialDirector — missions", () => {
     expect(rec.outcomes).toEqual(["completed"]);
   });
 
-  it("carries on when the pilot dies in a mode that puts them back", () => {
+  it("loses the mission with the pilot, unless the mode puts them back", () => {
     const steps = [step({ id: "go", condition: { kind: "acknowledged" } })];
     const again = fly(steps);
     again.director.begin();
@@ -528,6 +528,25 @@ describe("TutorialDirector — missions", () => {
     once.director.begin();
     once.director.attachMatch(once.match);
     once.director.consumeEvents([dead(PLAYER)]);
-    expect(once.rec.outcomes).toEqual(["completed"]);
+    expect(once.rec.outcomes).toEqual(["failed"]);
+    expect([again.director.downed, once.director.downed]).toEqual([false, true]);
+  });
+
+  it("ends the fight with the boss: what is left goes down after it, one at a time", () => {
+    const { director, match, rec, tick } = fly([
+      step({ id: "boss", wave: [{ ...raider, role: "boss" }, raider, raider], condition: { kind: "kill", target: "boss" }, holdMs: 3000 }),
+    ]);
+    director.begin();
+    director.attachMatch(match);
+    expect(director.bossId).toBe(7);
+    director.consumeEvents([dead(8)]);
+    tick();
+    expect(rec.outcomes).toEqual([]);
+    expect(match.scuttle).not.toHaveBeenCalled();
+    director.consumeEvents([dead(7)]);
+    for (let t = 0; t < 2000; t += 100) tick(100);
+    expect(vi.mocked(match.scuttle).mock.calls).toEqual([[9]]);
+    for (let t = 0; t < 2000; t += 100) tick(100);
+    expect(rec.outcomes).toEqual(["completed"]);
   });
 });

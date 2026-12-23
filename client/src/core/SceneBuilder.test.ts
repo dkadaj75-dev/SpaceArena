@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Color3,
+  Color4,
   DirectionalLight,
   FreeCamera,
   GlowLayer,
@@ -937,7 +938,6 @@ describe("SceneBuilder props and authored box bounds", () => {
     expect(instance.rotation.asArray()).toEqual([0.2, 0.3, 0.4]);
     expect(instance.scaling.asArray()).toEqual([2, 2, 2]);
     expect(instance.getChildMeshes().every((mesh) => mesh.isPickable === false)).toBe(true);
-    expect(instance.getChildMeshes().every((mesh) => !(scene.effectLayers[0] as GlowLayer).hasMesh(mesh))).toBe(true);
     expect(scene.transformNodes.filter((node) => node.name.startsWith("prop.")).length).toBe(1);
     builder.setVisible(false);
     expect(builder.staticsFrozen).toBe(false);
@@ -1006,6 +1006,19 @@ describe("SceneBuilder props and authored box bounds", () => {
     expect(propMesh?.subMeshes?.length).toBeGreaterThan(0);
     const compiledDefines = scene.getMeshByName("riftChunk")?.subMeshes?.[0]?.effect?.defines;
     expect(String(compiledDefines)).toContain("#define VERTEXCOLOR");
+
+    // Lamplight painted on the ground lights it, but only a real lamp gets a halo.
+    const lamp = new PBRMaterial("LAMP", scene);
+    lamp.emissiveIntensity = 0.5;
+    const halo = (on: PBRMaterial): number[] => {
+      on.emissiveColor = Color3.White();
+      const color = new Color4();
+      const mesh = propMesh as unknown as Mesh;
+      (scene.effectLayers[0] as GlowLayer).customEmissiveColorSelector(mesh, mesh.subMeshes[0]!, on, color);
+      return color.asArray();
+    };
+    expect(halo(material)).toEqual([0, 0, 0, 1]);
+    expect(halo(lamp)).toEqual([0.5, 0.5, 0.5, 1]);
     builder.dispose();
   });
 

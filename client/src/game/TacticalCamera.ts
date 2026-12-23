@@ -489,7 +489,7 @@ export class TacticalCamera {
    * them lerp would fly the camera across the hangar and out of the bay behind
    * the ship, arriving several seconds after the player got control.
    */
-  setCinematicShot(eye: { x: number; y: number; z: number } | null, target?: { x: number; y: number; z: number }): void {
+  setCinematicShot(eye: { x: number; y: number; z: number } | null, target?: { x: number; y: number; z: number }, fov?: number): void {
     if (!eye) {
       if (!this.cinematicActive) return;
       this.cinematicActive = false;
@@ -506,6 +506,7 @@ export class TacticalCamera {
     }
     this.cinematicEye.set(eye.x, eye.y, eye.z);
     if (target) this.cinematicTarget.set(target.x, target.y, target.z);
+    if (fov !== undefined || this.cinematicActive) this.camera.fov = fov ?? this.cinematicFov;
     if (this.cinematicActive) return;
     this.cinematicActive = true;
     this.activeTouches.clear();
@@ -517,7 +518,11 @@ export class TacticalCamera {
     this.camera.upperBetaLimit = Math.PI;
     this.camera.lowerRadiusLimit = 0.1;
     this.camera.upperRadiusLimit = CINEMATIC_RADIUS_LIMIT;
-    this.camera.fov = Math.min(CINEMATIC_FOV_MAX, (this.chase.fov ?? this.defaultFov) * CINEMATIC_FOV_SCALE);
+    this.camera.fov = fov ?? this.cinematicFov;
+  }
+
+  private get cinematicFov(): number {
+    return Math.min(CINEMATIC_FOV_MAX, (this.chase.fov ?? this.defaultFov) * CINEMATIC_FOV_SCALE);
   }
 
   /** True while a fixed establishing shot is driving the camera. */

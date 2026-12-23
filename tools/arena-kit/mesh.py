@@ -315,6 +315,13 @@ MATERIALS = {
     "KIT": {"set": "kit", "glow": True, "metallic": 1.0, "normal": 1.0},
     "ROCK": {"set": "rock", "glow": False, "metallic": 0.0, "normal": 1.1},
     "GROUND": {"set": "ground", "glow": False, "metallic": 0.0, "normal": 0.8},
+    # The kit sheet through a coloured filter: solar cells, and the foil on things that fly.
+    "CELL": {"set": "kit", "glow": False, "metallic": 1.0, "normal": 0.5, "tint": (0.10, 0.17, 0.42)},
+    "FOIL": {"set": "kit", "glow": False, "metallic": 1.0, "normal": 1.0, "tint": (1.0, 0.62, 0.20)},
+    # Ground with a picture of its own (station.paint): light and tracks are in it, so it takes no
+    # vertex light. The second UV set carries the fine detail every ground shares.
+    "YARD": {"set": "ground", "own": "station/yard", "glow": True, "metallic": 0.0, "normal": 1.0},
+    "RIM": {"set": "ground", "own": "station/rim", "glow": True, "metallic": 0.0, "normal": 1.0},
 }
 # Baked light is stored as light / GAIN so lamps can brighten a surface past the
 # engine's own light, and handed back through the base colour factor.
@@ -348,15 +355,15 @@ def write_glb(path, name, mesh, light=None):
         return len(doc["accessors"]) - 1
 
     def texture(file):
-        uri = f"textures/kit/{file}.jpg"
-        doc["images"].append({"name": file, "mimeType": "image/jpeg", "uri": uri})
+        uri = f"textures/{file if '/' in file else 'kit/' + file}.jpg"
+        doc["images"].append({"name": file.replace("/", "_"), "mimeType": "image/jpeg", "uri": uri})
         doc["textures"].append({"sampler": 0, "source": len(doc["images"]) - 1})
         return len(doc["textures"]) - 1
 
     for mat in sorted(mesh.parts):
         spec = MATERIALS[mat]
         p, n, uv, t = mesh.arrays(mat)
-        c = np.ones((len(p), 3)) if light is None else light[mat]
+        c = np.ones((len(p), 3)) if light is None or mat not in light else light[mat]
         col = np.concatenate([np.clip(c / GAIN, 0, 1), np.ones((len(p), 1))], 1)
         key = np.concatenate([np.round(p, 4), np.round(n, 2), np.round(uv, 5), np.round(col, 3)], 1)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
@@ -370,18 +377,24 @@ def write_glb(path, name, mesh, light=None):
         attrs = {
             "POSITION": accessor(p[first].astype(np.float32), 5126, "VEC3", 34962, bounds=True),
             "NORMAL": accessor(nq, 5120, "VEC3", 34962, normalized=True),
-            "TEXCOORD_0": accessor(uv[first].astype(np.float32), 5126, "VEC2", 34962),
-            "COLOR_0": accessor(np.round(col[first] * 65535).astype(np.uint16), 5123, "VEC4", 34962, normalized=True),
+            "TEXCOORD_0": accessor(uv[first, :2].astype(np.float32), 5126, "VEC2", 34962),
         }
+        own = spec.get("own")
+        if own:
+            attrs["TEXCOORD_1"] = accessor(uv[first, 2:].astype(np.float32), 5126, "VEC2", 34962)
+        else:
+            attrs["COLOR_0"] = accessor(np.round(col[first] * 65535).astype(np.uint16), 5123, "VEC4", 34962, normalized=True)
         small = len(first) < 65536
         idx = accessor(t.ravel().astype(np.uint16 if small else np.uint32)[:, None], 5123 if small else 5125, "SCALAR", 34963)
         orm = texture(spec["set"] + "_orm")
+        fine = {"texCoord": 1} if own else {}
+        base = [1, 1, 1, 1] if own else [round(GAIN * c, 4) for c in spec.get("tint", (1, 1, 1))] + [1]
         m = {"name": f"ARENA_{mat}",
-             "pbrMetallicRoughness": {"baseColorFactor": [GAIN, GAIN, GAIN, 1], "metallicFactor": spec["metallic"], "roughnessFactor": 1.0,
-                                      "baseColorTexture": {"index": texture(spec["set"] + "_albedo")}, "metallicRoughnessTexture": {"index": orm}},
-             "normalTexture": {"index": texture(spec["set"] + "_normal"), "scale": spec["normal"]}, "occlusionTexture": {"index": orm}}
+             "pbrMetallicRoughness": {"baseColorFactor": base, "metallicFactor": spec["metallic"], "roughnessFactor": 1.0,
+                                      "baseColorTexture": {"index": texture((own or spec["set"]) + "_albedo")}, "metallicRoughnessTexture": {"index": orm, **fine}},
+             "normalTexture": {"index": texture(spec["set"] + "_normal"), "scale": spec["normal"], **fine}, "occlusionTexture": {"index": orm, **fine}}
         if spec["glow"]:
-            m["emissiveTexture"] = {"index": texture(spec["set"] + "_glow")}
+            m["emissiveTexture"] = {"index": texture((own or spec["set"]) + "_glow")}
             m["emissiveFactor"] = [1, 1, 1]
         doc["materials"].append(m)
         doc["meshes"][0]["primitives"].append({"attributes": attrs, "indices": idx, "material": len(doc["materials"]) - 1})

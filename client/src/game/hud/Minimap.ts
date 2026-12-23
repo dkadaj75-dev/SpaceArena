@@ -186,6 +186,7 @@ export class Minimap {
       ctx.fill();
     }
 
+    this.drawRepairGates(cur, player);
     this.drawFlags(cur, player);
 
     for (let i = 0; i < cur.ships.length; i++) {
@@ -303,6 +304,25 @@ export class Minimap {
       ctx.beginPath();
       ctx.moveTo(projectedScratch.x, projectedScratch.tipY - r);
       ctx.lineTo(projectedScratch.x, projectedScratch.tipY + r * 0.95);
+      ctx.stroke();
+    }
+  }
+
+  /** A plus sign per repair gate the player may use, dim while it recharges. */
+  private drawRepairGates(cur: Snapshot, player: ShipSnapshot): void {
+    const ctx = this.ctx;
+    for (const gate of cur.repairGates ?? []) {
+      if (gate.team !== null && gate.team !== player.team) continue;
+      this.project(gate.pos.x, gate.pos.y, gate.pos.z, player);
+      const { x, tipY } = projectedScratch;
+      const r = this.contactSizePx * 1.2;
+      ctx.strokeStyle = withAlpha(this.palette.friendly, (gate.charge < 1 ? 0.3 : 0.95) * (projectedScratch.outOfRange ? 0.6 : 1));
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - r, tipY);
+      ctx.lineTo(x + r, tipY);
+      ctx.moveTo(x, tipY - r);
+      ctx.lineTo(x, tipY + r);
       ctx.stroke();
     }
   }

@@ -13,6 +13,7 @@ import {
 import { designTokenCssVars } from "../themeTokens.js";
 import {
   createLogger,
+  playerShips,
   type ConfigService,
   type HardpointMap,
   type ModuleConfig,
@@ -524,7 +525,7 @@ export class Hangar {
     );
     parent.append(this.root);
 
-    this.ships = [...this.configs.getAll<ShipConfig>("ship")].sort((a, b) => a.id.localeCompare(b.id));
+    this.ships = playerShips(this.configs).sort((a, b) => a.id.localeCompare(b.id));
 
     this.unsubscribeAuth = this.auth.onChange(() => {
       if (this.root.style.display !== "none") void this.refreshFromServer();

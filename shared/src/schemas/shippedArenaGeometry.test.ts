@@ -82,10 +82,13 @@ const radii = new Map<string, number>(
   }),
 );
 
+/** Of the hulls players fly: a mission's own enemies never see these maps. */
 const maxShipDiameter = Math.max(
   ...readdirSync(`${CONTENT_ROOT}ships/`, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    .map((entry) => shipSchema.parse(loadJson(`${CONTENT_ROOT}ships/${entry.name}`)).collider.radius * 2),
+    .map((entry) => shipSchema.parse(loadJson(`${CONTENT_ROOT}ships/${entry.name}`)))
+    .filter((ship) => ship.playable !== false)
+    .map((ship) => ship.collider.radius * 2),
 );
 
 describe("shipped arena asteroid geometry", () => {

@@ -1,4 +1,5 @@
 import type { ConfigService } from "../core/ConfigService.js";
+import { playerShips } from "../core/playerShips.js";
 import type { BotprofileConfig } from "../schemas/botprofile.js";
 import { hardpointsOf, type ModuleConfig, type ShipConfig } from "../schemas/index.js";
 import { resolveShipStats } from "../sim/resolveStats.js";
@@ -23,7 +24,7 @@ function weightedPick(rng: () => number, modules: readonly ModuleConfig[], weigh
 }
 
 export function pickBotShip(configs: ConfigService, rng: () => number, fallback: string, pool?: readonly string[]): string {
-  const candidates = (pool ?? configs.getAll<ShipConfig>("ship").map((s) => s.id)).filter((id) => configs.get<ShipConfig>("ship", id));
+  const candidates = (pool ?? playerShips(configs).map((s) => s.id)).filter((id) => configs.get<ShipConfig>("ship", id));
   return pick(rng, candidates) ?? fallback;
 }
 

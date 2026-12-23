@@ -42,7 +42,10 @@ def reset():
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     prefs = bpy.context.preferences.addons["cycles"].preferences
-    for kind in ("OPTIX", "CUDA"):
+    threads = int(os.environ.get("ARENA_KIT_CPU", 0))      # when the graphics card is busy with something else
+    if threads:
+        s.render.threads_mode, s.render.threads = "FIXED", threads
+    for kind in () if threads else ("OPTIX", "CUDA"):
         try:
             prefs.compute_device_type = kind
             prefs.get_devices()
@@ -67,6 +70,10 @@ def material(name):
     m.use_nodes = True
     nt = m.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    if spec.get("own"):                            # still to be painted: plain dust will do for the bounce
+        bsdf.inputs["Base Color"].default_value = (0.26, 0.25, 0.24, 1)
+        bsdf.inputs["Roughness"].default_value = 1
+        return m
 
     def tex(kind, data):
         node = nt.nodes.new("ShaderNodeTexImage")
@@ -75,7 +82,16 @@ def material(name):
             node.image.colorspace_settings.name = "Non-Color"
         return node
 
-    nt.links.new(tex("albedo", False).outputs["Color"], bsdf.inputs["Base Color"])
+    colour = tex("albedo", False).outputs["Color"]
+    if spec.get("tint"):
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+        mix.inputs[0].default_value = 1
+        a, b = [i for i in mix.inputs if i.type == "RGBA"][:2]
+        nt.links.new(colour, a)
+        b.default_value = (*spec["tint"], 1)
+        colour = [o for o in mix.outputs if o.type == "RGBA"][0]
+    nt.links.new(colour, bsdf.inputs["Base Color"])
     orm = nt.nodes.new("ShaderNodeSeparateColor")
     nt.links.new(tex("orm", True).outputs["Color"], orm.inputs["Color"])
     nt.links.new(orm.outputs["Green"], bsdf.inputs["Roughness"])
@@ -105,7 +121,7 @@ def add_mesh(mesh, name="kit", light=None):
         me.polygons.add(len(flip))
         me.polygons.foreach_set("loop_start", np.arange(0, flip.size, 3, dtype=np.int32))
         layer = me.uv_layers.new(name="UV")
-        co = uv[flip.ravel()].copy()
+        co = uv[flip.ravel(), :2].copy()
         co[:, 1] = 1 - co[:, 1]
         layer.data.foreach_set("uv", co.astype(np.float32).ravel())
         me.update()

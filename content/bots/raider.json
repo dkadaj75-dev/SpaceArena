@@ -3,7 +3,7 @@
   "type": "botprofile",
   "version": 1,
   "name": "Raider",
-  "decisionIntervalMs": 1100,
+  "decisionIntervalMs": 800,
   "orderJitterMs": 400,
   "preferredRange": [
     28,
@@ -21,13 +21,13 @@
     "engage": {
       "baseWeight": 1.0,
       "throttleApproach": 0.8,
-      "throttleBand": 0.45,
-      "throttleClose": 0.3,
-      "hardTurnRad": 1.4,
-      "throttleTurn": 0.45,
+      "throttleBand": 0.15,
+      "throttleClose": 0.05,
+      "hardTurnRad": 0.8,
+      "throttleTurn": 0.25,
       "targetPreference": "nearest",
       "holdLockTarget": true,
-      "aimErrorRad": 0.55,
+      "aimErrorRad": 0.4,
       "velocityErrorSec": 0.5,
       "aimErrorHoldMs": 1900,
       "boostChance": 0

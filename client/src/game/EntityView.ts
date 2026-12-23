@@ -44,6 +44,7 @@ import { cosmeticIdOf, ShipPaintBank } from "./shipPaint.js";
 import { findShip } from "./snapshotLookup.js";
 import { ShipSocketRig } from "./ShipSocketRig.js";
 import { createFlagViews, type FlagViews } from "./flagView.js";
+import { createRepairGateViews, type RepairGateViews } from "./repairGateView.js";
 import { resolveSoundId } from "../audio/soundIds.js";
 import { ExplosionFx } from "./juice/ExplosionFx.js";
 import { ShipWreckBank } from "./juice/ShipWreck.js";
@@ -342,6 +343,7 @@ export class ViewManager {
    * root node it hangs off (see `flagView.ts`).
    */
   private readonly flags: FlagViews;
+  private readonly repairGates: RepairGateViews;
   /**
    * The team the viewer flies for. Physical flag colours are team-stable and
    * ignore it, but the SHIELD BUBBLES do not: it is what decides whether a hull
@@ -445,6 +447,7 @@ export class ViewManager {
     this.quality = quality;
     // Shares `viewRoot`, so `setVisible` hides the flags with everything else.
     this.flags = createFlagViews(scene, quality, this.root);
+    this.repairGates = createRepairGateViews(scene, this.root);
 
     const tuning = configs.getAll<TuningConfig>("tuning")[0];
     this.poolSize = tuning?.projectilePoolSize ?? 64;
@@ -959,6 +962,7 @@ export class ViewManager {
     this.syncAsteroids(cur, frameDtMs);
     this.syncDecoys(prev, cur, alpha);
     this.flags.sync(cur, frameDtMs);
+    this.repairGates.sync(prev, cur, alpha, frameDtMs);
     this.syncProjectiles(prev, cur, alpha, frameDtMs);
     // Before updateBeams: a still-channelling slot gets its life refreshed here
     // and so never reaches the fade path below.
@@ -1792,6 +1796,7 @@ export class ViewManager {
     for (const v of this.decoys.values()) disposeDecoyView(v);
     this.decoys.clear();
     this.flags.dispose();
+    this.repairGates.dispose();
     for (const m of this.kineticPool) m.dispose();
     for (const m of this.missilePool) m.dispose();
     for (const b of this.beamPool) {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ConfigService, Order, ShipSnapshot, Snapshot } from "@space-arena/shared";
+import type { ConfigService, Order, RepairGateSnapshot, ShipSnapshot, Snapshot } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
-import { FlightControls } from "./FlightControls.js";
+import { FlightControls, nearestRepairGate } from "./FlightControls.js";
 import { resolveFlightHudLayout } from "./flightHudLayout.js";
 
 const PLAYER = 1;
@@ -19,6 +19,21 @@ function world(phase: Snapshot["phase"], ship: Partial<ShipSnapshot> | null): Sn
 function key(type: "keydown" | "keyup", k: string): void {
   window.dispatchEvent(new KeyboardEvent(type, { key: k }));
 }
+
+describe("nearestRepairGate", () => {
+  const ship = { pos: { x: 0, y: 0, z: 0 }, team: 1 };
+  const gate = (id: string, x: number, rest: Partial<RepairGateSnapshot> = {}): RepairGateSnapshot =>
+    ({ id, pos: { x, y: 0, z: 0 }, team: null, charge: 1, patientId: null, ...rest }) as RepairGateSnapshot;
+
+  it("points at the closest gate that would take this ship on now", () => {
+    const far = gate("far", 90);
+    const passedOver = [gate("charging", 10, { charge: 0.4 }), gate("busy", 20, { patientId: 7 }), gate("theirs", 30, { team: 0 })];
+    expect(nearestRepairGate([...passedOver, far, gate("further", 120)], ship)).toBe(far);
+    const ours = gate("ours", 40, { team: 1 });
+    expect(nearestRepairGate([...passedOver, far, ours], ship)).toBe(ours);
+    expect(nearestRepairGate(passedOver, ship)).toBeNull();
+  });
+});
 
 /**
  * Orders are LEVEL-triggered: the sim flies the last one it kept. These cover the

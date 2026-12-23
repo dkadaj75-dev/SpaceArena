@@ -1,4 +1,5 @@
 import {
+  applyDamageToShip,
   ArenaSimulation,
   botCosmeticFor,
   MatchStatsAccumulator,
@@ -11,6 +12,7 @@ import {
   hardpointsOf,
   mirrorAttitude,
   pickBotShip,
+  playerShip,
   randomBotFitting,
   resolveBackfillBot,
   resolveBotRoster,
@@ -34,7 +36,7 @@ const DEFAULT_PLAYER_SHIP = "ship.interceptor";
 
 /** The requested hull if this pack actually has it, else the stock one. */
 function resolvePlayerShipId(configs: ConfigService, requested: string | null | undefined): string {
-  if (requested && configs.get<ShipConfig>("ship", requested)) return requested;
+  if (requested && playerShip(configs, requested)) return requested;
   if (requested) log.warn(`unknown ship ${requested}; flying ${DEFAULT_PLAYER_SHIP}`);
   return DEFAULT_PLAYER_SHIP;
 }
@@ -474,6 +476,11 @@ export class GameSession {
     this.structures.add(id);
     this.cur = this.sim.snapshot();
     return id;
+  }
+
+  /** Blow a scripted ship up where it is, on nobody's account. */
+  scuttle(id: EntityId): void {
+    applyDamageToShip(this.sim.world, id, null, Number.MAX_SAFE_INTEGER, "kinetic");
   }
 
   /** Take the player's ship out of the match for good: no wreck, no kill, no respawn. */

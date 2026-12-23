@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadoutFittingId, setGlobalLogLevel, hardpointsOf, type ConfigService, type ShipConfig } from "@space-arena/shared";
+import { loadoutFittingId, setGlobalLogLevel, hardpointsOf, playerShips, type ConfigService, type ShipConfig } from "@space-arena/shared";
 import { loadContent, setConfigService } from "../configService.js";
 import { openDatabase, setDb } from "../db/index.js";
 import { fittingsRepo, ownedModulesRepo, profilesRepo, usersRepo } from "./repos.js";
@@ -23,7 +23,7 @@ describe("seedNewUser loadouts (Finding 1)", () => {
 
     const owned = new Set(ownedModulesRepo.byUser("u-seed").map((r) => r.module_id));
     const level = profilesRepo.byUser("u-seed")!.level;
-    const ships = configs.getAll<ShipConfig>("ship");
+    const ships = playerShips(configs);
     const fittings = fittingsRepo.byUser("u-seed");
 
     // One fitting per ship.
@@ -86,7 +86,7 @@ describe("ensureImplicitLoadouts — migrating a pre-2026-08-22 account", () => 
     expect(fittingsRepo.byId("old-1")).toBeUndefined();
     expect(fittingsRepo.byId("old-2")).toBeUndefined();
     // Hulls with nothing to inherit still end up with a loadout — their stock fit.
-    expect(fittingsRepo.byUser("u-mig")).toHaveLength(configs.getAll<ShipConfig>("ship").length);
+    expect(fittingsRepo.byUser("u-mig")).toHaveLength(playerShips(configs).length);
 
     // Running again is a no-op: it must not re-seed over a real loadout.
     ensureImplicitLoadouts(configs, "u-mig");
@@ -107,7 +107,7 @@ describe("ensureImplicitLoadouts — migrating a pre-2026-08-22 account", () => 
       hardpointMap: { "0": "module.laser-mk1" },
     });
     // Simulate a hull the account has never seen.
-    const otherShip = configs.getAll<ShipConfig>("ship").find((s) => s.id !== shipId)!;
+    const otherShip = playerShips(configs).find((s) => s.id !== shipId)!;
     fittingsRepo.delete(loadoutFittingId("u-newhull", otherShip.id));
 
     ensureImplicitLoadouts(configs, "u-newhull");

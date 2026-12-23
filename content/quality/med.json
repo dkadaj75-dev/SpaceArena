@@ -44,7 +44,7 @@
     "spawnMarkers": false,
     "transparentShellCullDistance": 180,
     "terrain": { "lodBias": 0.6 },
-    "ships": { "lodBias": 0.6 },
+    "ships": { "lodBias": 0.6, "skipLevels": 1 },
     "dust": {
       "count": 0,
       "size": 0.35,

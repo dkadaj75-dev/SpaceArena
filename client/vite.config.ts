@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -175,17 +175,20 @@ function contentPipelinePlugin(): Plugin {
         const ext = (/\.[a-z0-9]+$/i.exec(rel)?.[0] ?? "").toLowerCase();
         const mime = binaryMime[ext];
         if (mime) {
-          readFile(abs).then(
-            (buf) => {
-              res.setHeader("Content-Type", mime);
-              res.setHeader("Cache-Control", "no-store");
-              res.end(buf);
-            },
-            () => {
-              res.statusCode = 404;
-              res.end("not found");
-            },
-          );
+          // `no-cache` still asks every time, so a replaced model shows up at once;
+          // the tag only spares a phone on Wi-Fi from downloading it all again.
+          void (async () => {
+            const file = await stat(abs);
+            const tag = `"${file.size.toString(36)}-${Math.round(file.mtimeMs).toString(36)}"`;
+            res.setHeader("Content-Type", mime);
+            res.setHeader("Cache-Control", "no-cache");
+            res.setHeader("ETag", tag);
+            if (req.headers["if-none-match"] === tag) res.statusCode = 304;
+            res.end(res.statusCode === 304 ? undefined : await readFile(abs));
+          })().catch(() => {
+            res.statusCode = 404;
+            res.end("not found");
+          });
           return;
         }
         readFile(abs, "utf8").then(

@@ -58,6 +58,37 @@ function ensureGlTFLoader(): Promise<unknown> {
   return glTFLoaderReady;
 }
 
+/** Waits before the second and third attempt at a model. */
+const MODEL_RETRY_MS = [600, 2500];
+
+/**
+ * Fetch and decode one GLB, trying again when it fails for a reason that can
+ * pass: a phone drops requests on a busy Wi-Fi link, and runs short of memory
+ * while several hulls decode at once. A file the server says is not there stays
+ * failed.
+ */
+async function importModel(scene: Scene, path: string): Promise<{ meshes: AbstractMesh[] }> {
+  await ensureGlTFLoader();
+  const slash = path.lastIndexOf("/") + 1;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await SceneLoader.ImportMeshAsync(
+        "",
+        `${import.meta.env.BASE_URL}content/${path.slice(0, slash)}`,
+        path.slice(slash),
+        scene,
+      );
+    } catch (error) {
+      const wait = MODEL_RETRY_MS[attempt];
+      if (wait === undefined || scene.isDisposed || !/status|network|load|memory|decode/i.test(String(error)) || /\b40[34]\b/.test(String(error))) {
+        throw error;
+      }
+      log.warn(`model "${path}" did not load, trying again: ${String(error)}`);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
 /** Builds a disabled master mesh for a given palette. Never called per-instance. */
 type RecipeBuilder = (scene: Scene, palette: Palette) => Mesh;
 
@@ -636,8 +667,28 @@ export class AssetRegistry {
   /** Debris parts per breakup model and scale, shared per scene like {@link modelMasters}. */
   private static readonly breakupSets = new WeakMap<Scene, Map<string, BreakupPart[]>>();
   private static readonly breakupLoads = new WeakMap<Scene, Map<string, Promise<void>>>();
+  /** Heaviest hull levels this device never loads (`quality.scene.ships.skipLevels`). */
+  private static readonly skippedLevels = new WeakMap<Scene, number>();
 
   constructor(private readonly scene: Scene) {}
+
+  /** Start hulls loaded from now on at a lighter level. Masters already loaded stay as they are. */
+  static setSkippedHullLevels(scene: Scene, levels: number): void {
+    AssetRegistry.skippedLevels.set(scene, levels);
+  }
+
+  /** Let models that failed to load be tried again, at the next match launch. */
+  static forgetFailedModels(scene: Scene): void {
+    const masters = AssetRegistry.sceneMap(AssetRegistry.modelMasters, scene);
+    for (const [key, master] of masters) if (master === null) masters.delete(key);
+  }
+
+  /** The model file this device uses for a hull: the authored one, or a lighter level of it. */
+  private hullModel(render: RenderRecipe): RenderRecipe {
+    const lods = render.lods ?? [];
+    const skip = Math.min(AssetRegistry.skippedLevels.get(this.scene) ?? 0, lods.length);
+    return skip > 0 ? { ...render, model: lods[skip - 1]!.model, lods: lods.slice(skip) } : render;
+  }
 
   private static sceneMap<T>(store: WeakMap<Scene, Map<string, T>>, scene: Scene): Map<string, T> {
     let m = store.get(scene);
@@ -748,10 +799,11 @@ export class AssetRegistry {
   ensureModel(render: RenderRecipe, options: { mergeParts?: true }): Promise<Mesh | null>;
   ensureModel(render: RenderRecipe, options: { mergeParts: false }): Promise<ModelMaster | null>;
   ensureModel(render: RenderRecipe, options: EnsureModelOptions): Promise<ModelMaster | null>;
-  ensureModel(render: RenderRecipe, options: EnsureModelOptions = {}): Promise<ModelMaster | null> {
+  ensureModel(authored: RenderRecipe, options: EnsureModelOptions = {}): Promise<ModelMaster | null> {
+    const mergeParts = options.mergeParts !== false;
+    const render = mergeParts ? this.hullModel(authored) : authored;
     const path = render.model;
     if (!path) return Promise.resolve(null);
-    const mergeParts = options.mergeParts !== false;
     const key = modelKey(render, mergeParts);
     const masters = AssetRegistry.sceneMap(AssetRegistry.modelMasters, this.scene);
     const existing = masters.get(key);
@@ -760,10 +812,7 @@ export class AssetRegistry {
     const pending = loads.get(key);
     if (pending) return pending;
 
-    const dir = path.slice(0, path.lastIndexOf("/") + 1);
-    const file = path.slice(path.lastIndexOf("/") + 1);
-    const load = ensureGlTFLoader()
-      .then(() => SceneLoader.ImportMeshAsync("", `${import.meta.env.BASE_URL}content/${dir}`, file, this.scene))
+    const load = importModel(this.scene, path)
       .then((result) => {
         try {
           return this.finalizeModel(result.meshes, render, path, masters, loads, key, mergeParts);
@@ -946,16 +995,7 @@ export class AssetRegistry {
     const loads = AssetRegistry.sceneMap(AssetRegistry.breakupLoads, this.scene);
     const pending = loads.get(key);
     if (pending) return pending;
-    const slash = breakup.model.lastIndexOf("/") + 1;
-    const load = ensureGlTFLoader()
-      .then(() =>
-        SceneLoader.ImportMeshAsync(
-          "",
-          `${import.meta.env.BASE_URL}content/${breakup.model.slice(0, slash)}`,
-          breakup.model.slice(slash),
-          this.scene,
-        ),
-      )
+    const load = importModel(this.scene, breakup.model)
       .then((result) => {
         const offsets = new Map(breakup.parts.map((part) => [part.name, part.offset]));
         const scale = Matrix.Scaling(render.modelScale ?? 1, render.modelScale ?? 1, render.modelScale ?? 1).multiply(
@@ -1025,10 +1065,14 @@ export class AssetRegistry {
   ): Promise<void> {
     const baseParts = modelParts(master);
     for (const part of baseParts) this.clearAuthoredLods(part);
-    if (lods.length === 0 || baseParts.length === 0) return;
-
     const mergeParts = master instanceof Mesh;
     const sourceRender = AssetRegistry.modelRenderMeta.get(master);
+    // On a device that skips the heavy levels the master already is one of these.
+    if (AssetRegistry.skippedLevels.get(this.scene)) {
+      lods = lods.slice(lods.findIndex((lod) => lod.model === sourceRender?.model) + 1);
+    }
+    if (lods.length === 0 || baseParts.length === 0) return;
+
     for (let levelIndex = 0; levelIndex < lods.length; levelIndex++) {
       const lod = lods[levelIndex]!;
       const lodMaster = await this.ensureModel(
@@ -1263,8 +1307,15 @@ export class AssetRegistry {
   /** The already-loaded GLB master for a render config, if it has one and it landed. */
   private loadedModel(render: RenderRecipe): Mesh | null {
     if (!render.model) return null;
-    const master = AssetRegistry.sceneMap(AssetRegistry.modelMasters, this.scene).get(modelKey(render, true)) ?? null;
-    return master instanceof Mesh ? master : null;
+    const masters = AssetRegistry.sceneMap(AssetRegistry.modelMasters, this.scene);
+    // This device's level first. After a quality change another one may be all
+    // that has loaded, and any real hull beats the procedural stand-in.
+    const wanted = this.hullModel(render).model;
+    for (const model of [wanted, render.model, ...(render.lods ?? []).map((lod) => lod.model)]) {
+      const master = masters.get(modelKey({ ...render, model }, true));
+      if (master instanceof Mesh) return master;
+    }
+    return null;
   }
 
   /** Returns the cached master mesh for a recipe+palette, building it on first use. */

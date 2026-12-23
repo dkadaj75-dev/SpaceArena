@@ -1,5 +1,5 @@
 /**
- * Lunar Rift surface audit (`npm run validate:terrain`).
+ * Map surface audit (`npm run validate:terrain`, or with an arena's name to do one).
  *
  * Flies rays through the space ships can reach and checks what they meet:
  *
@@ -10,6 +10,7 @@
  *
  * Reads only committed content, and is seeded, so a run is repeatable.
  */
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,15 +21,38 @@ import { TriangleBvh, type Point3 } from "../../shared/src/collision/bvh.js";
 
 const CONTENT = fileURLToPath(new URL("../../content/", import.meta.url));
 const RAYS = 60_000;
-/** Ships are kept under the arena ceiling; rays that clear the rim see the sky. */
-const RIM = 77;
+/**
+ * Lunar Rift is walled: only a ray that clears its rim may see the sky. Station
+ * 33 lies open under it, so there a ray has to point down to be owed a ground,
+ * and what stands outside the bounds is a view nobody can reach.
+ */
+const MAPS = {
+  "lunar-rift": { rim: 77, wander: 72, open: false, limits: { hole: 0.0005, through: 0.004, phantom: 0.02 } },
+  // Full of cables, masts and struts too thin to be worth stopping a ship.
+  "station-33": { rim: 200, wander: 110, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
+};
+const name = process.argv.slice(2).find((arg) => arg in MAPS) as keyof typeof MAPS | undefined;
+if (!name) {
+  const run = (map: string): Promise<number> => new Promise((done) => {
+    const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), map, ...process.argv.slice(2)]);
+    let said = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (part) => (said += part));
+    child.on("close", (code) => {
+      console.log(`${map}\n${said}`);
+      done(code ?? 1);
+    });
+  });
+  process.exit(Math.max(...(await Promise.all(Object.keys(MAPS).map(run)))));
+}
+/** `limits` is the share of rays allowed to find each fault. Slivers between crossing parts are normal; openings are not. */
+const { rim: RIM, wander: WANDER, open: OPEN, limits: LIMITS } = MAPS[name];
+/** Downward slope past which a ray from an open map must meet something. */
+const OWED = -0.16;
 /** How far apart, across the surface, drawn and solid may be before it matters. */
 const THROUGH = 2, PHANTOM = 2.6;
-/** Share of rays allowed to find each fault. Slivers between crossing parts are normal; openings are not. */
-const LIMITS = { hole: 0.0005, through: 0.004, phantom: 0.02 };
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(path.join(CONTENT, file), "utf8"));
-const arena = arenaSchema.parse(readJson("arenas/lunar-rift.json"));
+const arena = arenaSchema.parse(readJson(`arenas/${name}.json`));
 const placements = arena.propPlacements ?? [];
 const props = new Map<string, PropConfig>();
 for (const { propId } of placements) {
@@ -90,6 +114,9 @@ const direction = (): Point3 => {
 };
 const along = (p: Point3, d: Point3, t: number): Point3 => ({ x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t });
 
+const box = arena.bounds.shape === "box" ? arena.bounds : { width: 0, height: 0 };
+/** Within reach of a ship. */
+const within = (p: Point3): boolean => Math.abs(p.x) < box.width / 2 && Math.abs(p.z) < box.height / 2;
 const drawn = drawnWorld();
 const solid = new StaticWorld(placements, (id) => props.get(id));
 const REACH = 1200;
@@ -107,8 +134,8 @@ function facing(tri: number, d: Point3): number {
 /** Whether a ray slips out of the map, or sees the back of something, before it meets a drawn face. */
 function escapes(from: Point3, d: Point3): Point3 | null {
   const seen = drawn.segmentIntersect(from, along(from, d, REACH));
-  if (seen) return facing(seen.triIndex, d) > 0.02 && seen.point.y < RIM - 3 ? seen.point : null;
-  const box = arena.bounds.shape === "box" ? arena.bounds : { width: 0, height: 0 };
+  if (seen) return facing(seen.triIndex, d) > 0.02 && seen.point.y < RIM - 3 && within(seen.point) ? seen.point : null;
+  if (OPEN) return d.y < OWED ? along(from, d, 60) : null;
   const out = Math.min(...([["x", box.width], ["z", box.height]] as const).map(([k, size]) => (size / 2 - Math.sign(d[k]) * from[k]) / Math.max(Math.abs(d[k]), 1e-9)));
   return d.y <= 0 || from.y + d.y * out < RIM ? along(from, d, Math.min(out, 60)) : null;
 }
@@ -134,7 +161,7 @@ for (let i = 0; i < RAYS; i++) {
   if (hole) faults.hole.push({ from, at: hole, by: seen ? seenAt : 0 });
   if (seen) {
     const face = facing(seen.triIndex, d), at = along(from, d, seenAt);
-    if (at.y < RIM - 3) {
+    if (at.y < RIM - 3 && within(at)) {
       const gap = (feltAt - seenAt) * Math.abs(face);
       if (gap > THROUGH) faults.through.push({ from, at, by: gap });
       else if (-gap > PHANTOM) faults.phantom.push({ from, at: along(from, d, feltAt), by: -gap });
@@ -144,7 +171,7 @@ for (let i = 0; i < RAYS; i++) {
   // and never by way of a fault: behind the walls everything looks wrong.
   if (hole || Math.abs(seenAt - feltAt) > PHANTOM * 2) continue;
   const next = along(from, d, Math.min(seenAt, feltAt, 160) * (0.15 + random() * 0.7));
-  if (next.y < 72 && !solid.sphereContact(next, 2.5)) from = next;
+  if (next.y < WANDER && within(next) && !solid.sphereContact(next, 2.5)) from = next;
 }
 
 let failed = false;

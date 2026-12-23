@@ -19,7 +19,7 @@ import {
   type BotPlan,
   type FlightCommand,
 } from "./behaviors.js";
-import { boolParam, buildBotContext, hasParam, numParam, strParam, type BehaviorParams, type BotContext } from "./context.js";
+import { boolParam, buildBotContext, hasParam, numParam, strParam, visiblePoint, type BehaviorParams, type BotContext } from "./context.js";
 // Side-effect import: behaviours self-register on load, and nothing else here
 // pulls this one in — without it a capture-the-flag profile would name an
 // `objective` behaviour the registry has never heard of and silently ignore it.
@@ -621,7 +621,7 @@ export class BotDriver {
         navRoute: this.navRoute,
       });
     const preliminary = build(self.targetId);
-    const targetId = this.pickTarget(preliminary);
+    const targetId = this.pickTarget(preliminary, nowMs);
     const ctx = targetId === preliminary.target?.id ? preliminary : build(targetId);
 
     // --- utility scoring over the behaviours the profile actually declares ---
@@ -985,7 +985,7 @@ export class BotDriver {
    * kite away from, break line of sight with.
    *
    * Policy comes from the profile's `engage` block (`targetPreference:
-   * "nearest" | "lowestHull"`, default `nearest`); enemies without line of sight
+   * "nearest" | "lowestHull" | "largest"`, default `nearest`); enemies without line of sight
    * are penalised by `losPenalty` so bots prefer someone they can actually shoot.
    *
    * `holdLockTarget` (default on) keeps the planning focus aligned with the
@@ -993,10 +993,15 @@ export class BotDriver {
    * fly against the enemy they are warming rather than re-ranking into a
    * manoeuvre that walks the warm-up out of the cone.
    */
-  private pickTarget(ctx: BotContext): EntityId | null {
+  private pickTarget(ctx: BotContext, nowMs: number): EntityId | null {
     if (ctx.enemies.length === 0) return null;
     const params = this.profile.behaviors["engage"];
-    const preference = params ? strParam(params, "targetPreference", "nearest") : "nearest";
+    const wanted = params ? strParam(params, "targetPreference", "nearest") : "nearest";
+    // A besieger breaks off now and then to swat whoever is shooting it.
+    const siege = params ? numParam(params, "siegeSec", 0) : 0;
+    const lash = params ? numParam(params, "lashOutSec", 1) : 1;
+    const lashing = nowMs < this.underThreatUntilMs && (nowMs / 1000) % (siege + lash) >= siege;
+    const preference = wanted === "largest" && lashing ? "nearest" : wanted;
     const losPenalty = params ? numParam(params, "losPenalty", 2) : 2;
     const hold = params ? boolParam(params, "holdLockTarget", true) : true;
     const carrierPriority = this.profile.carrierPriority ?? 8;
@@ -1021,14 +1026,16 @@ export class BotDriver {
       // the nearest enemy on the (x,z) projection can be the FARTHEST one to fly
       // at once altitude is in play (BUBBLE.md §D).
       const base =
-        preference === "lowestHull" ? (e.hullMax > 0 ? e.hull / e.hullMax : 0) : dist3(ctx.self.pos, e.pos);
-      const visible = hasLineOfSightAmong(ctx.self.pos, e.pos, ctx.blockers, this.staticWorld);
+        preference === "lowestHull" ? (e.hullMax > 0 ? e.hull / e.hullMax : 0)
+          : preference === "largest" ? 1 / Math.max(e.hullMax, 1)
+          : dist3(ctx.self.pos, e.pos);
+      const visible = hasLineOfSightAmong(ctx.self.pos, visiblePoint(ctx.self.pos, e), ctx.blockers, this.staticWorld);
       const inSensorRange = dist3(ctx.self.pos, e.pos) <= (ctx.self.sensorRange ?? Math.max(ctx.weaponRange, ctx.preferredMax));
       // A carrier is the team's main target, but only after ordinary sensors
       // can see it. Dividing cost preserves the authored nearest/lowest-hull
       // policy among non-carriers and immediately reverts when the flag drops.
       const priority = enemyCarrierIds.has(e.id) && visible && inSensorRange ? carrierPriority : 1;
-      const cost = (visible ? base : base * losPenalty + 1) / priority;
+      const cost = (visible || preference === "largest" ? base : base * losPenalty + 1) / priority;
       if (cost < bestCost) {
         bestCost = cost;
         best = e.id;

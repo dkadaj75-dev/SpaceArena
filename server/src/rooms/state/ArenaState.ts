@@ -235,6 +235,14 @@ export class FlagState extends Schema {
   @type("float32") dropRemaining = 0;
 }
 
+/** A repair gate's moving parts, keyed by its index in the arena config, which holds the rest. */
+export class RepairGateState extends Schema {
+  /** Sim entity id of the ship being mended, or -1. */
+  @type("number") patientEntityId = -1;
+  /** 255 = ready. */
+  @type("uint8") charge = 255;
+}
+
 /** Both scoreboard dimensions for one team. */
 export class TeamScoreState extends Schema {
   @type("uint16") kills = 0;
@@ -275,4 +283,6 @@ export class ArenaState extends Schema {
   @type({ map: DecoyState }) decoys = new MapSchema<DecoyState>();
   /** CTF flags, keyed by stable sim entity id. */
   @type({ map: FlagState }) flags = new MapSchema<FlagState>();
+  /** The arena's repair gates, keyed by authored index. */
+  @type({ map: RepairGateState }) repairGates = new MapSchema<RepairGateState>();
 }

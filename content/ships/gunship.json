@@ -1,0 +1,684 @@
+{
+  "id": "ship.gunship",
+  "type": "ship",
+  "version": 1,
+  "name": "Gunship",
+  "class": "heavy",
+  "playable": false,
+  "core": {
+    "hull": {
+      "base": 760,
+      "resists": {
+        "kinetic": 0,
+        "energy": 0
+      }
+    },
+    "combat": {
+      "damageOutput": {
+        "energy": 0.28,
+        "kinetic": 0.4
+      },
+      "rateOfFire": {
+        "hybrid": 0.6
+      }
+    },
+    "engine": {
+      "nominalSpeed": 12,
+      "accel": 5,
+      "turnRate": 0.62
+    },
+    "recharge": {
+      "multiplier": 1
+    },
+    "energyStore": {
+      "multiplier": 1
+    },
+    "power": {
+      "capacity": 24
+    },
+    "efficiency": {
+      "energyDraw": 1
+    },
+    "sensors": {
+      "lockRange": 230,
+      "lockTimeSec": 1.6,
+      "coneDeg": 64
+    }
+  },
+  "upgradeTracks": {
+    "hull": "upgrade.hull-std",
+    "engine": "upgrade.engine-std",
+    "energy": "upgrade.energy-std"
+  },
+  "sockets": [
+    {
+      "id": "hp-plasma-l",
+      "transform": {
+        "pos": [
+          -5.13,
+          -1.748,
+          13.65
+        ]
+      },
+      "kind": "hardpoint",
+      "accepts": [
+        "laser",
+        "kinetic",
+        "missile"
+      ]
+    },
+    {
+      "id": "hp-plasma-r",
+      "transform": {
+        "pos": [
+          5.13,
+          -1.748,
+          13.65
+        ]
+      },
+      "kind": "hardpoint",
+      "accepts": [
+        "laser",
+        "kinetic",
+        "missile"
+      ]
+    },
+    {
+      "id": "hp-rack-l",
+      "transform": {
+        "pos": [
+          -2.25,
+          3.127,
+          -6.9
+        ]
+      },
+      "kind": "hardpoint",
+      "accepts": [
+        "laser",
+        "kinetic",
+        "missile"
+      ]
+    },
+    {
+      "id": "hp-rack-r",
+      "transform": {
+        "pos": [
+          2.25,
+          3.127,
+          -6.9
+        ]
+      },
+      "kind": "hardpoint",
+      "accepts": [
+        "laser",
+        "kinetic",
+        "missile"
+      ]
+    },
+    {
+      "id": "in-engine",
+      "transform": {
+        "pos": [
+          0.0,
+          -0.998,
+          -10.5
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "engine"
+      ]
+    },
+    {
+      "id": "in-generator",
+      "transform": {
+        "pos": [
+          0.0,
+          -4.223,
+          0.9
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "generator"
+      ]
+    },
+    {
+      "id": "in-hull",
+      "transform": {
+        "pos": [
+          2.25,
+          -0.322,
+          0.0
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "hull"
+      ]
+    },
+    {
+      "id": "in-countermeasure",
+      "transform": {
+        "pos": [
+          -2.25,
+          0.803,
+          -12.0
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "countermeasure"
+      ]
+    },
+    {
+      "id": "in-sensors",
+      "transform": {
+        "pos": [
+          0.0,
+          -3.473,
+          13.5
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "sensors"
+      ]
+    },
+    {
+      "id": "eng-l",
+      "transform": {
+        "pos": [
+          -6.45,
+          -1.297,
+          -8.55
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "scale": 3.2
+      },
+      "kind": "emitter",
+      "effect": "fx.engine-trail",
+      "bindings": [
+        {
+          "source": "throttle",
+          "param": "emitRate",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0
+            ],
+            [
+              0.4,
+              50
+            ],
+            [
+              1,
+              90
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-r",
+      "transform": {
+        "pos": [
+          6.45,
+          -1.297,
+          -8.55
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "scale": 3.2
+      },
+      "kind": "emitter",
+      "effect": "fx.engine-trail",
+      "bindings": [
+        {
+          "source": "throttle",
+          "param": "emitRate",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0
+            ],
+            [
+              0.4,
+              50
+            ],
+            [
+              1,
+              90
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smoke-hull",
+      "transform": {
+        "pos": [
+          2.1,
+          3.278,
+          -1.5
+        ],
+        "scale": 4
+      },
+      "kind": "emitter",
+      "effect": "fx.damage-smoke",
+      "bindings": [
+        {
+          "source": "hullFraction",
+          "param": "emitRate",
+          "curve": [
+            [
+              1,
+              0
+            ],
+            [
+              0.5,
+              0
+            ],
+            [
+              0.2,
+              60
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "slow-arcs",
+      "transform": {
+        "pos": [
+          0.0,
+          2.678,
+          0.0
+        ],
+        "scale": 4
+      },
+      "kind": "emitter",
+      "effect": "fx.tether-drag",
+      "bindings": [
+        {
+          "source": "slowed",
+          "param": "emitRate",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              20
+            ],
+            [
+              1,
+              70
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "defaultFitting": [
+    "module.beamlaser-mk1",
+    "module.beamlaser-mk1",
+    "module.missile-mk1",
+    "module.missile-mk1",
+    "module.engine-earth-eng1",
+    "module.generator-earth-eng1",
+    "module.alloy-earth-p1",
+    "module.countermeasure-flare",
+    "module.sensors-common-mk1"
+  ],
+  "render": {
+    "recipe": "procedural.brawler",
+    "palette": {
+      "primary": "#2b3a45",
+      "accent": "#6ff2c8"
+    },
+    "model": "ships/alien_gunship_lod0.glb",
+    "modelScale": 1.5,
+    "modelRotationY": 0,
+    "lods": [
+      {
+        "model": "ships/alien_gunship_lod1.glb",
+        "distance": 130
+      },
+      {
+        "model": "ships/alien_gunship_lod2.glb",
+        "distance": 260
+      }
+    ],
+    "exhaust": {
+      "preset": "ion",
+      "nozzles": [
+        {
+          "pos": [
+            0.0,
+            -0.998,
+            -14.475
+          ],
+          "radius": 1.41,
+          "length": 12.75
+        },
+        {
+          "pos": [
+            -6.45,
+            -1.297,
+            -8.55
+          ],
+          "radius": 1.44,
+          "length": 12.0
+        },
+        {
+          "pos": [
+            6.45,
+            -1.297,
+            -8.55
+          ],
+          "radius": 1.44,
+          "length": 12.0
+        },
+        {
+          "pos": [
+            0.0,
+            -3.623,
+            -12.0
+          ],
+          "radius": 0.855,
+          "length": 7.5
+        }
+      ]
+    },
+    "breakup": {
+      "model": "ships/alien_gunship_parts.glb",
+      "parts": [
+        {
+          "name": "AftBlade_L",
+          "offset": [
+            -4.8,
+            2.1,
+            -6.0
+          ]
+        },
+        {
+          "name": "AftBlade_R",
+          "offset": [
+            4.8,
+            2.1,
+            -6.0
+          ]
+        },
+        {
+          "name": "AftGuns_L",
+          "offset": [
+            -4.8,
+            1.2,
+            -4.5
+          ]
+        },
+        {
+          "name": "AftGuns_R",
+          "offset": [
+            4.8,
+            1.2,
+            -4.5
+          ]
+        },
+        {
+          "name": "AftShell",
+          "offset": [
+            0.0,
+            8.4,
+            -3.75
+          ]
+        },
+        {
+          "name": "BladeArms",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "BladeCore",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "EngineHood_L",
+          "offset": [
+            -2.7,
+            4.8,
+            -2.25
+          ]
+        },
+        {
+          "name": "EngineHood_R",
+          "offset": [
+            2.7,
+            4.8,
+            -2.25
+          ]
+        },
+        {
+          "name": "EyeLens",
+          "offset": [
+            0,
+            -1.5,
+            9.0
+          ]
+        },
+        {
+          "name": "ForeShell",
+          "offset": [
+            0.0,
+            7.8,
+            3.75
+          ]
+        },
+        {
+          "name": "FrontBlade_L",
+          "offset": [
+            -6.3,
+            -0.9,
+            6.75
+          ]
+        },
+        {
+          "name": "FrontBlade_R",
+          "offset": [
+            6.3,
+            -0.9,
+            6.75
+          ]
+        },
+        {
+          "name": "InnerFrame",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "InnerGreeble",
+          "offset": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "LowerBlade_L",
+          "offset": [
+            -7.2,
+            -3.9,
+            0.0
+          ]
+        },
+        {
+          "name": "LowerBlade_R",
+          "offset": [
+            7.2,
+            -3.9,
+            0.0
+          ]
+        },
+        {
+          "name": "MainBlade_L",
+          "offset": [
+            -6.9,
+            3.9,
+            0.0
+          ]
+        },
+        {
+          "name": "MainBlade_R",
+          "offset": [
+            6.9,
+            3.9,
+            0.0
+          ]
+        },
+        {
+          "name": "MissileCells",
+          "offset": [
+            0.0,
+            5.4,
+            -2.25
+          ]
+        },
+        {
+          "name": "PlasmaCannon_L",
+          "offset": [
+            -2.1,
+            0.9,
+            9.0
+          ]
+        },
+        {
+          "name": "PlasmaCannon_R",
+          "offset": [
+            2.1,
+            0.9,
+            9.0
+          ]
+        },
+        {
+          "name": "Reactor",
+          "offset": [
+            0.0,
+            -4.5,
+            0.0
+          ]
+        },
+        {
+          "name": "Spine",
+          "offset": [
+            0.0,
+            4.8,
+            0.0
+          ]
+        },
+        {
+          "name": "ThrusterMain",
+          "offset": [
+            0.0,
+            0.0,
+            -11.25
+          ]
+        },
+        {
+          "name": "ThrusterOuter_L",
+          "offset": [
+            -2.7,
+            0.6,
+            -8.25
+          ]
+        },
+        {
+          "name": "ThrusterOuter_R",
+          "offset": [
+            2.7,
+            0.6,
+            -8.25
+          ]
+        },
+        {
+          "name": "ThrusterVentral",
+          "offset": [
+            0.0,
+            -3.9,
+            -9.75
+          ]
+        },
+        {
+          "name": "VentralFangs_L",
+          "offset": [
+            -3.6,
+            -6.3,
+            0.0
+          ]
+        },
+        {
+          "name": "VentralFangs_R",
+          "offset": [
+            3.6,
+            -6.3,
+            0.0
+          ]
+        },
+        {
+          "name": "VentralPlate",
+          "offset": [
+            0.0,
+            -8.1,
+            0.0
+          ]
+        }
+      ]
+    },
+    "emissiveGlow": {
+      "material": "ALIEN_GUNSHIP_ENGINE_GLOW",
+      "source": "throttle"
+    }
+  },
+  "skin": {
+    "body": [
+      "ALIEN_GUNSHIP_SKIN"
+    ],
+    "propulsion": [
+      "eng-l",
+      "eng-r"
+    ],
+    "emissive": [
+      "ALIEN_GUNSHIP_ENGINE_GLOW"
+    ]
+  },
+  "collider": {
+    "shape": "circle",
+    "radius": 8
+  }
+}

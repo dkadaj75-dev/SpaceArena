@@ -5,15 +5,15 @@
   "name": "Station 33",
   "teams": "1v1",
   "launch": "offline",
-  "defaultArena": "arena.lunar-rift",
+  "defaultArena": "arena.station-33",
   "winCondition": {
     "type": "destroyTargets",
     "count": 99
   },
   "eliminationEndsMatch": false,
   "respawn": {
-    "enabled": true,
-    "delay": 2.5
+    "enabled": false,
+    "delay": 0
   },
   "boundaryRule": {
     "type": "damageAndBounce",

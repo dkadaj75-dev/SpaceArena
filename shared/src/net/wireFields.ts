@@ -116,8 +116,10 @@ export const WIRE_FIELDS = {
     "dropRemaining",
   ]),
   /** 2 */
+  RepairGateState: Object.freeze(["patientEntityId", "charge"]),
+  /** 2 */
   TeamScoreState: Object.freeze(["kills", "captures"]),
-  /** 11 */
+  /** 12 */
   ArenaState: Object.freeze([
     "matchPhase",
     "matchTimer",
@@ -130,6 +132,7 @@ export const WIRE_FIELDS = {
     "asteroids",
     "decoys",
     "flags",
+    "repairGates",
   ]),
 } as const;
 
@@ -153,6 +156,7 @@ const ARENA_COLLECTIONS: Readonly<Record<string, WireClassName>> = Object.freeze
   asteroids: "AsteroidState",
   decoys: "DecoyState",
   flags: "FlagState",
+  repairGates: "RepairGateState",
 });
 
 /** The one nested collection: `PlayerState.modules` is an ArraySchema of these. */

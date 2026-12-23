@@ -1,6 +1,7 @@
 import {
   angleDelta,
   createLogger,
+  isMission,
   type ConfigService,
   type EntityId,
   type GamemodeConfig,
@@ -58,6 +59,10 @@ export interface TutorialHost {
   stage?(step: TutorialStep, cut: boolean): void;
 }
 
+/** Once the boss is gone the rest of its wave follows: ms until the first, and between two. */
+const SCUTTLE_DELAY_MS = 700;
+const SCUTTLE_GAP_MS = 450;
+
 /** How far inside the rift's surface a wave starts, as a share of its radius. */
 const RIFT_SPAWN_RING = 0.45;
 
@@ -86,6 +91,12 @@ export class TutorialDirector {
   private unstaged = false;
   /** What a mission defends, once it is in the arena. */
   defendId: EntityId | null = null;
+  /** The ship the mission turns on, while it lives. */
+  bossId: EntityId | null = null;
+  /** A mission failed because its pilot was shot down. */
+  downed = false;
+  /** Ships about to go the way of the boss. */
+  private doomed: { id: EntityId; inMs: number }[] = [];
   /** Actors destroyed, and seconds spent flying: the mission's score. */
   kills = 0;
   flightSec = 0;
@@ -152,6 +163,7 @@ export class TutorialDirector {
     if (this.session && !step.shot) this.flightSec += dtMs / 1000;
 
     if (this.session && cur && prev) this.sampleShip(cur, prev);
+    this.scuttle(dtMs);
     this.signals.noneLeft = this.spawned > 0 && this.actors.size === 0;
 
     if (this.awaitingHold) {
@@ -213,20 +225,41 @@ export class TutorialDirector {
             this.signals.killed.add(role);
             this.kills++;
           }
+          if (ev.entityId === this.bossId) {
+            this.bossId = null;
+            this.doomed = [...this.actors.keys()].map((id, i) => ({ id, inMs: SCUTTLE_DELAY_MS + i * SCUTTLE_GAP_MS }));
+          }
           if (ev.entityId === this.defendId) {
             this.end("failed");
             return;
           }
-          // The student dying is not a lesson we authored. Cut to the wrap-up
-          // rather than leaving them staring at a step they can no longer do —
-          // unless the mode is about to put them back in a ship.
-          if (ev.entityId === playerId && !this.respawns) this.bailOutOfFlight();
+          // A mission is over with its pilot. In a lesson the student dying is
+          // not something we authored: cut to the wrap-up rather than leaving
+          // them staring at a step they can no longer do — unless the mode is
+          // about to put them back in a ship.
+          if (ev.entityId === playerId && !this.respawns) {
+            if (!isMission(this.config)) this.bailOutOfFlight();
+            else {
+              this.downed = true;
+              this.end("failed");
+              return;
+            }
+          }
           break;
         }
         default:
           break;
       }
     }
+  }
+
+  private scuttle(dtMs: number): void {
+    this.doomed = this.doomed.filter((ship) => {
+      ship.inMs -= dtMs;
+      if (ship.inMs > 0) return true;
+      this.session?.scuttle(ship.id);
+      return false;
+    });
   }
 
   private get respawns(): boolean {
@@ -365,6 +398,7 @@ export class TutorialDirector {
     const id = session.spawnScripted(request);
     if (id === null) return;
     this.actors.set(id, spawn.role);
+    if (spawn.role === "boss") this.bossId = id;
     this.spawned++;
   }
 

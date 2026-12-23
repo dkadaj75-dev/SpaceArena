@@ -343,6 +343,7 @@
       "shieldAbsorb": "[SOUND: shield_hit]",
       "playerKill": "[SOUND: kill_confirm]",
       "playerDeath": "[SOUND: explosion_heavy]",
+      "repairStarted": "[SOUND: repair_pulse]",
       "boundaryWarning": "[SOUND: boundary_warn]",
       "lockAcquired": "[SOUND: lock_acquired]",
       "lockLost": "[SOUND: lock_lost]",
