@@ -214,6 +214,13 @@ export const qualitySchema = z.object({
       .object({
         /** Positive multiplier on authored world-space LOD distances. */
         lodBias: z.number().positive().default(1),
+        /**
+         * How many of a hull's heaviest authored levels to never load. A level-0
+         * hull is ~100 MB of texture memory and a match seats several, which is
+         * more than a phone will give a browser tab; `1` starts every hull on its
+         * first LOD instead, at a quarter of the texels.
+         */
+        skipLevels: z.number().int().min(0).max(3).default(0),
       })
       .optional(),
   }),

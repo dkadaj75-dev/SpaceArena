@@ -1,0 +1,61 @@
+{
+  "id": "bot.raider",
+  "type": "botprofile",
+  "version": 1,
+  "name": "Raider",
+  "decisionIntervalMs": 800,
+  "orderJitterMs": 400,
+  "preferredRange": [
+    28,
+    58
+  ],
+  "fittingArchetype": "aggressive",
+  "flight": {
+    "turnHorizonMult": 0.85,
+    "aimToleranceRad": 0.2,
+    "turnEpsilon": 0.14,
+    "pitchEpsilon": 0.14,
+    "throttleEpsilon": 0.12
+  },
+  "behaviors": {
+    "engage": {
+      "baseWeight": 1.0,
+      "throttleApproach": 0.8,
+      "throttleBand": 0.15,
+      "throttleClose": 0.05,
+      "hardTurnRad": 0.8,
+      "throttleTurn": 0.25,
+      "targetPreference": "nearest",
+      "holdLockTarget": true,
+      "aimErrorRad": 0.4,
+      "velocityErrorSec": 0.5,
+      "aimErrorHoldMs": 1900,
+      "boostChance": 0
+    },
+    "kite": {
+      "baseWeight": 0.6,
+      "urgencyGain": 0.3,
+      "breakRange": 12,
+      "standoffFrac": 0.5,
+      "slipRad": 0.4,
+      "throttleRun": 0.8
+    },
+    "avoidRocks": {
+      "baseWeight": 0,
+      "lookahead": 40,
+      "clearance": 2,
+      "turnBias": 0.8,
+      "throttleFactor": 0.55
+    }
+  },
+  "moduleDiscipline": {
+    "energyReserve": 0.3,
+    "shieldOnlyWhenEngaged": true
+  },
+  "fireDiscipline": {
+    "engageRangeMult": 0.8,
+    "minEnergyFraction": 0.1,
+    "burstSec": 0.6,
+    "pauseSec": 2.0
+  }
+}

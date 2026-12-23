@@ -1,0 +1,677 @@
+{
+  "id": "tutorial.solo",
+  "type": "tutorial",
+  "version": 1,
+  "name": "Station 33",
+  "gamemode": "gamemode.solo",
+  "arena": "arena.station-33",
+  "instructor": "Control",
+  "completeToast": "Station 33 stands. For tonight.",
+  "menu": {
+    "label": "Solo",
+    "blurb": "Defend Station 33"
+  },
+  "pilot": {
+    "ship": "ship.interceptor",
+    "fitting": [
+      "module.laser-mk1",
+      "module.missile-mk1",
+      "module.engine-earth-eng1",
+      "module.generator-earth-eng1",
+      "module.alloy-earth-p1",
+      "module.countermeasure-flare",
+      "module.sensors-common-mk1"
+    ],
+    "spawnPoint": "sp-blue-1",
+    "lostText": "There was one pilot on the night shift. There was only ever going to be one try."
+  },
+  "rift": {
+    "position": {
+      "x": 0,
+      "y": 72,
+      "z": 46
+    },
+    "radius": 16
+  },
+  "defend": {
+    "name": "He-3 reactor",
+    "position": {
+      "x": 0,
+      "y": 15,
+      "z": 0
+    },
+    "radius": 18,
+    "hull": 900,
+    "lostText": "The reactor field went down, and the yard went with it. Nobody saw the rift close."
+  },
+  "steps": [
+    {
+      "id": "night-shift",
+      "stage": "flight",
+      "title": "Station 33 · Night shift · 03:12",
+      "text": "Thirty-three years we have pulled helium out of this crater. Nothing ever happens on the night shift.",
+      "shot": {
+        "from": {
+          "x": 74,
+          "y": 34,
+          "z": -150
+        },
+        "to": {
+          "x": 52,
+          "y": 20,
+          "z": -104
+        },
+        "lookAt": {
+          "x": -6,
+          "y": 8,
+          "z": 0
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 9,
+          "z": 0
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 7
+      }
+    },
+    {
+      "id": "rising-dust",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "Control to yard, is anyone else seeing this? The dust is falling up.",
+      "rift": "stir",
+      "shot": {
+        "from": {
+          "x": -27,
+          "y": 3.4,
+          "z": -49
+        },
+        "to": {
+          "x": -22,
+          "y": 4.2,
+          "z": -43
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 11,
+          "z": 0
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 58,
+          "z": 38
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 6
+      }
+    },
+    {
+      "id": "the-rift",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "That is not a shadow. There is nothing up there to cast one.",
+      "rift": "open",
+      "shot": {
+        "from": {
+          "x": -20,
+          "y": 4.6,
+          "z": -66
+        },
+        "to": {
+          "x": -12,
+          "y": 4.2,
+          "z": -54
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 44,
+          "z": 20
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 64,
+          "z": 44
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 8
+      }
+    },
+    {
+      "id": "arrivals",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "Contacts. They did not come from anywhere. They came out of it.",
+      "arrivals": {
+        "ship": "ship.raider",
+        "count": 2
+      },
+      "shot": {
+        "from": {
+          "x": 26,
+          "y": 34,
+          "z": -22
+        },
+        "to": {
+          "x": 23,
+          "y": 33,
+          "z": -26
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 66,
+          "z": 44
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5.5
+      }
+    },
+    {
+      "id": "face-to-face",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "No markings. No windows. Control, I think it is looking at me.",
+      "arrivals": {
+        "ship": "ship.raider",
+        "count": 3,
+        "to": {
+          "x": -6,
+          "y": 44,
+          "z": -44
+        },
+        "sec": 10,
+        "headStart": 2.6
+      },
+      "shot": {
+        "from": {
+          "x": 3.4,
+          "y": 0.7,
+          "z": 8.6
+        },
+        "to": {
+          "x": -3.8,
+          "y": 1.5,
+          "z": 5.2
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 0,
+          "z": 1.4
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 0.1,
+          "z": 0.2
+        },
+        "ride": true,
+        "fov": 30,
+        "fovTo": 24
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4.5
+      }
+    },
+    {
+      "id": "scramble",
+      "stage": "flight",
+      "title": "Launch bay · 03:13",
+      "text": "Everyone else, get below. Pilot, you are all we have. Go.",
+      "sound": "sounds/sfx/base_alarm.mp3",
+      "shot": {
+        "from": {
+          "x": -2.6,
+          "y": 9.4,
+          "z": -211
+        },
+        "to": {
+          "x": -2.0,
+          "y": 8.9,
+          "z": -211.6
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 8.2,
+          "z": -214
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4.5
+      }
+    },
+    {
+      "id": "launch",
+      "stage": "flight",
+      "title": "SCRAMBLE",
+      "text": "Doors are open. Hold on to something.",
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 1",
+          "at": {
+            "x": 34,
+            "y": 40,
+            "z": -30
+          }
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 2",
+          "at": {
+            "x": -36,
+            "y": 44,
+            "z": 6
+          }
+        }
+      ],
+      "condition": {
+        "kind": "launched"
+      }
+    },
+    {
+      "id": "intercept",
+      "stage": "flight",
+      "title": "INTERCEPT",
+      "text": "They are cutting into the reactor field. Straight down the lane, as fast as she goes.",
+      "hint": "Drag the throttle on the right — or hold W.",
+      "highlight": "throttle",
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4.5
+      }
+    },
+    {
+      "id": "take-aim",
+      "stage": "flight",
+      "title": "TAKE AIM",
+      "text": "Follow the red markers. Put your nose on one and keep it there until the reticle closes.",
+      "hint": "Steer with the RIGHT mouse button — or one finger anywhere on the view.",
+      "highlight": "reticle",
+      "condition": {
+        "kind": "lock-acquired"
+      }
+    },
+    {
+      "id": "weapons-free",
+      "stage": "flight",
+      "title": "WEAPONS FREE",
+      "text": "Hold the laser on it. The missile goes where the lock is.",
+      "hint": "Hold a weapon button — or SPACE.",
+      "highlight": "fire",
+      "condition": {
+        "kind": "kill",
+        "target": "any"
+      },
+      "holdMs": 900
+    },
+    {
+      "id": "clear-the-yard",
+      "stage": "flight",
+      "title": "CLEAR THE YARD",
+      "text": "It breaks like anything else. Three more coming through, get them off the reactor.",
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 3"
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 4"
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 5"
+        }
+      ],
+      "condition": {
+        "kind": "wave-cleared"
+      },
+      "holdMs": 1500
+    },
+    {
+      "id": "patch-up",
+      "stage": "flight",
+      "title": "PATCH UP",
+      "text": "Lit rings, out past the yard. Fly through one and the arms will close up your hull. Give it a moment between visits.",
+      "hint": "Repair gates are the plus signs on the radar.",
+      "highlight": "minimap",
+      "condition": {
+        "kind": "dwell",
+        "seconds": 8
+      }
+    },
+    {
+      "id": "still-open",
+      "stage": "flight",
+      "title": "STILL OPEN",
+      "text": "It is not closing. The needles down here have all swung round to point at it.",
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4.5
+      }
+    },
+    {
+      "id": "wider",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "Oh no. It is getting wider.",
+      "rift": "swell",
+      "shot": {
+        "from": {
+          "x": 30,
+          "y": 5,
+          "z": -52
+        },
+        "to": {
+          "x": 26,
+          "y": 4.4,
+          "z": -47
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 60,
+          "z": 40
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 72,
+          "z": 46
+        },
+        "fov": 48,
+        "fovTo": 40
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5
+      }
+    },
+    {
+      "id": "the-big-one",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "Something is pushing through. Something big.",
+      "arrivals": {
+        "ship": "ship.gunship",
+        "count": 1,
+        "to": {
+          "x": 0,
+          "y": 64,
+          "z": -26
+        },
+        "sec": 9,
+        "headStart": 1
+      },
+      "shot": {
+        "from": {
+          "x": -13,
+          "y": 48,
+          "z": -14
+        },
+        "to": {
+          "x": -7,
+          "y": 45,
+          "z": -36
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 72,
+          "z": 40
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 63,
+          "z": -12
+        },
+        "fov": 54,
+        "fovTo": 60
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 7.5
+      }
+    },
+    {
+      "id": "the-eye",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "That is not a ship. That is an eye.",
+      "arrivals": {
+        "ship": "ship.gunship",
+        "count": 1,
+        "to": {
+          "x": 0,
+          "y": 64,
+          "z": -26
+        },
+        "sec": 16,
+        "headStart": 8
+      },
+      "shot": {
+        "from": {
+          "x": 9,
+          "y": -1.5,
+          "z": 25
+        },
+        "to": {
+          "x": 2.4,
+          "y": -4.1,
+          "z": 21.5
+        },
+        "lookAt": {
+          "x": 0,
+          "y": -2.5,
+          "z": 12
+        },
+        "lookTo": {
+          "x": 0,
+          "y": -3.3,
+          "z": 14.8
+        },
+        "ride": true,
+        "fov": 36,
+        "fovTo": 23
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5
+      }
+    },
+    {
+      "id": "the-gunship",
+      "stage": "flight",
+      "title": "BRING IT DOWN",
+      "text": "Everything it has is pointed at the reactor. Get behind it, stay out of the way of that eye.",
+      "wave": [
+        {
+          "role": "boss",
+          "ship": "ship.gunship",
+          "profile": "bot.gunship",
+          "fitting": [
+            "module.beamlaser-mk1",
+            "module.beamlaser-mk1",
+            "module.missile-mk1",
+            "module.missile-mk1",
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 33",
+          "at": {
+            "x": 0,
+            "y": 64,
+            "z": -26
+          }
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 6"
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 7"
+        }
+      ],
+      "condition": {
+        "kind": "kill",
+        "target": "boss"
+      },
+      "holdMs": 3600
+    },
+    {
+      "id": "collapse",
+      "stage": "flight",
+      "title": "Reactor yard · 03:13",
+      "text": "It is closing. No. Something is closing it.",
+      "rift": "shut",
+      "shot": {
+        "from": {
+          "x": -14,
+          "y": 5,
+          "z": -56
+        },
+        "to": {
+          "x": -24,
+          "y": 8,
+          "z": -68
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 66,
+          "z": 45
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 6
+      }
+    },
+    {
+      "id": "again",
+      "stage": "flight",
+      "title": "Station 33 · Night shift · 03:12",
+      "text": "Station 33 to anyone listening. We are still here. The clock in the reactor hall says it is 03:12 again.",
+      "shot": {
+        "from": {
+          "x": 52,
+          "y": 20,
+          "z": -104
+        },
+        "to": {
+          "x": 74,
+          "y": 34,
+          "z": -150
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 9,
+          "z": 0
+        },
+        "lookTo": {
+          "x": -6,
+          "y": 8,
+          "z": 0
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 8
+      }
+    }
+  ]
+}

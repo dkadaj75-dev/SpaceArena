@@ -176,6 +176,15 @@ describe("ship model preloading", () => {
     expect(ensureModel.mock.results.every((result) => result.type === "return")).toBe(true);
   });
 
+  it("asks only for the hulls a scripted match can show", async () => {
+    const ships = ["a", "b", "c"].map((name) => ({ id: `ship.${name}`, render: { recipe: "procedural.brawler", model: `ships/${name}.glb` } }));
+    const configs = { get: () => undefined, getAll: (type: string) => (type === "ship" ? ships : []) } as unknown as ConfigService;
+    const ensureModel = vi.fn(async (_render: { model?: string }) => null);
+    const assets = { ensureModel } as unknown as AssetRegistry;
+    await preloadMatchModels(assets, configs, "arena.none", undefined, undefined, new Set(["ship.b"])).all;
+    expect(ensureModel.mock.calls.map(([render]) => render.model)).toEqual(["ships/b.glb"]);
+  });
+
   it("preloads match hulls, module cosmetics, asteroids, and arena prop LODs", async () => {
     const arenaConfig = {
       ...arena([FIXTURE_ROCK_A.id]),

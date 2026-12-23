@@ -48,6 +48,7 @@ function wireState(): Record<string, unknown> {
         carrierEntityId: 42, dropRemaining: 0,
       },
     },
+    repairGates: { "0": { patientEntityId: -1, charge: 255 } },
   };
 }
 

@@ -1,5 +1,9 @@
 # Open Ship Hangar — CTF spawn asset prompt pack
 
+> **Superseded (2026-12-22).** The launch bays are now modelled in `tools/arena-kit/props.py`
+> (`prop.launch-bay-*`, `prop.launch-hall-*`), one bay per pad. This pack is kept for the reasoning
+> behind its dimensions; some files it names are only in git history now.
+
 This pack is for one **open** static hangar prop, `prop.open-ship-hangar`, to be placed once at each CTF base. It is deliberately a visual-only prop in the initial registration stub: the present prop collision format is an embedded triangle mesh, and a closed/approximate collision shell would be unsafe around spawn points. Add collision only after exporting a deliberately open collision mesh whose mouth and departure volume contain no triangles.
 
 ## Hard constraints and derived dimensions

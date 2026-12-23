@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Color3,
+  Color4,
   DirectionalLight,
   FreeCamera,
   GlowLayer,
@@ -937,10 +938,50 @@ describe("SceneBuilder props and authored box bounds", () => {
     expect(instance.rotation.asArray()).toEqual([0.2, 0.3, 0.4]);
     expect(instance.scaling.asArray()).toEqual([2, 2, 2]);
     expect(instance.getChildMeshes().every((mesh) => mesh.isPickable === false)).toBe(true);
-    expect(instance.getChildMeshes().every((mesh) => !(scene.effectLayers[0] as GlowLayer).hasMesh(mesh))).toBe(true);
     expect(scene.transformNodes.filter((node) => node.name.startsWith("prop.")).length).toBe(1);
     builder.setVisible(false);
     expect(builder.staticsFrozen).toBe(false);
+    builder.dispose();
+  });
+
+  it("shows props that were placed while the arena was hidden", async () => {
+    vi.spyOn(SceneLoader, "ImportMeshAsync").mockImplementation(() => {
+      const part = MeshBuilder.CreateBox("propPart", { size: 1 }, scene);
+      return Promise.resolve({ meshes: [part] } as unknown as ISceneLoaderAsyncResult);
+    });
+    expect(
+      configs.replace({
+        id: "prop.wall",
+        type: "prop",
+        version: 1,
+        name: "Wall",
+        category: "structure",
+        impactDamage: 0,
+        render: { recipe: "model.static", model: "props/wall-hidden.glb" },
+      }).ok,
+    ).toBe(true);
+    expect(
+      configs.replace({ ...ARENA, propPlacements: [{ propId: "prop.wall", position: { x: 4, z: 6 } }] }).ok,
+    ).toBe(true);
+    const placed = () => scene.transformNodes.find((node) => node.name.startsWith("prop.0"));
+    const builder = new SceneBuilder(scene, configs, bus, quality());
+    builder.buildArena("arena.test");
+    await vi.waitFor(() => expect(placed()).toBeDefined());
+
+    // Back in the menu, the player picks another quality: the arena is rebuilt out of sight.
+    builder.setVisible(false);
+    const before = placed();
+    const next = quality();
+    builder.setQuality({ ...next, scene: { ...next.scene, starfieldPoints: next.scene.starfieldPoints + 1 } });
+    await vi.waitFor(() => {
+      expect(placed()).toBeDefined();
+      expect(placed()).not.toBe(before);
+    });
+    expect(placed()!.isEnabled()).toBe(false);
+
+    builder.setVisible(true);
+    expect(placed()!.isEnabled()).toBe(true);
+    expect(placed()!.getChildMeshes().every((mesh) => mesh.isEnabled())).toBe(true);
     builder.dispose();
   });
 
@@ -1006,6 +1047,19 @@ describe("SceneBuilder props and authored box bounds", () => {
     expect(propMesh?.subMeshes?.length).toBeGreaterThan(0);
     const compiledDefines = scene.getMeshByName("riftChunk")?.subMeshes?.[0]?.effect?.defines;
     expect(String(compiledDefines)).toContain("#define VERTEXCOLOR");
+
+    // Lamplight painted on the ground lights it, but only a real lamp gets a halo.
+    const lamp = new PBRMaterial("LAMP", scene);
+    lamp.emissiveIntensity = 0.5;
+    const halo = (on: PBRMaterial): number[] => {
+      on.emissiveColor = Color3.White();
+      const color = new Color4();
+      const mesh = propMesh as unknown as Mesh;
+      (scene.effectLayers[0] as GlowLayer).customEmissiveColorSelector(mesh, mesh.subMeshes[0]!, on, color);
+      return color.asArray();
+    };
+    expect(halo(material)).toEqual([0, 0, 0, 1]);
+    expect(halo(lamp)).toEqual([0.5, 0.5, 0.5, 1]);
     builder.dispose();
   });
 

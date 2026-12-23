@@ -1,0 +1,533 @@
+{
+  "id": "ship.raider",
+  "type": "ship",
+  "version": 1,
+  "name": "Raider",
+  "class": "light",
+  "playable": false,
+  "core": {
+    "hull": {
+      "base": 44,
+      "resists": {
+        "kinetic": 0,
+        "energy": 0
+      }
+    },
+    "combat": {
+      "damageOutput": {
+        "energy": 0.45
+      }
+    },
+    "engine": {
+      "nominalSpeed": 28,
+      "accel": 18,
+      "turnRate": 2.6
+    },
+    "recharge": {
+      "multiplier": 1
+    },
+    "energyStore": {
+      "multiplier": 1
+    },
+    "power": {
+      "capacity": 10
+    },
+    "efficiency": {
+      "energyDraw": 1
+    },
+    "sensors": {
+      "lockRange": 195,
+      "lockTimeSec": 1.4,
+      "coneDeg": 80
+    }
+  },
+  "upgradeTracks": {
+    "hull": "upgrade.hull-std",
+    "engine": "upgrade.engine-std",
+    "energy": "upgrade.energy-std"
+  },
+  "sockets": [
+    {
+      "id": "hp-wing-l",
+      "transform": {
+        "pos": [
+          -0.3315,
+          -0.2392,
+          1.3926
+        ]
+      },
+      "kind": "hardpoint",
+      "accepts": [
+        "laser",
+        "kinetic",
+        "missile",
+        "shield",
+        "disruptor",
+        "repair"
+      ]
+    },
+    {
+      "id": "hp-wing-r",
+      "transform": {
+        "pos": [
+          0.3315,
+          -0.2392,
+          1.3926
+        ]
+      },
+      "kind": "hardpoint",
+      "accepts": [
+        "laser",
+        "kinetic",
+        "missile",
+        "shield",
+        "disruptor",
+        "repair"
+      ]
+    },
+    {
+      "id": "in-engine",
+      "transform": {
+        "pos": [
+          0,
+          -0.0737,
+          -1.85
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "engine"
+      ]
+    },
+    {
+      "id": "in-generator",
+      "transform": {
+        "pos": [
+          0,
+          0.2105,
+          0.2105
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "generator"
+      ]
+    },
+    {
+      "id": "in-hull",
+      "transform": {
+        "pos": [
+          0.35,
+          0.05,
+          -0.4
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "hull"
+      ]
+    },
+    {
+      "id": "in-countermeasure",
+      "transform": {
+        "pos": [
+          -0.35,
+          0.05,
+          -0.4
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "countermeasure"
+      ]
+    },
+    {
+      "id": "in-sensors",
+      "transform": {
+        "pos": [
+          0,
+          0.24,
+          0.95
+        ]
+      },
+      "kind": "internal",
+      "accepts": [
+        "sensors"
+      ]
+    },
+    {
+      "id": "eng-l",
+      "transform": {
+        "pos": [
+          -0.06,
+          -0.0237,
+          -2.0517
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "kind": "emitter",
+      "effect": "fx.engine-trail",
+      "bindings": [
+        {
+          "source": "throttle",
+          "param": "emitRate",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0
+            ],
+            [
+              0.4,
+              50
+            ],
+            [
+              1,
+              90
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-r",
+      "transform": {
+        "pos": [
+          0.06,
+          -0.0237,
+          -2.0517
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "kind": "emitter",
+      "effect": "fx.engine-trail",
+      "bindings": [
+        {
+          "source": "throttle",
+          "param": "emitRate",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              0
+            ],
+            [
+              0.4,
+              50
+            ],
+            [
+              1,
+              90
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smoke-hull",
+      "transform": {
+        "pos": [
+          0.2105,
+          0.1579,
+          0.3158
+        ]
+      },
+      "kind": "emitter",
+      "effect": "fx.damage-smoke",
+      "bindings": [
+        {
+          "source": "hullFraction",
+          "param": "emitRate",
+          "curve": [
+            [
+              1,
+              0
+            ],
+            [
+              0.5,
+              0
+            ],
+            [
+              0.2,
+              60
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "boost-plume",
+      "transform": {
+        "pos": [
+          0,
+          -0.0237,
+          -2.1
+        ]
+      },
+      "kind": "emitter",
+      "effect": "fx.boost-trail",
+      "bindings": [
+        {
+          "source": "boostActive",
+          "param": "emitRate",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              60
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "slow-arcs",
+      "transform": {
+        "pos": [
+          0,
+          0.28,
+          0.1
+        ]
+      },
+      "kind": "emitter",
+      "effect": "fx.tether-drag",
+      "bindings": [
+        {
+          "source": "slowed",
+          "param": "emitRate",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              20
+            ],
+            [
+              1,
+              70
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "defaultFitting": [
+    "module.laser-mk1",
+    "module.laser-mk1",
+    "module.engine-earth-eng1",
+    "module.generator-earth-eng1",
+    "module.alloy-earth-p1",
+    "module.countermeasure-flare",
+    "module.sensors-common-mk1"
+  ],
+  "render": {
+    "recipe": "procedural.arrowhead",
+    "palette": {
+      "primary": "#3a8f7a",
+      "accent": "#6ff2c8"
+    },
+    "model": "ships/talon_light_lod0.glb",
+    "modelScale": 0.663,
+    "modelRotationY": 0,
+    "lods": [
+      {
+        "model": "ships/talon_light_lod1.glb",
+        "distance": 40
+      },
+      {
+        "model": "ships/talon_light_lod2.glb",
+        "distance": 90
+      }
+    ],
+    "exhaust": {
+      "preset": "ion",
+      "nozzles": [
+        {
+          "pos": [
+            0.0,
+            -0.0237,
+            -2.0517
+          ],
+          "radius": 0.1359,
+          "length": 1.7901
+        }
+      ]
+    },
+    "landingGear": "ships/talon_light_gear.glb",
+    "breakup": {
+      "model": "ships/talon_light_parts.glb",
+      "parts": [
+        {
+          "name": "Belly",
+          "offset": [
+            0.0,
+            -0.7624,
+            0.0
+          ]
+        },
+        {
+          "name": "Carapace",
+          "offset": [
+            0.0,
+            1.1271,
+            0.0
+          ]
+        },
+        {
+          "name": "Core",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "DorsalSpine",
+          "offset": [
+            0.0,
+            0.5304,
+            0.0
+          ]
+        },
+        {
+          "name": "Flank",
+          "offset": [
+            0.0,
+            -0.2321,
+            -0.0663
+          ]
+        },
+        {
+          "name": "FrameRails",
+          "offset": [
+            0.0,
+            0.8288,
+            0.0
+          ]
+        },
+        {
+          "name": "Hardpoint_L",
+          "offset": [
+            -0.4641,
+            -0.5635,
+            0.7956
+          ]
+        },
+        {
+          "name": "Hardpoint_R",
+          "offset": [
+            0.4641,
+            -0.5635,
+            0.7956
+          ]
+        },
+        {
+          "name": "RearDeck",
+          "offset": [
+            0.0,
+            0.7293,
+            -0.5967
+          ]
+        },
+        {
+          "name": "SideCowl",
+          "offset": [
+            0.0,
+            0.5635,
+            0.8619
+          ]
+        },
+        {
+          "name": "Skids",
+          "offset": [
+            0.0,
+            -1.1603,
+            0.0
+          ]
+        },
+        {
+          "name": "Thruster",
+          "offset": [
+            0.0,
+            0.0,
+            -0.9945
+          ]
+        },
+        {
+          "name": "Wing_L",
+          "offset": [
+            -0.7293,
+            0.1658,
+            0.0
+          ]
+        },
+        {
+          "name": "Wing_R",
+          "offset": [
+            0.7293,
+            0.1658,
+            0.0
+          ]
+        },
+        {
+          "name": "WingMech_L",
+          "offset": [
+            -0.7293,
+            -0.1658,
+            0.0
+          ]
+        },
+        {
+          "name": "WingMech_R",
+          "offset": [
+            0.7293,
+            -0.1658,
+            0.0
+          ]
+        }
+      ]
+    },
+    "emissiveGlow": {
+      "material": "ALIEN_INTERCEPTOR_ENGINE_GLOW",
+      "source": "throttle"
+    }
+  },
+  "skin": {
+    "body": [
+      "ALIEN_INTERCEPTOR_SKIN"
+    ],
+    "propulsion": [
+      "eng-l",
+      "eng-r",
+      "boost-plume"
+    ],
+    "emissive": [
+      "ALIEN_INTERCEPTOR_ENGINE_GLOW"
+    ]
+  },
+  "collider": {
+    "shape": "circle",
+    "radius": 1.4
+  }
+}

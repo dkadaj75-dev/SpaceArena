@@ -5,16 +5,20 @@ import {
   Vector3,
   type AbstractMesh,
   type InstancedMesh,
+  type Material,
+  type Mesh,
   type Observer,
   type Scene,
 } from "@babylonjs/core";
 import { designTokenCssVars } from "../themeTokens.js";
 import {
   createLogger,
+  playerShips,
   type ConfigService,
   type HardpointMap,
   type ModuleConfig,
   type ModuleSnapshot,
+  type PropConfig,
   type ShipConfig,
   type ShipSnapshot,
   type ThemeConfig,
@@ -22,7 +26,7 @@ import {
   type UpgradeLevels,
   type UpgradeTrackName,
 } from "@space-arena/shared";
-import { AssetRegistry } from "../../core/AssetRegistry.js";
+import { AssetRegistry, type ModelMaster } from "../../core/AssetRegistry.js";
 import { ModelLoadQueue } from "../../core/modelLoadQueue.js";
 import type { AuthService } from "../../core/AuthService.js";
 import { HangarApi, HangarApiError, HangarRefreshScope, type ApiModule, type ApiShip } from "../HangarApi.js";
@@ -46,7 +50,9 @@ import { buyAndEquipSkin, hangarSkinEntries, type HangarSkinEntry } from "../han
 import { cosmeticById } from "../cosmetics.js";
 import { ShipPaintBank } from "../shipPaint.js";
 import { SwipeWatcher, wrapIndex } from "../hangarSwipe.js";
-import { HangarBay } from "./HangarBay.js";
+import { contentUrl } from "../skinTexture.js";
+import { hangLandingGear, loadLandingGear } from "../landingGear.js";
+import { HANGAR_LIFT_PROP, HANGAR_ROOM_PROP, HANGAR_ROOM_REACH, HangarBay } from "./HangarBay.js";
 import { swapFrame, SWAP_DISTANCE_RADII, SWAP_DURATION_SEC } from "../shipSwap.js";
 import { juiceSettingsOf } from "../juice/juiceSettings.js";
 import { framingRadius, isLandscape, stageAspect, stageViewport, STAGE_FRACTION } from "../hangarLayout.js";
@@ -321,6 +327,10 @@ export class Hangar {
   private error = "";
 
   private previewInstance: InstancedMesh | null = null;
+  /** The staged hull's landing gear: it is parked, so the legs are down. */
+  private previewGear: Mesh | null = null;
+  /** The lowest point the staged ship stands on, below its own centre. */
+  private footing = 0;
   /** Painted hull masters for the staged preview (contract §5). */
   private readonly paint: ShipPaintBank;
   private readonly unsubscribeOwnership: (() => void) | null = null;
@@ -515,7 +525,7 @@ export class Hangar {
     );
     parent.append(this.root);
 
-    this.ships = [...this.configs.getAll<ShipConfig>("ship")].sort((a, b) => a.id.localeCompare(b.id));
+    this.ships = playerShips(this.configs).sort((a, b) => a.id.localeCompare(b.id));
 
     this.unsubscribeAuth = this.auth.onChange(() => {
       if (this.root.style.display !== "none") void this.refreshFromServer();
@@ -762,12 +772,7 @@ export class Hangar {
     // (found via live smoke test — a match started right after visiting
     // Hangar still had the Hangar preview's particle systems in `scene.particleSystems`).
     // `show()` unconditionally calls `rebuildPreview()`, so nothing is lost.
-    this.previewRig?.dispose();
-    this.previewRig = null;
-    this.previewInstance?.dispose();
-    this.previewInstance = null;
-    this.lockedPreview?.dispose(false, false);
-    this.lockedPreview = null;
+    this.clearStagedShip();
     this.bay?.dispose();
     this.bay = null;
     this.bayRadius = 0;
@@ -855,14 +860,38 @@ export class Hangar {
 
   // --- 3D preview -----------------------------------------------------------
 
-  private rebuildPreview(): void {
-    this.resetIdlePreview();
+  private clearStagedShip(): void {
     this.previewRig?.dispose();
     this.previewRig = null;
     this.previewInstance?.dispose();
     this.previewInstance = null;
     this.lockedPreview?.dispose(false, false);
     this.lockedPreview = null;
+    this.previewGear?.dispose(false, false);
+    this.previewGear = null;
+  }
+
+  /** Put the staged ship on its feet: legs down, and the lift's deck raised to meet them. */
+  private deployGear(ship: ShipConfig, hull: Mesh, silhouette?: Material): void {
+    const staged = this.previewInstance ?? this.lockedPreview;
+    this.standOn(hull);
+    void loadLandingGear(this.assets, ship.render).then((gear) => {
+      // The carousel may have moved on while the legs were loading.
+      if (!gear || !staged || staged !== (this.previewInstance ?? this.lockedPreview)) return;
+      this.previewGear = hangLandingGear(gear, hull, this.shipPivot, silhouette);
+      this.bay?.addShadowCaster(this.previewGear);
+      this.standOn(gear);
+    });
+  }
+
+  private standOn(lowest: Mesh): void {
+    this.footing = lowest.getBoundingInfo().boundingBox.minimum.y;
+    this.bay?.standAt(this.footing);
+  }
+
+  private rebuildPreview(): void {
+    this.resetIdlePreview();
+    this.clearStagedShip();
 
     const ship = this.currentShip();
     if (!ship) return;
@@ -912,6 +941,8 @@ export class Hangar {
         const mat = this.lockedShipMaterial();
         for (const mesh of [clone, ...clone.getChildMeshes(false)]) mesh.material = mat;
         this.lockedPreview = clone;
+        this.bay?.addShadowCaster(clone);
+        this.deployGear(ship, master, mat);
       }
       // No socket rig and no idle modules: there is no fitting to show yet.
       this.idleModules = [];
@@ -924,6 +955,10 @@ export class Hangar {
     instance.parent = this.shipPivot;
     instance.position.setAll(0);
     this.previewInstance = instance;
+    // A refit replaces the hull and leaves the room standing, so the room has to
+    // be told about the new one or the ship loses its shadow.
+    this.bay?.addShadowCaster(instance);
+    this.deployGear(ship, master);
 
     const fittedModuleIds = fittedModuleIdsOf(this.slots);
     this.previewRig = new ShipSocketRig(
@@ -950,19 +985,28 @@ export class Hangar {
   }
 
   /**
-   * (Re)build the bay around a hull of `hullRadius`. Rebuilt rather than scaled
-   * because the walls, pillars and lamp ranges are all derived from the pad
-   * size — a light hull and a heavy one want a differently proportioned room,
-   * not the same room stretched.
+   * (Re)build the bay around a hull of `hullRadius`: the room and every lamp's
+   * reach are sized from the pad, so each hull fills its berth the same way.
    */
   private rebuildBay(hullRadius: number): void {
     const padRadius = Math.max(4, hullRadius * 2.1);
     if (this.bay && Math.abs(this.bayRadius - padRadius) < 0.01) return;
     this.bay?.dispose();
     this.bayRadius = padRadius;
-    this.bay = new HangarBay(this.scene, this.stageRoot, { padRadius });
+    const model = (prop: string): Promise<ModelMaster | null> | undefined => {
+      const render = this.configs.get<PropConfig>("prop", prop)?.render;
+      return render && this.assets.ensureModel(render, { mergeParts: false });
+    };
+    this.bay = new HangarBay(this.scene, this.stageRoot, {
+      padRadius,
+      room: model(HANGAR_ROOM_PROP),
+      lift: model(HANGAR_LIFT_PROP),
+      reflections: contentUrl("props/textures/kit/hangar"),
+    });
     const hull = this.previewInstance ?? this.lockedPreview;
     if (hull) this.bay.addShadowCaster(hull);
+    if (this.previewGear) this.bay.addShadowCaster(this.previewGear);
+    this.bay.standAt(this.footing);
   }
 
   /** The shared black translucent material every locked hull is painted with. */
@@ -1029,7 +1073,8 @@ export class Hangar {
     this.focus.copyFrom(bounds.centerWorld).subtractInPlace(this.shipPivot.position);
     this.rebuildBay(bounds.radius);
     const radius = framingRadius(bounds.radiusWorld, this.camera.camera.fov, aspect);
-    this.camera.setStageRadiusRange(radius * 0.35, radius * 2.5);
+    // Zoom out stops short of the towers and walls: from behind them there is no ship.
+    this.camera.setStageRadiusRange(radius * 0.35, Math.min(radius * 2.5, this.bayRadius * HANGAR_ROOM_REACH));
     this.camera.stageAt(this.focus, radius, this.camera.camera.alpha, this.camera.camera.beta);
   }
 
@@ -1205,7 +1250,10 @@ export class Hangar {
 
   private setPreviewVisibility(v: number): void {
     if (this.previewInstance) this.previewInstance.visibility = v;
-    if (this.lockedPreview) this.lockedPreview.visibility = v;
+    if (this.lockedPreview) {
+      this.lockedPreview.visibility = v;
+      if (this.previewGear) this.previewGear.visibility = v;
+    }
   }
 
   /**
@@ -2295,8 +2343,6 @@ export class Hangar {
     this.hide();
     this.clearSwapGuard();
     this.unsubscribeAuth();
-    this.previewRig?.dispose();
-    this.previewInstance?.dispose();
     this.lockedMaterial?.dispose();
     this.lockedMaterial = null;
     this.unsubscribeOwnership?.();
@@ -2612,6 +2658,9 @@ const HANGAR_CSS = `
   align-items: center;
   gap: 10px;
   max-width: calc(100% - 32px);
+  /* The deck behind it is brightly lit: the words need their own dark. */
+  padding: 5px 9px;
+  background: rgba(5, 9, 18, .72);
   pointer-events: none;
 }
 .hangar-ship-name { font-family: var(--hg-mono); font-size: 10px; letter-spacing: .2em; color: var(--hg-text); text-shadow: 0 1px 3px #000; white-space: nowrap; }

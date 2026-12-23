@@ -1,4 +1,4 @@
-import type { ConfigService, ModuleConfig, ShipConfig } from "@space-arena/shared";
+import { playerShips, type ConfigService, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
 import type { OwnershipStore } from "./ownershipStore.js";
 import { moduleStats } from "./moduleSummary.js";
 import {
@@ -241,5 +241,5 @@ export function equipHint(entry: PaintEntry): string {
 }
 
 function sortedShips(configs: Pick<ConfigService, "getAll">): ShipConfig[] {
-  return [...configs.getAll<ShipConfig>("ship")].sort((a, b) => a.id.localeCompare(b.id));
+  return playerShips(configs).sort((a, b) => a.id.localeCompare(b.id));
 }

@@ -1,8 +1,10 @@
 import {
   angleDelta,
   createLogger,
+  isMission,
   type ConfigService,
   type EntityId,
+  type GamemodeConfig,
   type ModuleConfig,
   type SimEvent,
   type Snapshot,
@@ -32,10 +34,12 @@ export interface TutorialStepView {
   stage: TutorialStage;
   /** True ⇒ the mark shows its confirm button (see `needsAcknowledgement`). */
   confirmable: boolean;
+  /** True ⇒ `text` is a subtitle over a camera shot, not a coach mark. */
+  cinematic: boolean;
 }
 
-/** How a run ended. Both outcomes persist completion — a skip is still a decision. */
-export type TutorialOutcome = "completed" | "skipped";
+/** How a run ended. `failed` is a mission's alone: what it was defending is gone. */
+export type TutorialOutcome = "completed" | "skipped" | "failed";
 
 /**
  * Everything the director cannot do for itself. Injected rather than imported so
@@ -48,7 +52,19 @@ export interface TutorialHost {
   present(view: TutorialStepView | null): void;
   /** Run ended. The host clears its director and raises the completion toast. */
   finish(outcome: TutorialOutcome, config: TutorialConfig): void;
+  /**
+   * A mission step begins in a live match: play its camera shot, move its rift.
+   * `cut` ⇒ the step is being skipped over, so only what it leaves changed matters.
+   */
+  stage?(step: TutorialStep, cut: boolean): void;
 }
+
+/** Once the boss is gone the rest of its wave follows: ms until the first, and between two. */
+const SCUTTLE_DELAY_MS = 700;
+const SCUTTLE_GAP_MS = 450;
+
+/** How far inside the rift's surface a wave starts, as a share of its radius. */
+const RIFT_SPAWN_RING = 0.45;
 
 /**
  * Walks a {@link TutorialConfig}: shows the current step, watches the world for
@@ -68,8 +84,22 @@ export class TutorialDirector {
   private index = -1;
   private signals: MutableStepSignals = emptySignals();
   private session: GameSession | null = null;
-  /** Sim ids of the actors this run has spawned, by role. */
-  private readonly actors = new Map<TutorialActorRole, EntityId>();
+  /** Living actors this run has spawned. */
+  private readonly actors = new Map<EntityId, TutorialActorRole>();
+  private spawned = 0;
+  /** The current step was entered before there was a match to act on. */
+  private unstaged = false;
+  /** What a mission defends, once it is in the arena. */
+  defendId: EntityId | null = null;
+  /** The ship the mission turns on, while it lives. */
+  bossId: EntityId | null = null;
+  /** A mission failed because its pilot was shot down. */
+  downed = false;
+  /** Ships about to go the way of the boss. */
+  private doomed: { id: EntityId; inMs: number }[] = [];
+  /** Actors destroyed, and seconds spent flying: the mission's score. */
+  kills = 0;
+  flightSec = 0;
   /** `holdMs` left to run on a step whose condition has already fired. */
   private holdRemainingMs = 0;
   private awaitingHold = false;
@@ -106,6 +136,14 @@ export class TutorialDirector {
    */
   attachMatch(session: GameSession | null): void {
     this.session = session;
+    if (!session || this.finished) return;
+    const { defend } = this.config;
+    if (defend) this.defendId = session.spawnStructure(defend.name, defend.position, defend.radius, defend.hull);
+    const step = this.currentStep;
+    if (!this.unstaged || !step) return;
+    // Said again: whoever draws a mission's shots only exists once its match does.
+    this.host.present(this.viewOf(step, this.index));
+    this.act(step);
   }
 
   /**
@@ -118,11 +156,15 @@ export class TutorialDirector {
    */
   update(dtMs: number, cur?: Snapshot, prev?: Snapshot): void {
     if (this.finished || this.index < 0) return;
-    this.signals.elapsedSec += dtMs / 1000;
     const step = this.currentStep;
-    if (!step) return;
+    // A shot must not play itself out behind the loading screen.
+    if (!step || (step.shot && this.unstaged)) return;
+    this.signals.elapsedSec += dtMs / 1000;
+    if (this.session && !step.shot) this.flightSec += dtMs / 1000;
 
     if (this.session && cur && prev) this.sampleShip(cur, prev);
+    this.scuttle(dtMs);
+    this.signals.noneLeft = this.spawned > 0 && this.actors.size === 0;
 
     if (this.awaitingHold) {
       this.holdRemainingMs -= dtMs;
@@ -144,7 +186,9 @@ export class TutorialDirector {
     if (!session) return;
     const ship = findShip(cur, session.playerId);
     if (!ship) return;
-    this.signals.throttle = Math.max(this.signals.throttle, ship.throttle);
+    this.signals.launched = cur.phase === "live" && !ship.launchLocked;
+    // On the launch rail the sim holds the throttle open; that is not the pilot's doing.
+    if (!ship.launchLocked) this.signals.throttle = Math.max(this.signals.throttle, ship.throttle);
     const before = findShip(prev, session.playerId);
     if (before && before !== ship) {
       this.signals.turned +=
@@ -175,11 +219,32 @@ export class TutorialDirector {
           }
           break;
         case "entityDestroyed": {
-          const role = this.roleOf(ev.entityId);
-          if (role) this.signals.killed.add(role);
-          // The student dying is not a lesson we authored. Cut to the wrap-up
-          // rather than leaving them staring at a step they can no longer do.
-          if (ev.entityId === playerId) this.bailOutOfFlight();
+          const role = this.actors.get(ev.entityId);
+          if (role) {
+            this.actors.delete(ev.entityId);
+            this.signals.killed.add(role);
+            this.kills++;
+          }
+          if (ev.entityId === this.bossId) {
+            this.bossId = null;
+            this.doomed = [...this.actors.keys()].map((id, i) => ({ id, inMs: SCUTTLE_DELAY_MS + i * SCUTTLE_GAP_MS }));
+          }
+          if (ev.entityId === this.defendId) {
+            this.end("failed");
+            return;
+          }
+          // A mission is over with its pilot. In a lesson the student dying is
+          // not something we authored: cut to the wrap-up rather than leaving
+          // them staring at a step they can no longer do — unless the mode is
+          // about to put them back in a ship.
+          if (ev.entityId === playerId && !this.respawns) {
+            if (!isMission(this.config)) this.bailOutOfFlight();
+            else {
+              this.downed = true;
+              this.end("failed");
+              return;
+            }
+          }
           break;
         }
         default:
@@ -188,10 +253,17 @@ export class TutorialDirector {
     }
   }
 
-  /** Which scripted role (if any) an entity id belongs to. */
-  private roleOf(id: EntityId): TutorialActorRole | undefined {
-    for (const [role, actorId] of this.actors) if (actorId === id) return role;
-    return undefined;
+  private scuttle(dtMs: number): void {
+    this.doomed = this.doomed.filter((ship) => {
+      ship.inMs -= dtMs;
+      if (ship.inMs > 0) return true;
+      this.session?.scuttle(ship.id);
+      return false;
+    });
+  }
+
+  private get respawns(): boolean {
+    return this.configs.get<GamemodeConfig>("gamemode", this.config.gamemode)?.respawn?.enabled ?? false;
   }
 
   /** The player opened a screen (lobby, hangar, shop). */
@@ -222,6 +294,20 @@ export class TutorialDirector {
     this.end("skipped");
   }
 
+  /** Cut from a camera shot to the next step that is not one. */
+  skipShot(): void {
+    if (this.finished || !this.currentStep?.shot) return;
+    for (let i = this.index + 1; i < this.steps.length; i++) {
+      const step = this.steps[i]!;
+      if (!step.shot) {
+        this.enter(i);
+        return;
+      }
+      this.host.stage?.(step, true);
+    }
+    this.end("completed");
+  }
+
   private advance(): void {
     const next = this.index + 1;
     if (next >= this.steps.length) {
@@ -244,9 +330,28 @@ export class TutorialDirector {
     // screen twice. Entering the first step navigates unconditionally, because
     // nothing has established where the player is yet.
     if (!previous || previous.stage !== step.stage) this.host.navigate(step.stage);
-    if (step.spawn) this.spawn(step.spawn);
     log.info("step", { id: step.id, index: index + 1, of: this.steps.length });
     this.host.present(this.viewOf(step, index));
+    this.unstaged = step.stage === "flight" && this.session === null;
+    if (!this.unstaged) this.act(step);
+  }
+
+  /** Do what a step does to the world. Waits for the match, on a step that opens one. */
+  private act(step: TutorialStep): void {
+    this.unstaged = false;
+    if (step.spawn) this.spawn(step.spawn);
+    step.wave?.forEach((ship, i, wave) => this.spawn(ship, ship.at ?? this.riftExit(i, wave.length)));
+    this.host.stage?.(step, false);
+  }
+
+  /** Ship `i` of `n` starts inside the rift, fanned out so none is on top of another. */
+  private riftExit(i: number, n: number): { x: number; y: number; z: number } | undefined {
+    const { rift } = this.config;
+    if (!rift) return undefined;
+    const turn = (i / n) * 2 * Math.PI + this.spawned;
+    const out = rift.radius * RIFT_SPAWN_RING;
+    const { x, y = 0, z } = rift.position;
+    return { x: x + Math.cos(turn) * out, y: y - out / 2, z: z + Math.sin(turn) * out };
   }
 
   private viewOf(step: TutorialStep, index: number): TutorialStepView {
@@ -261,10 +366,11 @@ export class TutorialDirector {
       highlight: step.highlight,
       stage: step.stage,
       confirmable: needsAcknowledgement(step.condition),
+      cinematic: step.shot !== undefined,
     };
   }
 
-  private spawn(spawn: TutorialSpawn): void {
+  private spawn(spawn: TutorialSpawn, at?: TutorialSpawn["at"]): void {
     const session = this.session;
     if (!session) {
       log.warn(`step wants a ${spawn.role} but there is no live match`);
@@ -279,8 +385,21 @@ export class TutorialDirector {
     if (spawn.profile) request.profile = spawn.profile;
     if (spawn.hull !== undefined) request.hull = spawn.hull;
     if (spawn.callsign) request.displayName = spawn.callsign;
+    if (at) {
+      const { x, y = 0, z } = at;
+      // Out of the rift means away from its middle; anywhere else, nose on the target.
+      const rift = spawn.at ? undefined : this.config.rift?.position;
+      const goal = this.config.defend?.position ?? { x: 0, y: 0, z: 0 };
+      const dx = rift ? x - rift.x : goal.x - x;
+      const dz = rift ? z - rift.z : goal.z - z;
+      const dy = (goal.y ?? 0) - y;
+      request.at = { x, y, z, heading: Math.atan2(dz, dx), pitch: rift ? -0.2 : Math.atan2(dy, Math.hypot(dx, dz)) };
+    }
     const id = session.spawnScripted(request);
-    if (id !== null) this.actors.set(spawn.role, id);
+    if (id === null) return;
+    this.actors.set(id, spawn.role);
+    if (spawn.role === "boss") this.bossId = id;
+    this.spawned++;
   }
 
   /**

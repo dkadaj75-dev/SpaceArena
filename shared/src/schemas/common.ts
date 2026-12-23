@@ -225,6 +225,11 @@ export const renderRecipe = z.object({
   /** SHIPS ONLY: debris parts. Absent = generic shards on destruction. */
   breakup: breakup.optional(),
   /**
+   * SHIPS ONLY: model of the landing gear, legs down, in the hull's own space
+   * and painted from its textures. Shown while the ship is parked in the hangar.
+   */
+  landingGear: z.string().min(1).optional(),
+  /**
    * SHIPS ONLY (other config types share this recipe and ignore it): per-hull
    * multiplier on the in-match pursuit camera's follow distance, on top of
    * `camera.chase.radius` and the player's own distance setting. 1 = the

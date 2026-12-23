@@ -20,7 +20,7 @@ interface Vec3 {
  * watches the launch instead of sitting through it. Control returning is the
  * cut back.
  *
- * The bay is a SMALL room: the eye ends up ~5.5 from the ship with the mouth 14
+ * The bay is a SMALL room: the eye ends up ~7 from the ship with the mouth 14
  * further on, so the shot needs a genuinely wide lens to hold both. That is
  * `TacticalCamera`'s cinematic FOV, and it is why the pursuit FOV cannot be
  * reused here.
@@ -45,37 +45,35 @@ interface Vec3 {
 /**
  * Shot geometry, in world units of the pad frame.
  *
- * These are MEASURED against `prop.ctf-hangar-bay`'s collision mesh, not read
- * off the model's bounding box — the box is much larger than the space a camera
- * can actually sit in, and trusting it is what once put this shot inside the
- * ceiling. Rays cast from a shipped pad give the real interior:
+ * These are the clear INTERIOR of `prop.launch-bay-*` (`launch_bay` in
+ * tools/arena-kit/props.py), not the model's bounding box — the box is much
+ * larger than the space a camera can actually sit in, and trusting it is what
+ * once put this shot inside the ceiling. From a shipped pad:
  *
- *   ceiling over the pad   4.07 above the ship (world y 12.07)
- *   deck                   2.75 below          (world y 5.25)
- *   side walls             8.1 either way
- *   rear wall              3.5 behind the pad
+ *   ceiling over the pad   6.7 above the ship
+ *   deck                   2.8 below
+ *   side walls             10.5 either way, leaning in from 7 up
+ *   rear wall              8 behind the pad
  *
- * The offsets below leave ≥1.7 of clearance on every axis at both ends of the
+ * The offsets below leave ≥3.9 of clearance on every axis at both ends of the
  * push-in, in both bay orientations, and the eye still has line of sight to the
- * ship AND straight out through the mouth. Headroom is the tight one: raising
- * `up` past ~2.5 starts catching roof fixtures, so it buys margin instead of
- * altitude and the downward angle comes from being close rather than high.
+ * ship AND straight out through the mouth.
  *
  * One bay prop ships today, so these are constants. A second bay with a
  * different interior would have to author them per-arena rather than re-tune
  * these and break the first.
  */
 export const LAUNCH_SHOT = {
-  /** Toward the rear wall (3.5 away), behind the pad. */
-  back: 1.5,
-  /** Toward one side wall (8.1 away). Sign picks the corner. */
+  /** Toward the rear wall (8 away), behind the pad. */
+  back: 4,
+  /** Toward one side wall (10.5 away). Sign picks the corner. */
   side: 5,
-  /** Above the ship (4.07 of headroom, and roof fixtures below that). */
-  up: 2,
+  /** Above the ship (6.7 of headroom, and roof fixtures below that). */
+  up: 2.8,
   /** How far past the ship the shot aims, so the opening shares the frame. */
   lookAhead: 3.5,
   /**
-   * Fraction of the corner offset the slow push-in closes. Small: from 5.5 out,
+   * Fraction of the corner offset the slow push-in closes. Small: from 7 out,
    * a big dolly would swing the ship and the mouth apart faster than the frame
    * can hold both.
    */

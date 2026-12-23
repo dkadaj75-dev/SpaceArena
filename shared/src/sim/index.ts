@@ -28,6 +28,7 @@ export * from "./systems/ProjectileSystem.js";
 export * from "./systems/CollisionSystem.js";
 export * from "./systems/CleanupSystem.js";
 export * from "./systems/CtfSystem.js";
+export * from "./systems/RepairSystem.js";
 export * from "./steering.js";
 export * from "./staticStep.js";
 export * from "./tuningDefaults.js";

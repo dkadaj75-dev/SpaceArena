@@ -160,6 +160,12 @@ import { loadTestConfigs } from "./testutil.js";
  *    410 → 315 (fewer shots in the same 1800-tick window). `structure` moves because shot
  *    cadence changes which ticks carry events — a real behaviour change from
  *    content, not a reordering; no sim code changed in this re-record.
+ *  - 2026-12-22 (Lunar Rift rebuilt in tools/arena-kit): the BOT vector only.
+ *    New walls, floor, launch bays and props mean new collision triangles, and
+ *    the bot routes ride 3 above the new floor, so every hull flies a slightly
+ *    different line and the fights fall differently: 315 → 415 events. The
+ *    scripted vector, which flies another arena, did not move; no sim code
+ *    changed in this re-record.
  */
 
 const DT = 1 / SIM_TICK_RATE;
@@ -417,9 +423,9 @@ describe("golden sim fingerprint", () => {
   it("pins the ten-bot lunar-rift vector", () => {
     const fp = botVector(30 * SIM_TICK_RATE); // 30 s of sim, as always
     expect(fp).toEqual({
-      structure: "ce0fb13c",
-      numeric: "eebf4c30",
-      events: 315,
+      structure: "aa3c9f3a",
+      numeric: "f9ef8e44",
+      events: 415,
       ticks: 30 * SIM_TICK_RATE,
     });
   }, 120_000);

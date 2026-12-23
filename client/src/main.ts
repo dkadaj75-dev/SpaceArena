@@ -33,13 +33,15 @@ import {
   type GamemodeConfig,
   type TutorialConfig,
   type TuningConfig,
-  type ShipConfig,
   type ThemeConfig,
   type FrameAttitude,
+  playerShips,
+  type QualityConfig,
   type ArenaConfig,
   interpolateFrame,
   teamSizeOf,
   BASICS_TUTORIAL_ID,
+  isMission,
   arenaSchema,
 } from "@space-arena/shared";
 import { wireContentHotReload } from "./core/contentHotReload.js";
@@ -48,6 +50,7 @@ import { designTokenCssVars } from "./game/themeTokens.js";
 import { createUpdateGate } from "./core/swUpdate.js";
 import { installTouchGuards } from "./core/touchGuards.js";
 import { preloadArenaModels, preloadMatchModels, preloadShipModels, type MatchPreload } from "./core/assetPreload.js";
+import { AssetRegistry } from "./core/AssetRegistry.js";
 import { createBootAssetRegistry } from "./core/bootAssets.js";
 import { MenuDiorama } from "./game/screens/MenuDiorama.js";
 import { ModelLoadQueue } from "./core/modelLoadQueue.js";
@@ -93,6 +96,7 @@ import { createSessionOwnership } from "./game/sessionOwnership.js";
 import { runTeardown } from "./game/matchTeardown.js";
 import { TutorialDirector, type TutorialHost } from "./game/tutorial/TutorialDirector.js";
 import { TutorialOverlay, showTutorialToast } from "./game/tutorial/TutorialOverlay.js";
+import type { MissionStage } from "./game/solo/MissionStage.js";
 import { markTutorialCompleted } from "./game/tutorial/tutorialProgress.js";
 import { SettingsScreen } from "./game/screens/SettingsScreen.js";
 import { FullscreenPrompt } from "./game/screens/FullscreenPrompt.js";
@@ -445,7 +449,10 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   });
 
   // One subscription fans the active tier out to every consumer.
+  const applyHullLevels = (cfg: QualityConfig): void => AssetRegistry.setSkippedHullLevels(scene, cfg.scene.ships?.skipLevels ?? 0);
+  applyHullLevels(quality.current);
   quality.onChange((cfg) => {
+    applyHullLevels(cfg);
     sceneBuilder.setQuality(cfg);
     runtime?.viewManager.setQuality(cfg);
     // Ship hull LODs are applied once at preload time (§below), so a tier
@@ -592,6 +599,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           audio.play(id, volume * (1 - 0.6 * (space?.muffle ?? 0)), space);
         },
         playerId: session.playerId,
+        isStructure: (id) => session.structures.has(id),
       },
     );
     const offline = !(session instanceof NetGameSession);
@@ -865,6 +873,13 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     runTeardown([
       { label: "tutorial", run: () => tutorial?.attachMatch(null) },
       {
+        label: "mission",
+        run: () => {
+          mission?.dispose();
+          mission = null;
+        },
+      },
+      {
         label: "settingsPause",
         run: () => {
           if (pausedBySettings) {
@@ -1008,7 +1023,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     if (!authored || (authored.kind ?? "none") === "none") return null;
     if (!menuDiorama) menuDiorama = new MenuDiorama(scene, configService, preloadAssets, authored);
     const selection = loadHangarSelection();
-    const shipId = selection.shipId ?? configService.getAll<ShipConfig>("ship")[0]?.id ?? null;
+    const shipId = selection.shipId ?? playerShips(configService)[0]?.id ?? null;
     menuDiorama.showHull(shipId, shipId ? ownership.selectedCosmetic(shipId) : null);
     menuDiorama.activate();
     return menuDiorama;
@@ -1172,6 +1187,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   // order, and what counts as done all live in `content/tutorials/*.json`.
   let tutorial: TutorialDirector | null = null;
   let tutorialOverlay: TutorialOverlay | null = null;
+  /** The staging of a tutorial that is a mission. Lives as long as its match, so past the director's end. */
+  let mission: MissionStage | null = null;
   /** Ledger size at the last change, so only GROWTH counts as a purchase. */
   let ownedCount = ownedItemCount();
   function ownedItemCount(): number {
@@ -1219,17 +1236,27 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       }
     },
     present(view) {
-      tutorialOverlay?.present(view);
+      tutorialOverlay?.present(view?.cinematic ? null : view);
+      mission?.present(view);
+    },
+    stage(step, cut) {
+      mission?.enter(step, cut);
     },
     finish(outcome, config) {
       log.info("tutorial finished", { outcome });
       // A SKIP counts as completion: the player made a decision, and asking
       // again would be the game arguing with them.
-      markTutorialCompleted();
+      if (!isMission(config)) markTutorialCompleted();
+      const score = { kills: tutorial?.kills ?? 0, seconds: tutorial?.flightSec ?? 0 };
+      const downed = tutorial?.downed ?? false;
       tutorial = null;
       tutorialOverlay?.dispose();
       tutorialOverlay = null;
       hangar.onLoadoutChanged = null;
+      if (mission && outcome !== "skipped") {
+        mission.conclude(outcome, score, downed);
+        return;
+      }
       if (outcome === "completed") {
         showTutorialToast(config.completeToast);
         return;
@@ -1249,10 +1276,10 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     tutorial?.attachMatch(null);
   }
 
-  /** Launch flight school from the menu button. */
-  function startTutorial(): void {
+  /** Launch flight school from the menu button, or the mission named by `id`. */
+  function startTutorial(id = BASICS_TUTORIAL_ID): void {
     const config =
-      configService.get<TutorialConfig>("tutorial", BASICS_TUTORIAL_ID) ??
+      configService.get<TutorialConfig>("tutorial", id) ??
       configService.getAll<TutorialConfig>("tutorial")[0];
     if (!config) {
       lobby.showError("This content pack ships no tutorial.");
@@ -1263,6 +1290,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     tutorialOverlay = new TutorialOverlay(document.body, {
       onSkip: () => tutorial?.skip(),
       onConfirm: () => tutorial?.acknowledge(),
+      mission: isMission(config),
     });
     tutorial = new TutorialDirector(config, configService, tutorialHost);
     // The fitting lesson is the one thing the director cannot observe from the
@@ -1284,8 +1312,9 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     hangar.hide();
     shop.hide();
     music.setScreen("match");
-    matchLoading.showPending("Building flight school");
+    matchLoading.showPending(isMission(config) ? "Waking the station" : "Building flight school");
     try {
+      const stageModule = isMission(config) ? import("./game/solo/MissionStage.js") : null;
       const authState = authService.getState();
       const session = new GameSession(
         configService,
@@ -1295,13 +1324,37 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         {
           playerShipId: config.pilot.ship,
           playerFitting: config.pilot.fitting,
+          playerSpawnPoint: config.pilot.spawnPoint,
           playerDisplayName: authState.status === "authed" ? authState.profile.displayName : "Cadet",
         },
       );
-      await prepareSessionArena(session);
+      // Nobody joins a scripted match, so the ships its steps name are all there will ever be.
+      const cast = config.steps.flatMap((step) => [step.spawn?.ship, ...(step.wave ?? []).map((ship) => ship.ship), step.arrivals?.ship]);
+      AssetRegistry.forgetFailedModels(scene);
+      await prepareSessionArena(session, undefined, new Set([config.pilot.ship, ...cast.filter((id) => id !== undefined)]));
+      const { MissionStage } = (await stageModule) ?? {};
       await matchLoading.dismiss();
-      activateSession(session, { kind: "tutorial" });
-      tutorial?.attachMatch(session);
+      if (tutorial?.config !== config) return; // left while it was loading
+      activateSession(session, { kind: "tutorial", id: config.id });
+      if (MissionStage) {
+        mission = new MissionStage(config, {
+          scene,
+          configs: configService,
+          camera: tacticalCamera,
+          audio,
+          arena: session.sim.world.arena,
+          particles: quality.current.particles,
+          screen: {
+            onSkip: () => tutorial?.skipShot(),
+            onAgain: () => {
+              endMatch();
+              startTutorial(config.id);
+            },
+            onMenu: () => returnToLobby(endMatch),
+          },
+        });
+      }
+      tutorial.attachMatch(session);
     } catch (err) {
       abandonLaunch();
       log.error("failed to start the tutorial match", err);
@@ -1461,7 +1514,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
 
   async function launchChoice(choice: LobbyChoice): Promise<void> {
     if (choice.kind === "tutorial") {
-      startTutorial();
+      startTutorial(choice.id);
       return;
     }
     // Ask again before going local: the verdict on screen can be stale (a server
@@ -1700,6 +1753,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    */
   function beginMatchAssets(arenaId: string): PendingMatchAssets {
     matchAssetsActive = true;
+    AssetRegistry.forgetFailedModels(scene);
     setArena(arenaId);
     return {
       arenaId,
@@ -1739,7 +1793,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    * ships from a script long after launch, and for those the only safe blocking
    * set is all of them.
    */
-  async function prepareSessionArena(session: GameSession, pending?: PendingMatchAssets): Promise<void> {
+  async function prepareSessionArena(
+    session: GameSession,
+    pending?: PendingMatchAssets,
+    shipIds?: ReadonlySet<string>,
+  ): Promise<void> {
     matchAssetsActive = true;
     setArena(session.arenaId);
     matchLoading.showSession(session, import.meta.env.BASE_URL);
@@ -1753,6 +1811,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       session.arenaId,
       (loaded, total) => matchLoading.setAssetProgress(loaded, total),
       quality.current.scene.ships?.lodBias,
+      shipIds,
     ).ready();
   }
 
@@ -1789,7 +1848,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
 
   function renderFrame(dtMsOverride?: number): void {
     const dtMs = dtMsOverride ?? engine.getDeltaTime();
-    if (!simPaused) loop.step(dtMs);
+    if (!simPaused && mission?.pace !== 0) loop.step(dtMs * (mission?.pace ?? 1));
 
     if (runtime) {
       // Resample the session for THIS frame before anything reads its snapshots.
@@ -1842,7 +1901,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // fed through the whole sequence so the cut back at control-return is
       // already pointing the right way. Runs on a null `pc` too — a dead player
       // has no sequence, and that is how the shot gets torn down.
-      runtime.launchCinematic.update(pc, playerFollow.position, dtMs);
+      if (!mission?.filming) runtime.launchCinematic.update(pc, playerFollow.position, dtMs);
 
       // Consume this frame's sim events, then render dynamic views + markers + HUD.
       const events = runtime.session.drainFrameEvents();
@@ -1856,6 +1915,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       }
       runtime.viewManager.consumeEvents(events, cur);
       runtime.hud.consumeEvents(events);
+      mission?.consumeEvents(events, tutorial?.defendId ?? null);
       tutorial?.consumeEvents(events);
       runtime.audioFeedback.consumeEvents(events);
       // Channelling weapons have no per-shot event to react to, so their looping
@@ -1885,7 +1945,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     // steps (open the hangar, fit a module, read the shop) have no sim to read.
     // After the HUD, because a step that spawns a ship replaces the session's
     // current snapshot and every widget above has already read this frame's.
-    tutorial?.update(dtMs, runtime?.session.curSnapshot, runtime?.session.prevSnapshot);
+    // Clamped, because the first frame of a match carries the whole load behind it
+    // and a camera shot measured in seconds would be over before it was seen.
+    const stageMs = simPaused ? 0 : Math.min(dtMs, 100);
+    tutorial?.update(stageMs, runtime?.session.curSnapshot, runtime?.session.prevSnapshot);
+    if (runtime && !simPaused) mission?.update(stageMs, runtime.session, tutorial?.defendId ?? null, tutorial?.bossId ?? null);
     tacticalCamera.update(dtMs / 1000);
     scene.render();
   }

@@ -333,6 +333,50 @@ describe("AssetRegistry asteroid masters (§10 5.6)", () => {
     assets.dispose();
   });
 
+  const HULL: RenderRecipe = {
+    recipe: "procedural.arrowhead",
+    model: "ships/hull.glb",
+    lods: [{ model: "ships/hull-1.glb", distance: 40 }, { model: "ships/hull-2.glb", distance: 90 }],
+  };
+
+  it.each([[0, "ships/hull.glb"], [1, "ships/hull-1.glb"], [5, "ships/hull-2.glb"]])(
+    "on a device that skips %i hull levels, starts from %s and never fetches a heavier one",
+    async (levels, first) => {
+      stubModelImport();
+      AssetRegistry.setSkippedHullLevels(scene, levels);
+      const assets = new AssetRegistry(scene);
+      const master = await assets.ensureModel(HULL);
+      await assets.applyModelLods(master!, HULL.lods!, 1);
+      expect(assets.getShipMaster(HULL).name).toBe(`master.model.${first}`);
+      const fetched = vi.mocked(SceneLoader.ImportMeshAsync).mock.calls.map(([, , file]) => `ships/${String(file)}`);
+      const all = [HULL.model!, ...HULL.lods!.map((lod) => lod.model)];
+      expect([...new Set(fetched)]).toEqual(all.slice(all.indexOf(first)));
+      assets.dispose();
+    },
+  );
+
+  it("tries a model again when the connection drops, but not one that is not there", async () => {
+    stubModelImport();
+    const load = vi.mocked(SceneLoader.ImportMeshAsync);
+    const working = load.getMockImplementation()!;
+    const assets = new AssetRegistry(scene);
+    load.mockImplementationOnce(() => Promise.reject(new Error("Network error: failed to load rock-a.glb")));
+    expect(await assets.ensureModel(MODEL_RENDER)).not.toBeNull();
+    expect(load).toHaveBeenCalledTimes(2);
+
+    load.mockClear();
+    load.mockImplementation(() => Promise.reject(new Error("Error status: 404 Unable to load gone.glb")));
+    const gone = { ...MODEL_RENDER, model: "fixtures/gone.glb" };
+    expect(await assets.ensureModel(gone)).toBeNull();
+    expect(await assets.ensureModel(gone)).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    load.mockImplementation(working);
+    AssetRegistry.forgetFailedModels(scene);
+    expect(await assets.ensureModel(gone)).not.toBeNull();
+    assets.dispose();
+  });
+
   it("detaches its LOD levels from the shared model master on dispose", async () => {
     stubModelImport();
     const assets = new AssetRegistry(scene);
@@ -655,7 +699,9 @@ function upwardFaceOracle(
 
 const ORIENTATION_FIXTURES = [
   ...Array.from({ length: 16 }, (_, index) => `props/lunar-rift-chunk-${index}.glb`),
-  "props/lunar-rift-flagpad.glb",
+  "props/lunar-rift-he3-plant.glb",
+  "props/launch-bay-blue.glb",
+  "props/launch-bay-red.glb",
   "props/lunar-rift-boulder-a.glb",
   "ships/human_medium_lod0.glb",
 ];
@@ -815,14 +861,11 @@ describe("AssetRegistry shipped glTF face orientation", () => {
     );
     expect(chunkOneFloor).toHaveLength(3);
     expect(chunkOneFloor.every((row) => row.frontFacesUp)).toBe(true);
-    // RIFT_WALL deliberately contains near-vertical faces; it has no reliable
-    // upward-facing oracle triangle. Validate the terrain floor primitive and
-    // retain the aggregate orientation assertion for every other fixture.
-    expect(
-      matrix
-        .filter((row) => !row.file.startsWith("props/lunar-rift-chunk-") || row.primitive === 0)
-        .every((row) => row.frontFacesUp),
-    ).toBe(true);
+    // A corner chunk can hold nothing but walls, and a primitive with no face
+    // that points up has no oracle triangle to judge by.
+    const judged = matrix.filter((row) => row.diskCrossY > 0.3);
+    expect(judged.length).toBeGreaterThan(matrix.length * 0.9);
+    expect(judged.filter((row) => !row.frontFacesUp)).toEqual([]);
   }, 30_000);
 });
 

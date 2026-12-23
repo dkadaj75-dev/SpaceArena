@@ -23,6 +23,7 @@ import {
   MSG_SIM_EVENT,
   MSG_MATCH_STATS,
   MatchStatsAccumulator,
+  playerShip,
   type ArenaConfig,
   type GamemodeConfig,
   type ShipConfig,
@@ -405,7 +406,7 @@ export class ArenaRoom extends Room<ArenaState> {
     // resolves to "not found" and falls through, rather than wedging the join.
     if (userId && options.fittingId) {
       const fit = fittingsRepo.byId(options.fittingId);
-      if (fit && fit.user_id === userId && configs.get<ShipConfig>("ship", fit.ship_id)) {
+      if (fit && fit.user_id === userId && playerShip(configs, fit.ship_id)) {
         shipId = fit.ship_id;
         hardpointMap = this.storedFittingMap(configs, fit.ship_id, fit.hardpointMap, options.fittingId);
       } else {
@@ -419,7 +420,7 @@ export class ArenaRoom extends Room<ArenaState> {
     // authenticated user plus the requested hull — which is also why a client
     // can no longer name someone else's row, having nothing to name it with.
     if (!shipId || !hardpointMap) {
-      const wanted = options.shipId && configs.get<ShipConfig>("ship", options.shipId) ? options.shipId : null;
+      const wanted = playerShip(configs, options.shipId)?.id;
       const fit = userId && wanted ? fittingsRepo.byId(loadoutFittingId(userId, wanted)) : undefined;
       if (fit && wanted) {
         shipId = wanted;
@@ -428,9 +429,9 @@ export class ArenaRoom extends Room<ArenaState> {
     }
 
     if (!shipId || !hardpointMap) {
-      shipId = options.shipId && configs.get<ShipConfig>("ship", options.shipId) ? options.shipId : "ship.interceptor";
-      const ship = configs.get<ShipConfig>("ship", shipId);
-      if (!ship) throw new Error(`no ship config available (wanted ${shipId})`);
+      const ship = playerShip(configs, options.shipId) ?? playerShip(configs, "ship.interceptor");
+      if (!ship) throw new Error(`no ship config available (wanted ${options.shipId})`);
+      shipId = ship.id;
       hardpointMap = defaultFittingToHardpointMap(ship.defaultFitting);
     }
 
@@ -1239,12 +1240,11 @@ function toSimEventMessage(ev: SimEvent): SimEventMessage | null {
         team: ev.team,
         pos: ev.pos,
       };
+    case "hullRepaired":
+    case "repairStarted":
     case "flagTaken":
-      return ev;
     case "flagDropped":
-      return ev;
     case "flagReturned":
-      return ev;
     case "flagCaptured":
       return ev;
     case "boundaryHit":

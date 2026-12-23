@@ -150,6 +150,8 @@ export class SceneBuilder {
   private root: TransformNode | null = null;
   private visible = true;
   private glowLayer: GlowLayer | null = null;
+  /** Ground materials. What they emit is lamplight painted on the dust: lit, but no lamp, so it has no halo. */
+  private readonly groundMaterials = new WeakSet<Material>();
   /** Authored knobs the current glow layer was built with; a change forces a rebuild. */
   private glowOptions: { blurKernelSize?: number; textureRatio?: number } | null = null;
   /** Engine size at the last degenerate-glow-target rebuild attempt (one try per size). */
@@ -982,15 +984,12 @@ export class SceneBuilder {
           editorKind: "prop",
           editorIndex: index,
         };
-        // GlowLayer otherwise submits every non-emissive terrain primitive to
-        // its RTT. The regenerated lunar-rift chunks are texture-rich PBR but
-        // intentionally have no emissive contribution, so those draws are
-        // pure overdraw on integrated GPUs.
-        // Babylon's public signature is narrower than its implementation,
-        // which keys any AbstractMesh (including an InstancedMesh) by uniqueId.
-        this.glowLayer?.addExcludedMesh(mesh as Mesh);
+        if (prop.category === "terrain" && mesh.material) this.groundMaterials.add(mesh.material);
       });
-      instance.setEnabled(this.visible);
+      // On, even while the arena is hidden: the root hides everything under it, and showing the arena again only
+      // switches the root back on. A prop switched off here (a slow load, or a quality change made in the menu)
+      // would stay off for good.
+      instance.setEnabled(true);
       if (this.frozen) {
         const materialMeshes = new Map<Material, AbstractMesh>();
         forEachMesh(instance, (mesh) => {
@@ -1105,15 +1104,14 @@ export class SceneBuilder {
     }
     this.glowLayer.intensity = glow.intensity;
     if (this.skybox) this.glowLayer.addExcludedMesh(this.skybox);
-    // A tier swap recreates the layer after async props may already exist.
-    // Restore their visual-only exclusion on the fresh layer as well.
-    if (this.root) {
-      forEachMesh(this.root, (mesh) => {
-        if ((mesh.metadata as { editorKind?: string } | null)?.editorKind === "prop") {
-          this.glowLayer?.addExcludedMesh(mesh as Mesh);
-        }
-      });
-    }
+    // Black rather than excluded: a hill still has to hide the lamps behind it.
+    this.glowLayer.customEmissiveColorSelector = (_mesh, _subMesh, material, result) => {
+      const lit = material as Material & { emissiveColor?: Color3; emissiveIntensity?: number; emissiveTexture?: BaseTexture | null };
+      const color = this.groundMaterials.has(material) ? undefined : lit.emissiveColor;
+      const level = (lit.emissiveTexture?.level ?? 1) * (lit.emissiveIntensity ?? 1);
+      if (color) result.set(color.r * level, color.g * level, color.b * level, material.alpha);
+      else result.set(0, 0, 0, 1);
+    };
     this.guardGlowTarget();
   }
 

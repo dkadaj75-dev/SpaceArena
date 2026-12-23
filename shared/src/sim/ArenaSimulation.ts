@@ -14,6 +14,7 @@ import { abilitySystem } from "./systems/AbilitySystem.js";
 import { collisionSystem } from "./systems/CollisionSystem.js";
 import { cleanupSystem } from "./systems/CleanupSystem.js";
 import { ctfSystem, returnFlagHome, tryCapture } from "./systems/CtfSystem.js";
+import { repairSteps, repairSystem } from "./systems/RepairSystem.js";
 import { combatSystem, latchFireState } from "./systems/CombatSystem.js";
 import { energySystem } from "./systems/EnergySystem.js";
 import { jettisonSystem } from "./systems/JettisonSystem.js";
@@ -63,6 +64,8 @@ export interface ShipSnapshot {
   pos: { x: number; y: number; z: number };
   /** Authoritative collision radius used by navigation clearance. */
   colliderRadius?: number;
+  /** A building to defend rather than a ship, see {@link ArenaSimulation.spawnStructure}. */
+  structure?: true;
   heading: number;
   /** Nose elevation in radians, positive climbing. */
   pitch: number;
@@ -197,6 +200,19 @@ export interface FlagSnapshot {
   trail: { x: number; y: number; z: number }[];
 }
 
+/** One of the arena's repair gates, as a renderer or a pilot needs it. */
+export interface RepairGateSnapshot {
+  pos: { x: number; y: number; z: number };
+  radius: number;
+  heading: number;
+  /** Whose ships it serves, or null for anyone's. */
+  team: number | null;
+  /** The ship it is mending right now. */
+  patientId: EntityId | null;
+  /** 1 = ready. Runs down over a repair and back up over the cooldown. */
+  charge: number;
+}
+
 export interface ProjectileSnapshot {
   id: EntityId;
   kind: "kinetic" | "missile";
@@ -310,6 +326,8 @@ export interface Snapshot {
   decoys: DecoySnapshot[];
   /** Capture-the-flag flags; empty in every other mode. */
   flags: FlagSnapshot[];
+  /** Present only where the arena has gates, in authored order. */
+  repairGates?: RepairGateSnapshot[];
 }
 
 /** Element-wise id-list equality — both lists are ascending, so order counts. */
@@ -389,6 +407,8 @@ export class ArenaSimulation {
       upgradeLevels?: UpgradeLevels;
       /** Equipped paint, kept with the record so a respawn comes back wearing it. */
       cosmeticId?: string;
+      /** The pad this ship was given by name; it comes back to the same one. */
+      pad?: ArenaConfig["spawnPoints"][number];
     }
   >();
   /** Deaths waiting out `respawn.delay`, in death order. */
@@ -478,6 +498,7 @@ export class ArenaSimulation {
    * Spawn a ship for `team` at the next free spawn point for that team.
    * `upgradeLevels` (optional, additive) are the player's DB upgrade purchase
    * counts, applied by the stat resolver; omitted ⇒ base stats.
+   * `spawnPointId` pins the ship to one authored pad, now and on every respawn.
    */
   spawnPlayer(
     shipId: string,
@@ -485,8 +506,10 @@ export class ArenaSimulation {
     team: number,
     upgradeLevels?: UpgradeLevels,
     cosmeticId?: string | null,
+    spawnPointId?: string,
   ): EntityId {
-    const sp = this.selectInitialSpawn(team, this.spawnRadiusFor(shipId));
+    const pad = this.world.arena.spawnPoints.find((sp) => sp.id !== undefined && sp.id === spawnPointId);
+    const sp = pad ?? this.selectInitialSpawn(team, this.spawnRadiusFor(shipId));
     this.teamsEverPresent.add(team);
     const id = spawnShipFromConfig(
       this.world,
@@ -499,7 +522,7 @@ export class ArenaSimulation {
       upgradeLevels,
       sp.pitch ?? 0,
     );
-    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId) });
+    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId), pad });
     // The pre-match wave's hold is the match countdown itself; a mid-match
     // joiner sits out the full pad hold like any respawn.
     this.enrollLaunch(id, sp.position, sp.heading, this.phase === "live" ? SPAWN_HOLD_SEC : 0);
@@ -633,6 +656,33 @@ export class ArenaSimulation {
     this.teamsEverPresent.add(team);
     const id = spawnShipFromConfig(this.world, this.configs, shipId, fitting, team, pos, heading, upgradeLevels, pitch);
     this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId) });
+    return id;
+  }
+
+  /** {@link spawnPlayerAt} for a scripted ship: once destroyed it stays destroyed, whatever the mode's respawn rule. */
+  spawnOnceAt(...args: Parameters<ArenaSimulation["spawnPlayerAt"]>): EntityId {
+    const id = this.spawnPlayerAt(...args);
+    this.spawnRecords.delete(id);
+    return id;
+  }
+
+  /**
+   * Place a stationary target: something a team has to defend. The sim only knows
+   * how to aim at and damage ships, so this is one, borrowing `shipId`'s armour,
+   * with its own hull points and size, no modules, and no part in collisions.
+   */
+  spawnStructure(
+    shipId: string,
+    team: number,
+    pos: { x: number; y?: number; z: number },
+    radius: number,
+    hull: number,
+  ): EntityId {
+    const id = this.spawnOnceAt(shipId, [], team, pos);
+    const core = this.world.shipCores.get(id)!;
+    core.hull = core.hullMax = hull;
+    this.world.colliders.get(id)!.radius = radius;
+    this.world.structures.add(id);
     return id;
   }
 
@@ -881,6 +931,7 @@ export class ArenaSimulation {
     // Between collision and cleanup on purpose: a carrier killed this tick still
     // has a transform, so its flag drops where it died rather than at the origin.
     ctfSystem(w, dt);
+    repairSystem(w, dt);
     cleanupSystem(w);
     latchFireState(w);
 
@@ -943,7 +994,7 @@ export class ArenaSimulation {
       const record = this.spawnRecords.get(pending.entityId);
       if (!record) continue; // left the match while dead — no ghost respawns
       if (this.world.isAlive(pending.entityId)) continue; // already back (defensive)
-      const sp = this.selectRespawn(record.team, this.spawnRadiusFor(record.shipId));
+      const sp = record.pad ?? this.selectRespawn(record.team, this.spawnRadiusFor(record.shipId));
       spawnShipFromConfig(
         this.world,
         this.configs,
@@ -1148,6 +1199,7 @@ export class ArenaSimulation {
         team: w.teams.get(id)!.team,
         pos: { x: tf.pos.x, y: tf.pos.y, z: tf.pos.z },
         colliderRadius: w.colliders.get(id)!.radius,
+        ...(w.structures.has(id) && { structure: true as const }),
         heading: tf.heading,
         pitch: tf.pitch,
         up: { x: tf.up.x, y: tf.up.y, z: tf.up.z },
@@ -1256,6 +1308,18 @@ export class ArenaSimulation {
       projectiles,
       decoys,
       flags,
+      ...(w.repairGates.length > 0 && {
+        repairGates: w.repairGates.map(({ config, pos, patientId, stepsLeft, cooldown }): RepairGateSnapshot => ({
+          pos: { ...pos },
+          radius: config.radius,
+          heading: config.heading ?? 0,
+          team: config.team ?? null,
+          patientId,
+          charge: patientId !== null
+            ? stepsLeft / repairSteps(config.overSec)
+            : config.cooldownSec > 0 ? 1 - cooldown / config.cooldownSec : 1,
+        })),
+      }),
     };
   }
 }

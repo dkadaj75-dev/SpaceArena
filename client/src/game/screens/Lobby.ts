@@ -24,8 +24,8 @@ const THEME_ID = "theme.default";
 export const OFFLINE_HEALTH_REFRESH_MS = 10_000;
 
 export type LobbyChoice =
-  /** Flight school (offline, no rewards) — its own entry, not a practice row. */
-  | { kind: "tutorial" }
+  /** Offline and unrewarded: flight school, or the mission `id` names. */
+  | { kind: "tutorial"; id?: string }
   | { kind: "online"; gamemode: string };
 
 interface TrackedButton {
@@ -293,6 +293,13 @@ export class Lobby {
       this.groupPanels.set(group.title, box);
       drawers.append(box);
     }
+    // A tutorial that authors its own menu entry is something to play, not a
+    // lesson: it sits with the modes and needs neither an account nor a server.
+    for (const { id, menu } of this.configs.getAll<TutorialConfig>("tutorial")) {
+      if (!menu) continue;
+      const entry = this.destination(menu.label, menu.blurb, "solo", () => this.choose({ kind: "tutorial", id }), "sa-menu-category");
+      this.play.append(entry);
+    }
     this.sections.append(drawers);
 
     this.destinations.className = "sa-menu-destinations";
@@ -433,7 +440,7 @@ export class Lobby {
 
   /** Whether this pack ships a tutorial for the button to launch. */
   private hasTutorial(): boolean {
-    return this.configs.getAll<TutorialConfig>("tutorial").length > 0;
+    return this.configs.getAll<TutorialConfig>("tutorial").some((tutorial) => !tutorial.menu);
   }
 
   private renderHeader(state: AuthState): void {

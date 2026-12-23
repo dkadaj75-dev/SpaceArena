@@ -398,6 +398,7 @@
         }
       ]
     },
+    "landingGear": "ships/human_light_gear.glb",
     "breakup": {
       "model": "ships/human_light_parts.glb",
       "parts": [

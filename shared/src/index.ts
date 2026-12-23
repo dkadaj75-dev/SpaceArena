@@ -1,6 +1,7 @@
 export * from "./core/EventBus.js";
 export * from "./core/Logger.js";
 export * from "./core/ConfigService.js";
+export * from "./core/playerShips.js";
 export * from "./constants.js";
 export * from "./content/index.js";
 export * from "./schemas/index.js";

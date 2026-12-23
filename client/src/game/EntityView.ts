@@ -44,6 +44,7 @@ import { cosmeticIdOf, ShipPaintBank } from "./shipPaint.js";
 import { findShip } from "./snapshotLookup.js";
 import { ShipSocketRig } from "./ShipSocketRig.js";
 import { createFlagViews, type FlagViews } from "./flagView.js";
+import { createRepairGateViews, type RepairGateViews } from "./repairGateView.js";
 import { resolveSoundId } from "../audio/soundIds.js";
 import { ExplosionFx } from "./juice/ExplosionFx.js";
 import { ShipWreckBank } from "./juice/ShipWreck.js";
@@ -130,6 +131,8 @@ export interface ViewManagerOptions {
   playSound?: PlaySound;
   /** Local entity keeps full ship effects and LOD0. */
   playerId?: EntityId;
+  /** Targets in the snapshot that are not ships, and must not be drawn as one. */
+  isStructure?: (id: EntityId) => boolean;
 }
 
 interface ShipView {
@@ -340,6 +343,7 @@ export class ViewManager {
    * root node it hangs off (see `flagView.ts`).
    */
   private readonly flags: FlagViews;
+  private readonly repairGates: RepairGateViews;
   /**
    * The team the viewer flies for. Physical flag colours are team-stable and
    * ignore it, but the SHIELD BUBBLES do not: it is what decides whether a hull
@@ -406,6 +410,7 @@ export class ViewManager {
   private readonly geometry: GeometryProbe;
   private readonly playSound: PlaySound | null;
   private readonly localPlayerId: EntityId | null;
+  private readonly isStructure: (id: EntityId) => boolean;
 
   // Reused scratch — no per-frame allocation.
   private readonly sFrom = new Vector3();
@@ -442,6 +447,7 @@ export class ViewManager {
     this.quality = quality;
     // Shares `viewRoot`, so `setVisible` hides the flags with everything else.
     this.flags = createFlagViews(scene, quality, this.root);
+    this.repairGates = createRepairGateViews(scene, this.root);
 
     const tuning = configs.getAll<TuningConfig>("tuning")[0];
     this.poolSize = tuning?.projectilePoolSize ?? 64;
@@ -449,6 +455,7 @@ export class ViewManager {
     this.juice = options.juice ?? juiceSettingsOf(configs.get<ThemeConfig>("theme", THEME_ID));
     this.playSound = options.playSound ?? null;
     this.localPlayerId = options.playerId ?? null;
+    this.isStructure = options.isStructure ?? (() => false);
     this.wrecks = new ShipWreckBank(this.assets);
     this.explosions = new ExplosionFx(scene, this.juice.explosions, quality.particles, this.root);
     this.sparks = new SparkFx(scene, quality.particles);
@@ -955,6 +962,7 @@ export class ViewManager {
     this.syncAsteroids(cur, frameDtMs);
     this.syncDecoys(prev, cur, alpha);
     this.flags.sync(cur, frameDtMs);
+    this.repairGates.sync(prev, cur, alpha, frameDtMs);
     this.syncProjectiles(prev, cur, alpha, frameDtMs);
     // Before updateBeams: a still-channelling slot gets its life refreshed here
     // and so never reaches the fade path below.
@@ -1005,6 +1013,8 @@ export class ViewManager {
         view = undefined;
       }
       if (!view) {
+        // A target that is part of the scenery: whoever put it there draws it.
+        if (this.isStructure(s.id)) continue;
         view = this.createShipView(s);
         if (!view) continue;
         this.ships.set(s.id, view);
@@ -1786,6 +1796,7 @@ export class ViewManager {
     for (const v of this.decoys.values()) disposeDecoyView(v);
     this.decoys.clear();
     this.flags.dispose();
+    this.repairGates.dispose();
     for (const m of this.kineticPool) m.dispose();
     for (const m of this.missilePool) m.dispose();
     for (const b of this.beamPool) {

@@ -91,6 +91,17 @@ export function hasLineOfSightAmong(a: LosPoint, b: LosPoint, blockers: readonly
   return true;
 }
 
+/**
+ * Where a sight line from `from` to a target ends: at its centre. A structure is
+ * mostly the building that stands there, which would hide its centre from
+ * everyone, so for one of those (`depth` is its radius) the near side will do.
+ */
+export function sightPoint(from: LosPoint, to: LosPoint, depth: number): LosPoint {
+  const dx = from.x - to.x, dy = (from.y ?? 0) - (to.y ?? 0), dz = from.z - to.z;
+  const t = Math.min(1, depth / (Math.hypot(dx, dy, dz) || 1));
+  return { x: to.x + dx * t, y: (to.y ?? 0) + dy * t, z: to.z + dz * t };
+}
+
 function pairKey(a: EntityId, b: EntityId): number {
   const lo = a < b ? a : b;
   const hi = a < b ? b : a;
@@ -104,7 +115,9 @@ export function hasLineOfSightBetween(world: World, a: EntityId, b: EntityId): b
   if (cached !== undefined) return cached;
   const ta = world.transforms.get(a);
   const tb = world.transforms.get(b);
-  const result = ta && tb ? hasLineOfSight(world, ta.pos, tb.pos) : false;
+  const near = (id: EntityId, own: LosPoint, other: LosPoint): LosPoint =>
+    world.structures.has(id) ? sightPoint(other, own, world.colliders.get(id)!.radius) : own;
+  const result = ta && tb ? hasLineOfSight(world, near(a, ta.pos, tb.pos), near(b, tb.pos, ta.pos)) : false;
   world.losCache.set(key, result);
   return result;
 }

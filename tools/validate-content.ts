@@ -117,6 +117,10 @@ const EXCEPTION_LIST: readonly Exception[] = [
   { path: "ships/HShip01.glb", reason: "F10 editor model library (list-models) — legacy hull, still author-selectable" },
   { path: "ships/LShip01.glb", reason: "F10 editor model library (list-models) — legacy hull, still author-selectable" },
   { path: "ships/MShip01.glb", reason: "F10 editor model library (list-models) — legacy hull, still author-selectable" },
+  ...["px", "py", "pz", "nx", "ny", "nz"].map((face) => ({
+    path: `props/textures/kit/hangar_${face}.jpg`,
+    reason: "menu hangar's reflection cube — Hangar.ts loads it by name",
+  })),
 ];
 
 /**
@@ -181,6 +185,8 @@ const ASSET_PATH_KEYS = new Set([
   // (`ship.skin.emissiveTexture`) and a livery's override (`cosmetic.emissive`).
   "emissiveTexture",
   "emissive",
+  // A hull's legs, shown on the hangar's pedestal only (`ship.render.landingGear`).
+  "landingGear",
 ]);
 
 /**

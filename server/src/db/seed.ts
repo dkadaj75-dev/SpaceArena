@@ -1,4 +1,4 @@
-import { loadoutFittingId, type ConfigService, type HardpointMap, type ModuleConfig, type ProgressionConfig, type ShipConfig } from "@space-arena/shared";
+import { loadoutFittingId, playerShips, type ConfigService, type HardpointMap, type ModuleConfig, type ProgressionConfig, type ShipConfig } from "@space-arena/shared";
 import { fittingsRepo, ownedModulesRepo, profilesRepo } from "./repos.js";
 
 /** Resolve the first (canonical) progression config, or a safe default. */
@@ -79,7 +79,7 @@ function stockLoadout(ship: ShipConfig, owned: ReadonlySet<string>): HardpointMa
  */
 export function ensureImplicitLoadouts(configs: ConfigService, userId: string): void {
   const owned = new Set(ownedModulesRepo.byUser(userId).map((r) => r.module_id));
-  for (const ship of configs.getAll<ShipConfig>("ship")) {
+  for (const ship of playerShips(configs)) {
     const id = loadoutFittingId(userId, ship.id);
     const rows = fittingsRepo.byUserShip(userId, ship.id); // newest first
     if (!rows.some((row) => row.id === id)) {

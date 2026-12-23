@@ -82,10 +82,13 @@ const radii = new Map<string, number>(
   }),
 );
 
+/** Of the hulls players fly: a mission's own enemies never see these maps. */
 const maxShipDiameter = Math.max(
   ...readdirSync(`${CONTENT_ROOT}ships/`, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    .map((entry) => shipSchema.parse(loadJson(`${CONTENT_ROOT}ships/${entry.name}`)).collider.radius * 2),
+    .map((entry) => shipSchema.parse(loadJson(`${CONTENT_ROOT}ships/${entry.name}`)))
+    .filter((ship) => ship.playable !== false)
+    .map((ship) => ship.collider.radius * 2),
 );
 
 describe("shipped arena asteroid geometry", () => {
@@ -230,12 +233,10 @@ describe("shipped canyon arena geometry", () => {
 
   it("pins the generated placement count and preserves 180-degree placement symmetry", () => {
     expect(arena.bounds.shape).toBe("box");
-    // 124 generated (16 terrain chunks + 54 twinned pairs — the designer
-    // removed both approach-beacon pairs in the hangar spawn rework) plus the
-    // hand-authored He-3 extraction plant centrepiece, which sits on the
-    // symmetry point itself and is therefore its own 180-degree twin — plus
-    // the ten CTF spawn hangar bays (five per team, authored as twinned pairs).
-    expect(propPlacements).toHaveLength(135);
+    // 16 terrain chunks; per team five launch bays, the hall behind them, the
+    // flag dais and four pylons; and the He-3 reactor centrepiece, which sits
+    // on the symmetry point itself and is therefore its own 180-degree twin.
+    expect(propPlacements).toHaveLength(39);
     const placements = propPlacements.map((placement) => ({
       propId: placement.propId,
       position: positionOf(placement.position),

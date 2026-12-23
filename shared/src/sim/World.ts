@@ -9,6 +9,7 @@ import type {
   FlightState,
   ModulesComp,
   Projectile,
+  RepairGate,
   ShipCore,
   ShipLoadout,
   SlowEffect,
@@ -76,6 +77,10 @@ export class World {
   readonly decoys = new Map<EntityId, Decoy>();
   /** Capture-the-flag flags, one per team (owner 2026-07-31). */
   readonly flags = new Map<EntityId, Flag>();
+  /** Ships that are really part of the ground (see `ArenaSimulation.spawnStructure`): shot at, never pushed. */
+  readonly structures = new Set<EntityId>();
+  /** The arena's repair gates, in authored order. Not entities: nothing can hit or lock one. */
+  readonly repairGates: RepairGate[];
 
   readonly events: SimEvent[] = [];
   private readonly orderQueue: QueuedOrder[] = [];
@@ -117,6 +122,14 @@ export class World {
     this.spatial = new SpatialHash(tuning.spatialCellSize ?? 16);
     this.staticWorld = new StaticWorld(arena.propPlacements ?? [], (id) => configs.get<PropConfig>("prop", id));
     this.navRoute = new NavRoute(arena.navGraph);
+    this.repairGates = (arena.repairGates ?? []).map((config) => ({
+      config,
+      pos: { x: config.position.x, y: config.position.y ?? 0, z: config.position.z },
+      patientId: null,
+      stepsLeft: 0,
+      stepTimer: 0,
+      cooldown: 0,
+    }));
   }
 
   /**
@@ -172,6 +185,7 @@ export class World {
     this.projectiles.delete(id);
     this.decoys.delete(id);
     this.flags.delete(id);
+    this.structures.delete(id);
     this.boundaryContacts.delete(id);
   }
 

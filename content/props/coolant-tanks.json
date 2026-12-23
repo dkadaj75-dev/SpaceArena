@@ -1,0 +1,28 @@
+{
+  "id": "prop.coolant-tanks",
+  "type": "prop",
+  "version": 1,
+  "name": "Coolant Tanks",
+  "category": "structure",
+  "impactDamage": 10,
+  "render": {
+    "recipe": "model.static",
+    "model": "props/coolant-tanks.glb"
+  },
+  "collision": {
+    "positions": "AACgwAAAAAAAAEDAAACgwAAAAAAAAEBAAACgwJqZeUAAAEDAAACgwJqZeUAAAEBAAACgQAAAAAAAAEDAAACgQAAAAAAAAEBAAACgQJqZeUAAAEDAAACgQJqZeUAAAEBA",
+    "indices": "AAAAAAEAAAADAAAAAAAAAAMAAAACAAAABAAAAAYAAAAHAAAABAAAAAcAAAAFAAAAAAAAAAQAAAAFAAAAAAAAAAUAAAABAAAAAgAAAAMAAAAHAAAAAgAAAAcAAAAGAAAAAAAAAAIAAAAGAAAAAAAAAAYAAAAEAAAAAQAAAAUAAAAHAAAAAQAAAAcAAAADAAAA",
+    "bounds": {
+      "min": {
+        "x": -5.0005,
+        "y": -0.0005,
+        "z": -3.0005
+      },
+      "max": {
+        "x": 5.0005,
+        "y": 3.9005,
+        "z": 3.0005
+      }
+    }
+  }
+}

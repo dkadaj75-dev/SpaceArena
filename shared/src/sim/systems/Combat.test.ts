@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ConfigService } from "../../core/ConfigService.js";
+import { playerShips } from "../../core/playerShips.js";
 import type { ModuleConfig } from "../../schemas/module.js";
-import type { ShipConfig } from "../../schemas/ship.js";
 import { applyDamageToAsteroid, applyDamageToShip } from "../damage.js";
 import { hasLineOfSight } from "../los.js";
 import { spawnAsteroid, spawnProjectile, spawnShipFromConfig } from "../spawn.js";
@@ -936,8 +936,8 @@ describe("CombatSystem continuous channel", () => {
     expect(world.modules.get(shooter)!.modules[LASER]!.cycleTimer).toBeGreaterThan(0);
   });
 
-  it("is not fitted by default anywhere — the shipped balance anchors cannot move", () => {
-    for (const ship of configs.getAll<ShipConfig>("ship")) {
+  it("is not fitted by default on any player hull — the shipped balance anchors cannot move", () => {
+    for (const ship of playerShips(configs)) {
       expect(ship.defaultFitting).not.toContain("module.beamlaser-mk1");
     }
   });

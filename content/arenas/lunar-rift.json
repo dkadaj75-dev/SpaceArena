@@ -15,1525 +15,362 @@
     {
       "propId": "prop.lunar-rift-chunk-0",
       "position": {
-        "x": -288,
-        "z": -288,
-        "y": 0
+        "x": -288.0,
+        "z": -288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-1",
       "position": {
-        "x": -96,
-        "z": -288,
-        "y": 0
+        "x": -96.0,
+        "z": -288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-2",
       "position": {
-        "x": 96,
-        "z": -288,
-        "y": 0
+        "x": 96.0,
+        "z": -288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-3",
       "position": {
-        "x": 288,
-        "z": -288,
-        "y": 0
+        "x": 288.0,
+        "z": -288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-4",
       "position": {
-        "x": -288,
-        "z": -96,
-        "y": 0
+        "x": -288.0,
+        "z": -96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-5",
       "position": {
-        "x": -96,
-        "z": -96,
-        "y": 0
+        "x": -96.0,
+        "z": -96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-6",
       "position": {
-        "x": 96,
-        "z": -96,
-        "y": 0
+        "x": 96.0,
+        "z": -96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-7",
       "position": {
-        "x": 288,
-        "z": -96,
-        "y": 0
+        "x": 288.0,
+        "z": -96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-8",
       "position": {
-        "x": -288,
-        "z": 96,
-        "y": 0
+        "x": -288.0,
+        "z": 96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-9",
       "position": {
-        "x": -96,
-        "z": 96,
-        "y": 0
+        "x": -96.0,
+        "z": 96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-10",
       "position": {
-        "x": 96,
-        "z": 96,
-        "y": 0
+        "x": 96.0,
+        "z": 96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-11",
       "position": {
-        "x": 288,
-        "z": 96,
-        "y": 0
+        "x": 288.0,
+        "z": 96.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-12",
       "position": {
-        "x": -288,
-        "z": 288,
-        "y": 0
+        "x": -288.0,
+        "z": 288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-13",
       "position": {
-        "x": -96,
-        "z": 288,
-        "y": 0
+        "x": -96.0,
+        "z": 288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-14",
       "position": {
-        "x": 96,
-        "z": 288,
-        "y": 0
+        "x": 96.0,
+        "z": 288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
       "propId": "prop.lunar-rift-chunk-15",
       "position": {
-        "x": 288,
-        "z": 288,
-        "y": 0
+        "x": 288.0,
+        "z": 288.0,
+        "y": 0.0
       },
       "locked": true
     },
     {
-      "propId": "prop.lunar-rift-flagpad",
+      "propId": "prop.launch-bay-blue",
       "position": {
-        "x": 0,
-        "z": -255,
-        "y": 3.442863
-      },
-      "rotation": {
-        "y": 0
+        "x": -52.0,
+        "z": -310.0,
+        "y": 5.2
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-blue",
       "position": {
-        "x": -196.169851,
-        "z": -93.259752,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": -26.0,
+        "z": -310.0,
+        "y": 5.2
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-blue",
       "position": {
-        "x": -180.962372,
-        "z": -90.262657,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": 0.0,
+        "z": -310.0,
+        "y": 5.2
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-blue",
       "position": {
-        "x": -165.754892,
-        "z": -87.265563,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": 26.0,
+        "z": -310.0,
+        "y": 5.2
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-blue",
       "position": {
-        "x": -150.547413,
-        "z": -84.268468,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": 52.0,
+        "z": -310.0,
+        "y": 5.2
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-hall-blue",
       "position": {
-        "x": -135.339934,
-        "z": -81.271374,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": 0.0,
+        "z": -310.0,
+        "y": 5.2
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.flag-dais-blue",
       "position": {
-        "x": -120.132455,
-        "z": -78.274279,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": 0.0,
+        "z": -255.0,
+        "y": 4.35
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-blue",
       "position": {
-        "x": -104.924975,
-        "z": -75.277185,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": -30.0,
+        "z": -166.0,
+        "y": 4.0
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-blue",
       "position": {
-        "x": -89.717496,
-        "z": -72.28009,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": 30.0,
+        "z": -166.0,
+        "y": 4.0
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-blue",
       "position": {
-        "x": -74.510017,
-        "z": -69.282996,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.37621
+        "x": -84.0,
+        "z": -214.0,
+        "y": 3.996785
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-blue",
       "position": {
-        "x": -196.169851,
-        "z": 93.259752,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
+        "x": 84.0,
+        "z": -214.0,
+        "y": 3.996785
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-red",
       "position": {
-        "x": -180.962372,
-        "z": 90.262657,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": -165.754892,
-        "z": 87.265563,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": -150.547413,
-        "z": 84.268468,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": -135.339934,
-        "z": 81.271374,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": -120.132455,
-        "z": 78.274279,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": -104.924975,
-        "z": 75.277185,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": -89.717496,
-        "z": 72.28009,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": -74.510017,
-        "z": 69.282996,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 1.765383
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -193.943571,
-        "z": -136.840901,
-        "y": 1.042803
-      },
-      "rotation": {
-        "y": 2.527495
-      },
-      "scale": 2.635106
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -254.138624,
-        "z": -50.166186,
-        "y": 0.392634
-      },
-      "rotation": {
-        "y": 4.432351
-      },
-      "scale": 2.036272
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -223.220216,
-        "z": -41.210509,
-        "y": 1.283544
-      },
-      "rotation": {
-        "y": 3.646345
-      },
-      "scale": 3.300572
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 241.358496,
-        "z": -103.536697,
-        "y": 1.027379
-      },
-      "rotation": {
-        "y": 1.737427
-      },
-      "scale": 2.755218
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 96.540645,
-        "z": -251.569292,
-        "y": 1.438674
-      },
-      "rotation": {
-        "y": 5.804725
-      },
-      "scale": 1.498521
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 86.882112,
-        "z": -210.748164,
-        "y": 5.146687
-      },
-      "rotation": {
-        "y": 5.532339
-      },
-      "scale": 2.679015
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -100.136997,
-        "z": -260.438898,
-        "y": 5.190402
-      },
-      "rotation": {
-        "y": 5.599616
-      },
-      "scale": 2.612772
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -88.964546,
-        "z": -302.344669,
-        "y": 5.612844
-      },
-      "rotation": {
-        "y": 5.890666
-      },
-      "scale": 4.300975
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -66.30109,
-        "z": -328.10128,
-        "y": 4.595887
-      },
-      "rotation": {
-        "y": 5.4823
-      },
-      "scale": 1.497952
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 30.89468,
-        "z": -350.525735,
-        "y": 5.311424
-      },
-      "rotation": {
-        "y": 2.893142
-      },
-      "scale": 2.813959
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 57.976139,
-        "z": -333.148781,
-        "y": 5.094621
-      },
-      "rotation": {
-        "y": 2.396918
-      },
-      "scale": 1.953305
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 91.976895,
-        "z": -285.646262,
-        "y": 5.229986
-      },
-      "rotation": {
-        "y": 5.48948
-      },
-      "scale": 3.787947
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -72.946272,
-        "z": -39.124346,
-        "y": -6.229636
-      },
-      "rotation": {
-        "y": 2.703478
-      },
-      "scale": 4.09578
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -30.919277,
-        "z": -76.76058,
-        "y": -6.835741
-      },
-      "rotation": {
-        "y": 0.78319
-      },
-      "scale": 2.621861
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 27.754849,
-        "z": -82.533418,
-        "y": -7.066087
-      },
-      "rotation": {
-        "y": 0.358753
-      },
-      "scale": 2.607315
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 72.972583,
-        "z": -46.67485,
-        "y": -7.538326
-      },
-      "rotation": {
-        "y": 1.398605
-      },
-      "scale": 1.32981
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 10.203665,
-        "z": -214.237403,
-        "y": 4.992118
-      },
-      "rotation": {
-        "y": 3.732483
-      },
-      "scale": 1.998969
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 15.872402,
-        "z": -226.675637,
-        "y": 5.388806
-      },
-      "rotation": {
-        "y": 4.054449
-      },
-      "scale": 3.33829
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 2.688688,
-        "z": -234.177877,
-        "y": 4.634344
-      },
-      "rotation": {
-        "y": 6.279531
-      },
-      "scale": 1.501008
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -29.160591,
-        "z": -178.706928,
-        "y": 4.271519
-      },
-      "rotation": {
-        "y": 6.154716
-      },
-      "scale": 1.381392
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -31.896576,
-        "z": -176.524812,
-        "y": 4.128459
-      },
-      "rotation": {
-        "y": 0.585313
-      },
-      "scale": 1.202122
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -44.587849,
-        "z": -167.406719,
-        "y": 5.660946
-      },
-      "rotation": {
-        "y": 1.376178
-      },
-      "scale": 4.289445
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 25.023897,
-        "z": -176.365035,
-        "y": 4.901964
-      },
-      "rotation": {
-        "y": 1.945246
-      },
-      "scale": 1.51197
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 46.837567,
-        "z": -173.688252,
-        "y": 5.718898
-      },
-      "rotation": {
-        "y": 5.289833
-      },
-      "scale": 4.133734
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 39.662345,
-        "z": -171.00303,
-        "y": 5.368988
-      },
-      "rotation": {
-        "y": 2.796797
-      },
-      "scale": 3.725117
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -51.697547,
-        "z": -59.339165,
-        "y": -7.477304
-      },
-      "rotation": {
-        "y": 2.431947
-      },
-      "scale": 1.305946
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -44.015892,
-        "z": -40.017168,
-        "y": -6.066685
-      },
-      "rotation": {
-        "y": 2.021166
-      },
-      "scale": 4.206913
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -39.483311,
-        "z": -58.819119,
-        "y": -6.468807
-      },
-      "rotation": {
-        "y": 5.616709
-      },
-      "scale": 2.994658
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 49.045779,
-        "z": -47.056555,
-        "y": -6.067372
-      },
-      "rotation": {
-        "y": 1.8614
-      },
-      "scale": 4.211918
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 53.538149,
-        "z": -69.785984,
-        "y": -6.024755
-      },
-      "rotation": {
-        "y": 5.348383
-      },
-      "scale": 4.292867
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 49.676984,
-        "z": -65.695018,
-        "y": -7.007328
-      },
-      "rotation": {
-        "y": 2.034873
-      },
-      "scale": 1.877056
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -169.16427,
-        "z": -116.967176,
-        "y": 74.362185
-      },
-      "rotation": {
-        "y": 5.25738
-      },
-      "scale": 2.246777
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 166.994689,
-        "z": -131.638838,
-        "y": 74.103853
-      },
-      "rotation": {
-        "y": 3.557991
-      },
-      "scale": 1.669567
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 174.285436,
-        "z": -120.017368,
-        "y": 75.299782
-      },
-      "rotation": {
-        "y": 2.883601
-      },
-      "scale": 4.361904
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 164.272729,
-        "z": -122.573704,
-        "y": 74.89357
-      },
-      "rotation": {
-        "y": 2.152096
-      },
-      "scale": 3.438374
-    },
-    {
-      "propId": "prop.lunar-rift-flagpad",
-      "position": {
-        "x": 0,
-        "z": 255,
-        "y": 3.442863
+        "x": 52.0,
+        "z": 310.0,
+        "y": 5.2
       },
       "rotation": {
         "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-red",
       "position": {
-        "x": 196.169851,
-        "z": 93.259752,
-        "y": 18.95
+        "x": 26.0,
+        "z": 310.0,
+        "y": 5.2
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-red",
       "position": {
-        "x": 180.962372,
-        "z": 90.262657,
-        "y": 18.95
+        "x": 0.0,
+        "z": 310.0,
+        "y": 5.2
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-red",
       "position": {
-        "x": 165.754892,
-        "z": 87.265563,
-        "y": 18.95
+        "x": -26.0,
+        "z": 310.0,
+        "y": 5.2
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-bay-red",
       "position": {
-        "x": 150.547413,
-        "z": 84.268468,
-        "y": 18.95
+        "x": -52.0,
+        "z": 310.0,
+        "y": 5.2
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.launch-hall-red",
       "position": {
-        "x": 135.339934,
-        "z": 81.271374,
-        "y": 18.95
+        "x": 0.0,
+        "z": 310.0,
+        "y": 5.2
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.flag-dais-red",
       "position": {
-        "x": 120.132455,
-        "z": 78.274279,
-        "y": 18.95
+        "x": 0.0,
+        "z": 255.0,
+        "y": 4.35
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-red",
       "position": {
-        "x": 104.924975,
-        "z": 75.277185,
-        "y": 18.95
+        "x": 30.0,
+        "z": 166.0,
+        "y": 4.0
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-red",
       "position": {
-        "x": 89.717496,
-        "z": 72.28009,
-        "y": 18.95
+        "x": -30.0,
+        "z": 166.0,
+        "y": 4.0
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-red",
       "position": {
-        "x": 74.510017,
-        "z": 69.282996,
-        "y": 18.95
+        "x": 84.0,
+        "z": 214.0,
+        "y": 3.996785
       },
       "rotation": {
-        "y": 4.517803
+        "y": 3.141593
       }
     },
     {
-      "propId": "prop.lunar-rift-guidelight",
+      "propId": "prop.team-pylon-red",
       "position": {
-        "x": 196.169851,
-        "z": -93.259752,
-        "y": 18.95
+        "x": -84.0,
+        "z": 214.0,
+        "y": 3.996785
       },
       "rotation": {
-        "y": 4.906976
+        "y": 3.141593
       }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 180.962372,
-        "z": -90.262657,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 165.754892,
-        "z": -87.265563,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 150.547413,
-        "z": -84.268468,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 135.339934,
-        "z": -81.271374,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 120.132455,
-        "z": -78.274279,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 104.924975,
-        "z": -75.277185,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 89.717496,
-        "z": -72.28009,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-guidelight",
-      "position": {
-        "x": 74.510017,
-        "z": -69.282996,
-        "y": 18.95
-      },
-      "rotation": {
-        "y": 4.906976
-      }
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 193.943571,
-        "z": 136.840901,
-        "y": 1.042803
-      },
-      "rotation": {
-        "y": 5.669088
-      },
-      "scale": 2.635106
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 254.138624,
-        "z": 50.166186,
-        "y": 0.392634
-      },
-      "rotation": {
-        "y": 1.290758
-      },
-      "scale": 2.036272
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 223.220216,
-        "z": 41.210509,
-        "y": 1.283544
-      },
-      "rotation": {
-        "y": 0.504752
-      },
-      "scale": 3.300572
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -241.358496,
-        "z": 103.536697,
-        "y": 1.027379
-      },
-      "rotation": {
-        "y": 4.87902
-      },
-      "scale": 2.755218
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -96.540645,
-        "z": 251.569292,
-        "y": 1.438674
-      },
-      "rotation": {
-        "y": 2.663132
-      },
-      "scale": 1.498521
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -86.882112,
-        "z": 210.748164,
-        "y": 5.146687
-      },
-      "rotation": {
-        "y": 2.390746
-      },
-      "scale": 2.679015
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 100.136997,
-        "z": 260.438898,
-        "y": 5.190402
-      },
-      "rotation": {
-        "y": 2.458023
-      },
-      "scale": 2.612772
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 88.964546,
-        "z": 302.344669,
-        "y": 5.612844
-      },
-      "rotation": {
-        "y": 2.749073
-      },
-      "scale": 4.300975
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 66.30109,
-        "z": 328.10128,
-        "y": 4.595887
-      },
-      "rotation": {
-        "y": 2.340707
-      },
-      "scale": 1.497952
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -30.89468,
-        "z": 350.525735,
-        "y": 5.311424
-      },
-      "rotation": {
-        "y": 6.034735
-      },
-      "scale": 2.813959
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -57.976139,
-        "z": 333.148781,
-        "y": 5.094621
-      },
-      "rotation": {
-        "y": 5.538511
-      },
-      "scale": 1.953305
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -91.976895,
-        "z": 285.646262,
-        "y": 5.229986
-      },
-      "rotation": {
-        "y": 2.347887
-      },
-      "scale": 3.787947
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 72.946272,
-        "z": 39.124346,
-        "y": -6.229636
-      },
-      "rotation": {
-        "y": 5.845071
-      },
-      "scale": 4.09578
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 30.919277,
-        "z": 76.76058,
-        "y": -6.835741
-      },
-      "rotation": {
-        "y": 3.924783
-      },
-      "scale": 2.621861
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -27.754849,
-        "z": 82.533418,
-        "y": -7.066087
-      },
-      "rotation": {
-        "y": 3.500346
-      },
-      "scale": 2.607315
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -72.972583,
-        "z": 46.67485,
-        "y": -7.538326
-      },
-      "rotation": {
-        "y": 4.540198
-      },
-      "scale": 1.32981
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -10.203665,
-        "z": 214.237403,
-        "y": 4.992118
-      },
-      "rotation": {
-        "y": 0.59089
-      },
-      "scale": 1.998969
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -15.872402,
-        "z": 226.675637,
-        "y": 5.388806
-      },
-      "rotation": {
-        "y": 0.912856
-      },
-      "scale": 3.33829
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -2.688688,
-        "z": 234.177877,
-        "y": 4.634344
-      },
-      "rotation": {
-        "y": 3.137938
-      },
-      "scale": 1.501008
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": 29.160591,
-        "z": 178.706928,
-        "y": 4.271519
-      },
-      "rotation": {
-        "y": 3.013123
-      },
-      "scale": 1.381392
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 31.896576,
-        "z": 176.524812,
-        "y": 4.128459
-      },
-      "rotation": {
-        "y": 3.726906
-      },
-      "scale": 1.202122
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 44.587849,
-        "z": 167.406719,
-        "y": 5.660946
-      },
-      "rotation": {
-        "y": 4.517771
-      },
-      "scale": 4.289445
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": -25.023897,
-        "z": 176.365035,
-        "y": 4.901964
-      },
-      "rotation": {
-        "y": 5.086839
-      },
-      "scale": 1.51197
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -46.837567,
-        "z": 173.688252,
-        "y": 5.718898
-      },
-      "rotation": {
-        "y": 2.14824
-      },
-      "scale": 4.133734
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -39.662345,
-        "z": 171.00303,
-        "y": 5.368988
-      },
-      "rotation": {
-        "y": 5.93839
-      },
-      "scale": 3.725117
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 51.697547,
-        "z": 59.339165,
-        "y": -7.477304
-      },
-      "rotation": {
-        "y": 5.57354
-      },
-      "scale": 1.305946
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": 44.015892,
-        "z": 40.017168,
-        "y": -6.066685
-      },
-      "rotation": {
-        "y": 5.162759
-      },
-      "scale": 4.206913
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 39.483311,
-        "z": 58.819119,
-        "y": -6.468807
-      },
-      "rotation": {
-        "y": 2.475116
-      },
-      "scale": 2.994658
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -49.045779,
-        "z": 47.056555,
-        "y": -6.067372
-      },
-      "rotation": {
-        "y": 5.002993
-      },
-      "scale": 4.211918
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -53.538149,
-        "z": 69.785984,
-        "y": -6.024755
-      },
-      "rotation": {
-        "y": 2.20679
-      },
-      "scale": 4.292867
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -49.676984,
-        "z": 65.695018,
-        "y": -7.007328
-      },
-      "rotation": {
-        "y": 5.176466
-      },
-      "scale": 1.877056
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-b",
-      "position": {
-        "x": 169.16427,
-        "z": 116.967176,
-        "y": 74.362185
-      },
-      "rotation": {
-        "y": 2.115787
-      },
-      "scale": 2.246777
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -166.994689,
-        "z": 131.638838,
-        "y": 74.103853
-      },
-      "rotation": {
-        "y": 0.416398
-      },
-      "scale": 1.669567
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-a",
-      "position": {
-        "x": -174.285436,
-        "z": 120.017368,
-        "y": 75.299782
-      },
-      "rotation": {
-        "y": 6.025194
-      },
-      "scale": 4.361904
-    },
-    {
-      "propId": "prop.lunar-rift-boulder-c",
-      "position": {
-        "x": -164.272729,
-        "z": 122.573704,
-        "y": 74.89357
-      },
-      "rotation": {
-        "y": 5.293689
-      },
-      "scale": 3.438374
     },
     {
       "propId": "prop.lunar-rift-he3-plant",
       "position": {
-        "x": 0,
-        "z": 0,
-        "y": -8.75
-      },
-      "rotation": {
-        "y": 0
-      },
-      "scale": 1.5
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": -52,
-        "z": -306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 0
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": -52,
-        "z": 306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 3.141593
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": -26,
-        "z": -306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 0
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": -26,
-        "z": 306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 3.141593
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": 0,
-        "z": -306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 0
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": 0,
-        "z": 306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 3.141593
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": 26,
-        "z": -306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 0
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": 26,
-        "z": 306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 3.141593
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": 52,
-        "z": -306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 0
-      }
-    },
-    {
-      "propId": "prop.ctf-hangar-bay",
-      "position": {
-        "x": 52,
-        "z": 306,
-        "y": 10.26
-      },
-      "rotation": {
-        "y": 3.141593
+        "x": 0.0,
+        "z": 0.0,
+        "y": -7.65
       }
     }
   ],
@@ -1544,7 +381,7 @@
         "position": {
           "x": 0,
           "z": -255,
-          "y": 5.347548
+          "y": 7.0
         },
         "hub": true
       },
@@ -1553,7 +390,7 @@
         "position": {
           "x": 0,
           "z": 255,
-          "y": 5.347548
+          "y": 7.0
         },
         "hub": true
       },
@@ -1571,7 +408,7 @@
         "position": {
           "x": 0,
           "z": -154.5,
-          "y": -0.066468
+          "y": 4.976773
         }
       },
       {
@@ -1579,7 +416,7 @@
         "position": {
           "x": 0,
           "z": 154.5,
-          "y": -0.066468
+          "y": 4.976773
         }
       },
       {
@@ -1587,7 +424,7 @@
         "position": {
           "x": -98,
           "z": -236,
-          "y": -0.230226
+          "y": 5.150972
         }
       },
       {
@@ -1595,7 +432,7 @@
         "position": {
           "x": 98,
           "z": 236,
-          "y": -0.230226
+          "y": 5.150972
         }
       },
       {
@@ -1603,7 +440,7 @@
         "position": {
           "x": 98,
           "z": -236,
-          "y": -0.149065
+          "y": 5.150972
         }
       },
       {
@@ -1611,7 +448,7 @@
         "position": {
           "x": -98,
           "z": 236,
-          "y": -0.149065
+          "y": 5.150972
         }
       },
       {
@@ -1619,7 +456,7 @@
         "position": {
           "x": 0,
           "z": -89,
-          "y": -7.47282
+          "y": -0.410849
         }
       },
       {
@@ -1627,7 +464,7 @@
         "position": {
           "x": 0,
           "z": 89,
-          "y": -7.47282
+          "y": -0.410849
         }
       },
       {
@@ -1635,7 +472,7 @@
         "position": {
           "x": 0,
           "z": -143,
-          "y": 1.168933
+          "y": 3.936668
         }
       },
       {
@@ -1643,7 +480,7 @@
         "position": {
           "x": 0,
           "z": 143,
-          "y": 1.168933
+          "y": 3.936668
         }
       },
       {
@@ -1651,7 +488,7 @@
         "position": {
           "x": 0,
           "z": -98,
-          "y": -3.390018
+          "y": 1.046981
         }
       },
       {
@@ -1659,7 +496,7 @@
         "position": {
           "x": 0,
           "z": 98,
-          "y": -3.390018
+          "y": 1.046981
         }
       },
       {
@@ -1667,7 +504,7 @@
         "position": {
           "x": -108,
           "z": -225,
-          "y": 0.930294
+          "y": 3.897744
         }
       },
       {
@@ -1675,7 +512,7 @@
         "position": {
           "x": 108,
           "z": 225,
-          "y": 0.930294
+          "y": 3.897744
         }
       },
       {
@@ -1683,7 +520,7 @@
         "position": {
           "x": -144.797266,
           "z": -196.139399,
-          "y": 1.042255
+          "y": 3.0
         }
       },
       {
@@ -1691,7 +528,7 @@
         "position": {
           "x": 144.797266,
           "z": 196.139399,
-          "y": 1.042255
+          "y": 3.0
         }
       },
       {
@@ -1699,7 +536,7 @@
         "position": {
           "x": -181.594532,
           "z": -167.278798,
-          "y": 1.083746
+          "y": 3.0
         }
       },
       {
@@ -1707,7 +544,7 @@
         "position": {
           "x": 181.594532,
           "z": 167.278798,
-          "y": 1.083746
+          "y": 3.0
         }
       },
       {
@@ -1715,7 +552,7 @@
         "position": {
           "x": -212.967207,
           "z": -134.756071,
-          "y": 1.353766
+          "y": 3.0
         }
       },
       {
@@ -1723,7 +560,7 @@
         "position": {
           "x": 212.967207,
           "z": 134.756071,
-          "y": 1.353766
+          "y": 3.0
         }
       },
       {
@@ -1731,7 +568,7 @@
         "position": {
           "x": -225.978138,
           "z": -89.837381,
-          "y": 1.487499
+          "y": 3.0
         }
       },
       {
@@ -1739,7 +576,7 @@
         "position": {
           "x": 225.978138,
           "z": 89.837381,
-          "y": 1.487499
+          "y": 3.0
         }
       },
       {
@@ -1747,7 +584,7 @@
         "position": {
           "x": -238.989069,
           "z": -44.91869,
-          "y": 1.113721
+          "y": 3.0
         }
       },
       {
@@ -1755,7 +592,7 @@
         "position": {
           "x": 238.989069,
           "z": 44.91869,
-          "y": 1.113721
+          "y": 3.0
         }
       },
       {
@@ -1763,7 +600,7 @@
         "position": {
           "x": -252,
           "z": 0,
-          "y": 1.547974
+          "y": 3.0
         }
       },
       {
@@ -1771,7 +608,7 @@
         "position": {
           "x": 252,
           "z": 0,
-          "y": 1.547974
+          "y": 3.0
         }
       },
       {
@@ -1779,7 +616,7 @@
         "position": {
           "x": -238.989069,
           "z": 44.91869,
-          "y": 1.630204
+          "y": 3.0
         }
       },
       {
@@ -1787,7 +624,7 @@
         "position": {
           "x": 238.989069,
           "z": -44.91869,
-          "y": 1.630204
+          "y": 3.0
         }
       },
       {
@@ -1795,7 +632,7 @@
         "position": {
           "x": -225.978138,
           "z": 89.837381,
-          "y": 1.035566
+          "y": 3.0
         }
       },
       {
@@ -1803,7 +640,7 @@
         "position": {
           "x": 225.978138,
           "z": -89.837381,
-          "y": 1.035566
+          "y": 3.0
         }
       },
       {
@@ -1811,7 +648,7 @@
         "position": {
           "x": -212.967207,
           "z": 134.756071,
-          "y": 1.375276
+          "y": 3.0
         }
       },
       {
@@ -1819,7 +656,7 @@
         "position": {
           "x": 212.967207,
           "z": -134.756071,
-          "y": 1.375276
+          "y": 3.0
         }
       },
       {
@@ -1827,7 +664,7 @@
         "position": {
           "x": -181.594532,
           "z": 167.278798,
-          "y": 1.360227
+          "y": 3.0
         }
       },
       {
@@ -1835,7 +672,7 @@
         "position": {
           "x": 181.594532,
           "z": -167.278798,
-          "y": 1.360227
+          "y": 3.0
         }
       },
       {
@@ -1843,7 +680,7 @@
         "position": {
           "x": -144.797266,
           "z": 196.139399,
-          "y": 1.169086
+          "y": 3.0
         }
       },
       {
@@ -1851,7 +688,7 @@
         "position": {
           "x": 144.797266,
           "z": -196.139399,
-          "y": 1.169086
+          "y": 3.0
         }
       },
       {
@@ -1859,7 +696,7 @@
         "position": {
           "x": -108,
           "z": 225,
-          "y": 0.087928
+          "y": 3.897744
         }
       },
       {
@@ -1867,7 +704,7 @@
         "position": {
           "x": 108,
           "z": -225,
-          "y": 0.087928
+          "y": 3.897744
         }
       },
       {
@@ -1875,7 +712,7 @@
         "position": {
           "x": -195.188723,
           "z": -93.066391,
-          "y": 6.7
+          "y": 11.0
         }
       },
       {
@@ -1883,7 +720,7 @@
         "position": {
           "x": 195.188723,
           "z": 93.066391,
-          "y": 6.7
+          "y": 11.0
         }
       },
       {
@@ -1891,7 +728,7 @@
         "position": {
           "x": -75.491145,
           "z": -69.476357,
-          "y": 6.7
+          "y": 11.0
         }
       },
       {
@@ -1899,7 +736,7 @@
         "position": {
           "x": 75.491145,
           "z": 69.476357,
-          "y": 6.7
+          "y": 11.0
         }
       },
       {
@@ -1907,7 +744,7 @@
         "position": {
           "x": -195.188723,
           "z": 93.066391,
-          "y": 6.7
+          "y": 11.0
         }
       },
       {
@@ -1915,7 +752,7 @@
         "position": {
           "x": 195.188723,
           "z": -93.066391,
-          "y": 6.7
+          "y": 11.0
         }
       },
       {
@@ -1923,7 +760,7 @@
         "position": {
           "x": -75.491145,
           "z": 69.476357,
-          "y": 6.7
+          "y": 11.0
         }
       },
       {
@@ -1931,7 +768,7 @@
         "position": {
           "x": 75.491145,
           "z": -69.476357,
-          "y": 6.7
+          "y": 11.0
         }
       }
     ],

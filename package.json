@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client && tsc -p tsconfig.tools.json",
     "validate:content": "tsx tools/validate-content.ts",
-    "validate:terrain": "node tools/lunar-rift-seam-audit.mjs --lod 0 && node tools/lunar-rift-seam-audit.mjs --lod 1 && node tools/lunar-rift-seam-audit.mjs --lod mix",
+    "validate:terrain": "tsx tools/arena-kit/audit.ts",
     "content:export": "tsx tools/export-content.ts",
     "content:proof": "tsx tools/pack-proof.ts",
     "content:ship-textures": "tsx tools/extract-ship-textures.ts",

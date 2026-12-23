@@ -1,0 +1,643 @@
+{
+  "id": "arena.station-33",
+  "type": "arena",
+  "version": 1,
+  "name": "Station 33",
+  "bounds": {
+    "shape": "box",
+    "width": 660.0,
+    "height": 660.0,
+    "floorY": -24,
+    "ceilingY": 130
+  },
+  "asteroidPlacements": [],
+  "propPlacements": [
+    {
+      "propId": "prop.station-33-ground-0",
+      "position": {
+        "x": -243.0,
+        "y": 0.0,
+        "z": -243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-1",
+      "position": {
+        "x": -78.0,
+        "y": 0.0,
+        "z": -243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-2",
+      "position": {
+        "x": 78.0,
+        "y": 0.0,
+        "z": -243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-3",
+      "position": {
+        "x": 243.0,
+        "y": 0.0,
+        "z": -243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-4",
+      "position": {
+        "x": -243.0,
+        "y": 0.0,
+        "z": -78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-5",
+      "position": {
+        "x": -78.0,
+        "y": 0.0,
+        "z": -78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-6",
+      "position": {
+        "x": 78.0,
+        "y": 0.0,
+        "z": -78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-7",
+      "position": {
+        "x": 243.0,
+        "y": 0.0,
+        "z": -78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-8",
+      "position": {
+        "x": -243.0,
+        "y": 0.0,
+        "z": 78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-9",
+      "position": {
+        "x": -78.0,
+        "y": 0.0,
+        "z": 78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-10",
+      "position": {
+        "x": 78.0,
+        "y": 0.0,
+        "z": 78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-11",
+      "position": {
+        "x": 243.0,
+        "y": 0.0,
+        "z": 78.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-12",
+      "position": {
+        "x": -243.0,
+        "y": 0.0,
+        "z": 243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-13",
+      "position": {
+        "x": -78.0,
+        "y": 0.0,
+        "z": 243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-14",
+      "position": {
+        "x": 78.0,
+        "y": 0.0,
+        "z": 243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-ground-15",
+      "position": {
+        "x": 243.0,
+        "y": 0.0,
+        "z": 243.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-hills",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-reactor",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-yard",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-habitat",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-refinery",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-launch-rail",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-miners",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-solar",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-pad",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-dish",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.station-33-rocks",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.launch-bay-blue",
+      "position": {
+        "x": -26.0,
+        "y": 5.2,
+        "z": -214.0
+      }
+    },
+    {
+      "propId": "prop.launch-bay-blue",
+      "position": {
+        "x": 0.0,
+        "y": 5.2,
+        "z": -214.0
+      }
+    },
+    {
+      "propId": "prop.launch-bay-blue",
+      "position": {
+        "x": 26.0,
+        "y": 5.2,
+        "z": -214.0
+      }
+    },
+    {
+      "propId": "prop.launch-hall-blue",
+      "position": {
+        "x": 0.0,
+        "y": 5.2,
+        "z": -214.0
+      }
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": -62.0,
+        "y": 17.3321,
+        "z": -62.0
+      },
+      "rotation": {
+        "y": 0.75
+      }
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": 66.0,
+        "y": 17.3227,
+        "z": -44.0
+      },
+      "rotation": {
+        "y": -0.6
+      }
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": 10.0,
+        "y": 17.3837,
+        "z": 96.0
+      },
+      "rotation": {
+        "y": 1.45
+      }
+    }
+  ],
+  "navGraph": {
+    "nodes": [
+      {
+        "id": "nav-ring-0",
+        "position": {
+          "x": 112.7297,
+          "y": 26.9278,
+          "z": 34.8714
+        }
+      },
+      {
+        "id": "nav-ring-1",
+        "position": {
+          "x": 70.7034,
+          "y": 28.2195,
+          "z": 94.4724
+        }
+      },
+      {
+        "id": "nav-ring-2",
+        "position": {
+          "x": 1.6707,
+          "y": 28.857,
+          "z": 117.9882
+        }
+      },
+      {
+        "id": "nav-ring-3",
+        "position": {
+          "x": -68.0001,
+          "y": 26.6428,
+          "z": 96.4365
+        }
+      },
+      {
+        "id": "nav-ring-4",
+        "position": {
+          "x": -111.6971,
+          "y": 28.6403,
+          "z": 38.0493
+        }
+      },
+      {
+        "id": "nav-ring-5",
+        "position": {
+          "x": -112.7297,
+          "y": 29.8302,
+          "z": -34.8714
+        }
+      },
+      {
+        "id": "nav-ring-6",
+        "position": {
+          "x": -70.7034,
+          "y": 27.2092,
+          "z": -94.4724
+        }
+      },
+      {
+        "id": "nav-ring-7",
+        "position": {
+          "x": -1.6707,
+          "y": 27.7957,
+          "z": -117.9882
+        }
+      },
+      {
+        "id": "nav-ring-8",
+        "position": {
+          "x": 68.0001,
+          "y": 27.4906,
+          "z": -96.4365
+        }
+      },
+      {
+        "id": "nav-ring-9",
+        "position": {
+          "x": 111.6971,
+          "y": 28.4743,
+          "z": -38.0493
+        }
+      },
+      {
+        "id": "nav-over-reactor",
+        "position": {
+          "x": 0.0,
+          "y": 46.0,
+          "z": 0.0
+        },
+        "hub": true
+      },
+      {
+        "id": "nav-lane",
+        "position": {
+          "x": 0.0,
+          "y": 22.0,
+          "z": -112.0
+        }
+      },
+      {
+        "id": "nav-bays",
+        "position": {
+          "x": 0.0,
+          "y": 14.0,
+          "z": -176.0
+        }
+      }
+    ],
+    "links": [
+      [
+        "nav-ring-0",
+        "nav-ring-1"
+      ],
+      [
+        "nav-ring-1",
+        "nav-ring-2"
+      ],
+      [
+        "nav-ring-2",
+        "nav-ring-3"
+      ],
+      [
+        "nav-ring-3",
+        "nav-ring-4"
+      ],
+      [
+        "nav-ring-4",
+        "nav-ring-5"
+      ],
+      [
+        "nav-ring-5",
+        "nav-ring-6"
+      ],
+      [
+        "nav-ring-6",
+        "nav-ring-7"
+      ],
+      [
+        "nav-ring-7",
+        "nav-ring-8"
+      ],
+      [
+        "nav-ring-8",
+        "nav-ring-9"
+      ],
+      [
+        "nav-ring-9",
+        "nav-ring-0"
+      ],
+      [
+        "nav-ring-0",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-1",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-2",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-3",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-4",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-5",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-6",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-7",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-8",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-ring-9",
+        "nav-over-reactor"
+      ],
+      [
+        "nav-over-reactor",
+        "nav-lane"
+      ],
+      [
+        "nav-lane",
+        "nav-bays"
+      ]
+    ]
+  },
+  "spawnPoints": [
+    {
+      "id": "sp-blue-1",
+      "team": 0,
+      "position": {
+        "x": 0.0,
+        "y": 8.0,
+        "z": -214.0
+      },
+      "heading": 1.570796
+    },
+    {
+      "id": "sp-blue-2",
+      "team": 0,
+      "position": {
+        "x": -26.0,
+        "y": 8.0,
+        "z": -214.0
+      },
+      "heading": 1.570796
+    },
+    {
+      "id": "sp-blue-3",
+      "team": 0,
+      "position": {
+        "x": 26.0,
+        "y": 8.0,
+        "z": -214.0
+      },
+      "heading": 1.570796
+    },
+    {
+      "id": "sp-red-1",
+      "team": 1,
+      "position": {
+        "x": 0.0,
+        "y": 70.0,
+        "z": 120.0
+      },
+      "heading": -1.570796
+    }
+  ],
+  "spawnLaunch": true,
+  "repairGates": [
+    {
+      "id": "repair-1",
+      "position": {
+        "x": -62.0,
+        "y": 17.3321,
+        "z": -62.0
+      },
+      "radius": 8.5,
+      "heading": 0.8208,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    },
+    {
+      "id": "repair-2",
+      "position": {
+        "x": 66.0,
+        "y": 17.3227,
+        "z": -44.0
+      },
+      "radius": 8.5,
+      "heading": 2.1708,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    },
+    {
+      "id": "repair-3",
+      "position": {
+        "x": 10.0,
+        "y": 17.3837,
+        "z": 96.0
+      },
+      "radius": 8.5,
+      "heading": 0.1208,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    }
+  ],
+  "lighting": {
+    "ambientColor": "#b8b4ac",
+    "ambientIntensity": 0.26,
+    "groundBounceColor": "#4a453d",
+    "directionalIntensity": 1.45
+  },
+  "render": {
+    "skybox": {
+      "texture": "skyboxes/lunar-crater.webp",
+      "intensity": 0.9,
+      "tint": "#f2f4f7",
+      "sun": {
+        "dir": [
+          -0.707,
+          0.5,
+          -0.5
+        ],
+        "color": "#ffffff",
+        "intensity": 1.45
+      }
+    },
+    "boundaryShield": {
+      "baseOpacity": 1,
+      "glowStartDistance": 14,
+      "redTransitionDistance": 5,
+      "warnDistance": 8,
+      "blueColor": "#45c8ff",
+      "redColor": "#ff405c",
+      "hexDensity": 42,
+      "hexLineWidth": 0.012,
+      "warningNotification": "notification.boundary-warning"
+    }
+  }
+}

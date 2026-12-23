@@ -1,4 +1,5 @@
 import {
+  applyDamageToShip,
   ArenaSimulation,
   botCosmeticFor,
   MatchStatsAccumulator,
@@ -11,6 +12,7 @@ import {
   hardpointsOf,
   mirrorAttitude,
   pickBotShip,
+  playerShip,
   randomBotFitting,
   resolveBackfillBot,
   resolveBotRoster,
@@ -34,7 +36,7 @@ const DEFAULT_PLAYER_SHIP = "ship.interceptor";
 
 /** The requested hull if this pack actually has it, else the stock one. */
 function resolvePlayerShipId(configs: ConfigService, requested: string | null | undefined): string {
-  if (requested && configs.get<ShipConfig>("ship", requested)) return requested;
+  if (requested && playerShip(configs, requested)) return requested;
   if (requested) log.warn(`unknown ship ${requested}; flying ${DEFAULT_PLAYER_SHIP}`);
   return DEFAULT_PLAYER_SHIP;
 }
@@ -101,6 +103,8 @@ function resolvePlayerFitting(
 export interface GameSessionOptions {
   /** Local pilot handle for loading/MVP presentation (online names replicate). */
   playerDisplayName?: string;
+  /** Arena spawn point the player starts and restarts from; omitted ⇒ the sim picks. */
+  playerSpawnPoint?: string | undefined;
   /**
    * Bot wiring. `undefined` (default) ⇒ spawn the gamemode config's
    * `bots.roster`, if it declares one. `null` ⇒ never spawn bots (used by
@@ -162,6 +166,8 @@ export interface ScriptedSpawn {
   team?: number;
   /** Placed this many world units along the player's current nose. */
   aheadDistance?: number;
+  /** Placed exactly here instead, facing `heading`/`pitch`. */
+  at?: { x: number; y: number; z: number; heading: number; pitch: number };
   /**
    * Hull to start at, clamped to the hull it resolved. A tutorial target has to
    * die inside a lesson, and the shipped hulls are balanced for a 8–45 s duel.
@@ -209,6 +215,8 @@ export class GameSession {
   private cur: Snapshot;
   private readonly frameEvents: SimEvent[] = [];
   private readonly shipConfigIds = new Map<EntityId, string>();
+  /** Targets that are not ships, see {@link spawnStructure}. */
+  readonly structures = new Set<EntityId>();
   private elapsedMs = 0;
 
   constructor(
@@ -230,7 +238,7 @@ export class GameSession {
     const fitting = resolvePlayerFitting(configs, ship, options.playerFitting);
 
     // Player: team 0 at its spawn point.
-    this.playerId = this.sim.spawnPlayer(shipId, fitting, 0, undefined, options.playerCosmeticId ?? null);
+    this.playerId = this.sim.spawnPlayer(shipId, fitting, 0, undefined, options.playerCosmeticId ?? null, options.playerSpawnPoint);
     this.shipConfigIds.set(this.playerId, shipId);
 
     // Bots are spawned from the gamemode config's `bots.roster` unless the
@@ -409,13 +417,14 @@ export class GameSession {
     const distance = spawn.aheadDistance ?? SCRIPTED_FALLBACK_DISTANCE;
     facingVec(self?.heading ?? 0, self?.pitch ?? 0, scriptedFacing);
     const origin = self?.pos ?? { x: 0, y: 0, z: 0 };
-    const pos = {
+    const pos = spawn.at ?? {
       x: origin.x + scriptedFacing.x * distance,
       y: origin.y + scriptedFacing.y * distance,
       z: origin.z + scriptedFacing.z * distance,
     };
     // Nose to nose: heading is the player's, mirrored; pitch mirrored with it.
     mirrorAttitude(self?.heading ?? 0, self?.pitch ?? 0, scriptedAttitude);
+    if (spawn.at) Object.assign(scriptedAttitude, { heading: spawn.at.heading, pitch: spawn.at.pitch });
     // Sanitised, not raw: an authored tutorial/gamemode fitting is written
     // against the hull as it was on the day it was authored, and a socket cut
     // since then would otherwise throw out of `spawnShipFromConfig` in the
@@ -424,7 +433,7 @@ export class GameSession {
     // `resolvePlayerFitting` applies to the pilot is deliberately not used here.
     const fitting = spawn.fitting ? sanitizeFitting(this.configs, ship, spawn.fitting) : [];
     const team = spawn.team ?? 1;
-    const id = this.sim.spawnPlayerAt(
+    const id = this.sim.spawnOnceAt(
       spawn.shipId,
       fitting,
       team,
@@ -454,6 +463,31 @@ export class GameSession {
     this.cur = this.sim.snapshot();
     log.info("scripted spawn", { id, ship: spawn.shipId, driven: Boolean(spawn.profile) });
     return id;
+  }
+
+  /**
+   * Put something to defend in the arena, on the player's team (see
+   * `ArenaSimulation.spawnStructure`). It has no ship config here, so nothing
+   * draws a hull for it: whoever asked for it draws what it stands for.
+   */
+  spawnStructure(name: string, pos: { x: number; y?: number; z: number }, radius: number, hull: number): EntityId {
+    const id = this.sim.spawnStructure(this.shipConfigIds.get(this.playerId)!, this.playerTeam, pos, radius, hull);
+    this.botNames.set(id, name);
+    this.structures.add(id);
+    this.cur = this.sim.snapshot();
+    return id;
+  }
+
+  /** Blow a scripted ship up where it is, on nobody's account. */
+  scuttle(id: EntityId): void {
+    applyDamageToShip(this.sim.world, id, null, Number.MAX_SAFE_INTEGER, "kinetic");
+  }
+
+  /** Take the player's ship out of the match for good: no wreck, no kill, no respawn. */
+  retirePlayer(): void {
+    if (!this.sim.hasShip(this.playerId)) return;
+    this.sim.removeShip(this.playerId);
+    this.cur = this.sim.snapshot();
   }
 
   /** Ship-config id backing a sim entity, so the view layer can pick its recipe. */

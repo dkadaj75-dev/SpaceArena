@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -10,6 +10,29 @@ import { MAX_UPLOAD_BYTES, uploadEditorModel } from "./src/editor/editorUploadMo
 
 // Repo-root content/ directory (client/ is one level down).
 const CONTENT_DIR = fileURLToPath(new URL("../content/", import.meta.url));
+
+/**
+ * Dev only. Vite lets browsers keep a pre-bundled dependency for a year. That is safe for `chunk.js?v=<hash>`,
+ * but a chunk the engine imports on demand has no `?v=` in its address, while its contents name others that do.
+ * After the next re-bundle, a phone that has been here before still holds the old one, which asks for files that
+ * are gone. One of them, `rgbdDecode.fragment`, prepares the table every PBR material waits for: the phone then
+ * loaded every model and drew none of them. So those are checked on every visit.
+ */
+function freshDependenciesPlugin(): Plugin {
+  return {
+    name: "space-arena:fresh-dependencies",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (/\/deps\/[^?]+$/.test(req.url ?? "")) {
+          const setHeader = res.setHeader.bind(res);
+          res.setHeader = (name, value) => setHeader(name, /^cache-control$/i.test(name) ? "no-cache" : value);
+        }
+        next();
+      });
+    },
+  };
+}
 
 /**
  * Phase 0 task 0.5 — content pipeline plugin.
@@ -175,17 +198,20 @@ function contentPipelinePlugin(): Plugin {
         const ext = (/\.[a-z0-9]+$/i.exec(rel)?.[0] ?? "").toLowerCase();
         const mime = binaryMime[ext];
         if (mime) {
-          readFile(abs).then(
-            (buf) => {
-              res.setHeader("Content-Type", mime);
-              res.setHeader("Cache-Control", "no-store");
-              res.end(buf);
-            },
-            () => {
-              res.statusCode = 404;
-              res.end("not found");
-            },
-          );
+          // `no-cache` still asks every time, so a replaced model shows up at once;
+          // the tag only spares a phone on Wi-Fi from downloading it all again.
+          void (async () => {
+            const file = await stat(abs);
+            const tag = `"${file.size.toString(36)}-${Math.round(file.mtimeMs).toString(36)}"`;
+            res.setHeader("Content-Type", mime);
+            res.setHeader("Cache-Control", "no-cache");
+            res.setHeader("ETag", tag);
+            if (req.headers["if-none-match"] === tag) res.statusCode = 304;
+            res.end(res.statusCode === 304 ? undefined : await readFile(abs));
+          })().catch(() => {
+            res.statusCode = 404;
+            res.end("not found");
+          });
           return;
         }
         readFile(abs, "utf8").then(
@@ -347,8 +373,11 @@ export default defineConfig(({ command }) => ({
     // busy-port auto-increment otherwise applies from the 5173 default.
     port: process.env.PORT ? Number(process.env.PORT) : undefined,
   },
+  // Not the default `.vite`: devices kept year-long copies of what was served from there (see freshDependenciesPlugin).
+  cacheDir: "node_modules/.vite-dev",
   plugins: [
     contentPipelinePlugin(),
+    freshDependenciesPlugin(),
     stylesheetCommentsPlugin(),
     VitePWA({
       // Off in dev: a service worker caching a Vite dev server is a debugging

@@ -24,7 +24,7 @@ const noseAfter = { x: 0, y: 0, z: 0 };
  *     damage (reposition + damagePerSec), warning (emit only).
  */
 export function collisionSystem(world: World, dt: number): void {
-  const ships = world.shipIds();
+  const ships = world.structures.size === 0 ? world.shipIds() : world.shipIds().filter((id) => !world.structures.has(id));
   const impactThreshold = world.tuning.impactSpeedThreshold ?? 6;
   const impactCooldown = world.tuning.impactDamageCooldown ?? 1.0;
 

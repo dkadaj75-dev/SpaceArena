@@ -195,6 +195,9 @@ export type SimEventMessage =
       /** World-space death point; effects must not depend on a still-live entity. */
       pos?: { x: number; y: number; z: number };
     }
+  /** Hull given back, by a module or a repair gate: the green numbers and the gate's cue. */
+  | { type: "hullRepaired"; targetId: EntityId; sourceId: EntityId; amount: number; moduleId: string }
+  | { type: "repairStarted"; entityId: EntityId; gateId: string }
   | { type: "flagTaken"; flagId: EntityId; flagTeam: number; carrierId: EntityId; carrierTeam: number }
   | { type: "flagDropped"; flagId: EntityId; flagTeam: number; carrierId: EntityId | null; returnSec: number }
   | { type: "flagReturned"; flagId: EntityId; flagTeam: number; byId: EntityId | null; timedOut: boolean }

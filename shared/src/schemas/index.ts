@@ -288,15 +288,16 @@ export function collectReferences(config: AnyConfig): ConfigRef[] {
         if (id) refs.push({ path: `pilot.fitting[${i}]`, id, expects: "module" });
       });
       config.steps.forEach((step, i) => {
-        const spawn = step.spawn;
-        if (!spawn) return;
-        refs.push({ path: `steps[${i}].spawn.ship`, id: spawn.ship, expects: "ship" });
-        if (spawn.profile) {
-          refs.push({ path: `steps[${i}].spawn.profile`, id: spawn.profile, expects: "botprofile" });
+        if (step.arrivals) refs.push({ path: `steps[${i}].arrivals.ship`, id: step.arrivals.ship, expects: "ship" });
+        const spawns = (step.wave ?? []).map((spawn, j) => ({ spawn, path: `steps[${i}].wave[${j}]` }));
+        if (step.spawn) spawns.push({ spawn: step.spawn, path: `steps[${i}].spawn` });
+        for (const { spawn, path } of spawns) {
+          refs.push({ path: `${path}.ship`, id: spawn.ship, expects: "ship" });
+          if (spawn.profile) refs.push({ path: `${path}.profile`, id: spawn.profile, expects: "botprofile" });
+          (spawn.fitting ?? []).forEach((id, j) => {
+            if (id) refs.push({ path: `${path}.fitting[${j}]`, id, expects: "module" });
+          });
         }
-        (spawn.fitting ?? []).forEach((id, j) => {
-          if (id) refs.push({ path: `steps[${i}].spawn.fitting[${j}]`, id, expects: "module" });
-        });
       });
       break;
     }

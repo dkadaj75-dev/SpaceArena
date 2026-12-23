@@ -380,6 +380,7 @@
         }
       ]
     },
+    "landingGear": "ships/talon_light_gear.glb",
     "breakup": {
       "model": "ships/talon_light_parts.glb",
       "parts": [

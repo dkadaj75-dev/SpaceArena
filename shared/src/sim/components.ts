@@ -2,6 +2,7 @@ import type { RockSpin } from "../collision/rockPose.js";
 import type { ResolvedRockMesh } from "../collision/rockCollider.js";
 import type { ResolvedRockShape, RockQuat } from "../collision/rockShape.js";
 import type { DamageType } from "../schemas/common.js";
+import type { RepairGateConfig } from "../schemas/arena.js";
 // Type-only, and therefore erased: `resolveStats` imports `ShipCore` back from
 // here, so a VALUE import would be a genuine cycle.
 import type { UpgradeLevels } from "./resolveStats.js";
@@ -380,6 +381,18 @@ export interface Flag {
    * (a flag on its stand is not going anywhere).
    */
   trail: { x: number; y: number; z: number }[];
+}
+
+/** One `arena.repairGates` entry at work (see `systems/RepairSystem`). */
+export interface RepairGate {
+  config: RepairGateConfig;
+  pos: { x: number; y: number; z: number };
+  /** The ship it is mending, or null. */
+  patientId: EntityId | null;
+  stepsLeft: number;
+  stepTimer: number;
+  /** Seconds until it is ready again. */
+  cooldown: number;
 }
 
 export interface Projectile {

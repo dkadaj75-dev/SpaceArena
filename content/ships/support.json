@@ -389,6 +389,7 @@
         }
       ]
     },
+    "landingGear": "ships/starpiercer_gear.glb",
     "breakup": {
       "model": "ships/starpiercer_parts.glb",
       "parts": [

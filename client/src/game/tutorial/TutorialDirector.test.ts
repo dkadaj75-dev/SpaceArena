@@ -17,6 +17,7 @@ import {
 } from "./TutorialDirector.js";
 
 const PLAYER = 1 as const;
+const PLANT = 50;
 
 function tutorial(steps: TutorialStep[]): TutorialConfig {
   return {
@@ -94,7 +95,7 @@ function snapshot(ships: ShipSnapshot[]): Snapshot {
 
 /** A session stub: the director only ever asks it for an id and a spawn. */
 function session(spawn: (s: ScriptedSpawn) => number | null = () => 7): GameSession {
-  return { playerId: PLAYER, spawnScripted: vi.fn(spawn) } as unknown as GameSession;
+  return { playerId: PLAYER, spawnScripted: vi.fn(spawn), spawnStructure: vi.fn(() => PLANT), scuttle: vi.fn() } as unknown as GameSession;
 }
 
 describe("TutorialDirector — walking the steps", () => {
@@ -401,5 +402,151 @@ describe("TutorialDirector — getting out", () => {
     director.dispose();
     expect(rec.views.at(-1)).toBeNull();
     expect(rec.outcomes).toEqual([]);
+  });
+});
+
+describe("TutorialDirector — missions", () => {
+  const at = { x: 0, y: 10, z: 0 };
+  const shot = { from: at, lookAt: at };
+  const raider = { role: "raider", ship: "ship.talon", aheadDistance: 48, team: 1 } as const;
+  const dead = (entityId: number): SimEvent => ({ type: "entityDestroyed", entityId, killerId: null, isAsteroid: false });
+
+  function mission(steps: TutorialStep[]): TutorialConfig {
+    return {
+      ...tutorial(steps),
+      rift: { position: { x: 0, y: 50, z: 0 }, radius: 10 },
+      defend: { name: "Plant", position: at, radius: 8, hull: 500, lostText: "Gone." },
+    };
+  }
+
+  /** A director whose match is on, spawning entities 7, 8, 9… */
+  function fly(steps: TutorialStep[], respawn = true) {
+    const rec = recorder();
+    const staged: [string, boolean][] = [];
+    let id = 7;
+    const match = session(() => id++);
+    const lookup = { get: () => ({ respawn: { enabled: respawn, delay: 2 } }) } as unknown as Pick<ConfigService, "get">;
+    const host = { ...rec.host, stage: (s: TutorialStep, cut: boolean) => void staged.push([s.id, cut]) };
+    const director = new TutorialDirector(mission(steps), lookup, host);
+    const snap = snapshot([ship()]);
+    return { rec, staged, match, director, tick: (ms = 16) => director.update(ms, snap, snap) };
+  }
+
+  it("holds a shot until there is a match to film, then announces it again", () => {
+    const { director, match, staged, rec, tick } = fly([
+      step({ id: "quiet", shot, condition: { kind: "dwell", seconds: 1 } }),
+      step({ id: "go", condition: { kind: "acknowledged" } }),
+    ]);
+    director.begin();
+    tick(5000);
+    expect(director.currentStep?.id).toBe("quiet");
+    expect(staged).toEqual([]);
+    director.attachMatch(match);
+    expect(staged).toEqual([["quiet", false]]);
+    expect(rec.views.map((view) => view?.cinematic)).toEqual([true, true]);
+    tick(1100);
+    expect(director.currentStep?.id).toBe("go");
+    expect(rec.views.at(-1)?.cinematic).toBe(false);
+  });
+
+  it("puts what is defended in the match, and fails when it is lost", () => {
+    const { director, match, rec } = fly([step({ id: "go", condition: { kind: "acknowledged" } })]);
+    director.begin();
+    director.attachMatch(match);
+    expect(match.spawnStructure).toHaveBeenCalledWith("Plant", at, 8, 500);
+    expect(director.defendId).toBe(PLANT);
+    director.consumeEvents([dead(PLANT)]);
+    expect(rec.outcomes).toEqual(["failed"]);
+  });
+
+  it("brings a wave out of the rift, spread apart, and clears it on the last kill", () => {
+    const { director, match, rec, tick } = fly([
+      step({ id: "wave", wave: [raider, raider, { ...raider, at }], condition: { kind: "wave-cleared" } }),
+    ]);
+    director.begin();
+    director.attachMatch(match);
+    const [a, b, placed] = vi.mocked(match.spawnScripted).mock.calls.map(([spawn]) => spawn.at!);
+    expect(Math.hypot(a!.x - b!.x, a!.y - b!.y, a!.z - b!.z)).toBeGreaterThan(4);
+    for (const exit of [a!, b!]) expect(Math.hypot(exit.x, exit.y - 50, exit.z)).toBeLessThan(10);
+    expect(placed).toMatchObject(at);
+
+    director.consumeEvents([dead(7), dead(8)]);
+    tick();
+    expect(rec.outcomes).toEqual([]);
+    director.consumeEvents([dead(9)]);
+    tick();
+    expect(rec.outcomes).toEqual(["completed"]);
+    expect(director.kills).toBe(3);
+  });
+
+  it("does not strand a lesson whose target is already gone", () => {
+    const { director, match, tick } = fly([
+      step({ id: "wave", wave: [raider], condition: { kind: "kill", target: "any" } }),
+      step({ id: "lock", condition: { kind: "lock-acquired" } }),
+      step({ id: "end", condition: { kind: "acknowledged" } }),
+    ]);
+    director.begin();
+    director.attachMatch(match);
+    director.consumeEvents([dead(7)]);
+    tick();
+    tick();
+    expect(director.currentStep?.id).toBe("end");
+  });
+
+  it("cuts to the next step that is flown, telling the stage what was skipped", () => {
+    const dwell = { kind: "dwell", seconds: 9 } as const;
+    const { director, match, staged } = fly([
+      step({ id: "one", shot, condition: dwell }),
+      step({ id: "two", shot, rift: "open", condition: dwell }),
+      step({ id: "go", condition: { kind: "acknowledged" } }),
+    ]);
+    director.begin();
+    director.attachMatch(match);
+    director.skipShot();
+    expect(staged).toEqual([["one", false], ["two", true], ["go", false]]);
+    director.skipShot(); // not a shot: nothing to cut
+    expect(director.currentStep?.id).toBe("go");
+  });
+
+  it("completes when the closing shot is skipped", () => {
+    const { director, match, rec } = fly([step({ id: "end", shot, condition: { kind: "dwell", seconds: 9 } })]);
+    director.begin();
+    director.attachMatch(match);
+    director.skipShot();
+    expect(rec.outcomes).toEqual(["completed"]);
+  });
+
+  it("loses the mission with the pilot, unless the mode puts them back", () => {
+    const steps = [step({ id: "go", condition: { kind: "acknowledged" } })];
+    const again = fly(steps);
+    again.director.begin();
+    again.director.attachMatch(again.match);
+    again.director.consumeEvents([dead(PLAYER)]);
+    expect(again.rec.outcomes).toEqual([]);
+
+    const once = fly(steps, false);
+    once.director.begin();
+    once.director.attachMatch(once.match);
+    once.director.consumeEvents([dead(PLAYER)]);
+    expect(once.rec.outcomes).toEqual(["failed"]);
+    expect([again.director.downed, once.director.downed]).toEqual([false, true]);
+  });
+
+  it("ends the fight with the boss: what is left goes down after it, one at a time", () => {
+    const { director, match, rec, tick } = fly([
+      step({ id: "boss", wave: [{ ...raider, role: "boss" }, raider, raider], condition: { kind: "kill", target: "boss" }, holdMs: 3000 }),
+    ]);
+    director.begin();
+    director.attachMatch(match);
+    expect(director.bossId).toBe(7);
+    director.consumeEvents([dead(8)]);
+    tick();
+    expect(rec.outcomes).toEqual([]);
+    expect(match.scuttle).not.toHaveBeenCalled();
+    director.consumeEvents([dead(7)]);
+    for (let t = 0; t < 2000; t += 100) tick(100);
+    expect(vi.mocked(match.scuttle).mock.calls).toEqual([[9]]);
+    for (let t = 0; t < 2000; t += 100) tick(100);
+    expect(rec.outcomes).toEqual(["completed"]);
   });
 });

@@ -1,6 +1,7 @@
-import { Color4, MultiMaterial, Quaternion, Vector3, type InstancedMesh, type Material, type Mesh } from "@babylonjs/core";
+import { Color4, Quaternion, Vector3, type InstancedMesh, type Mesh } from "@babylonjs/core";
 import type { RenderRecipe } from "@space-arena/shared";
 import type { AssetRegistry } from "../../core/AssetRegistry.js";
+import { materialNamed } from "../landingGear.js";
 
 /** One hull component, ready to be instanced into any number of wrecks. */
 export interface WreckPart {
@@ -14,13 +15,6 @@ export interface WreckPart {
 
 /** The instance-side tint; plain `color` is taken by the parts' own vertex colours. */
 const TINT = "instanceColor";
-
-/** A paint clone's slot keeps the source name as a prefix (`HULL_SKIN.cosmetic…`). */
-function materialNamed(hull: Mesh, name: string): Material | null {
-  const material = hull.material;
-  const slots = material instanceof MultiMaterial ? material.subMaterials : [material];
-  return slots.find((slot) => slot && (slot.name === name || slot.name.startsWith(`${name}.`))) ?? null;
-}
 
 /**
  * Debris masters, one set per hull master, so a wreck wears the exact livery

@@ -588,6 +588,8 @@ export const audioCuesSchema = z.object({
   playerKill: soundRef.optional(),
   /** The local player's ship being destroyed. */
   playerDeath: soundRef.optional(),
+  /** A repair gate starting work on the local player's ship. */
+  repairStarted: soundRef.optional(),
   /** The local player's ship touching the arena boundary. */
   boundaryWarning: soundRef.optional(),
   /** The local player's sensors completing a lock (FLIGHT.md §2/§4). */

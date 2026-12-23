@@ -359,6 +359,22 @@ export function decodeFlags(
   return flags;
 }
 
+/** Decode the repair gates' moving parts and join them with where the arena puts each. */
+export function decodeRepairGates(raw: any, arena: ArenaConfig): Snapshot["repairGates"] {
+  return arena.repairGates?.map((gate, index) => {
+    const state = raw?.get?.(String(index));
+    const patient = Number(state?.patientEntityId ?? -1);
+    return {
+      pos: { x: gate.position.x, y: gate.position.y ?? 0, z: gate.position.z },
+      radius: gate.radius,
+      heading: gate.heading ?? 0,
+      team: gate.team ?? null,
+      patientId: patient < 0 ? null : patient,
+      charge: Number(state?.charge ?? 255) / 255,
+    };
+  });
+}
+
 function distance(a: TrailPoint, b: TrailPoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
@@ -374,7 +390,7 @@ function distance(a: TrailPoint, b: TrailPoint): number {
  * empty list and asserts the destroyed flags directly.
  */
 export interface WireDecodeContext {
-  /** Static CTF base data (flag home positions and radii). */
+  /** Static data: flag homes and radii, repair gates. */
   arena: ArenaConfig;
   /** Rocks, rebuilt from the arena config with their wire `state` applied. */
   asteroids: AsteroidSnapshot[];
@@ -391,6 +407,7 @@ export interface WireDecodeContext {
  */
 export function decodeSnapshot(state: any, ctx: WireDecodeContext): Snapshot {
   const countdownRemaining = Math.max(0, Number(state.countdownRemaining ?? 0));
+  const repairGates = decodeRepairGates(state.repairGates, ctx.arena);
   return {
     tick: Math.round((state.matchTimer ?? 0) * SIM_TICK_RATE),
     elapsed: state.matchTimer ?? 0,
@@ -404,5 +421,6 @@ export function decodeSnapshot(state: any, ctx: WireDecodeContext): Snapshot {
     projectiles: decodeProjectiles(state.projectiles),
     decoys: decodeDecoys(state.decoys),
     flags: decodeFlags(state.flags, ctx.arena, ctx.trails, ctx.trailLength),
+    ...(repairGates && { repairGates }),
   };
 }
