@@ -314,6 +314,31 @@ const CSS = `
 .sa-tutorial[data-stage="flight"] .sa-tutorial-card {
   top: calc(env(safe-area-inset-top, 0px) + 56px);
 }
+/* A phone has no room for a panel in flight: no heading, and no way out here either, since the gear menu has
+   "Quit to main menu". */
+@media (max-width: 600px), (max-height: 500px) {
+  .sa-tutorial .sa-tutorial-card { width: min(250px, calc(100vw - 24px)); padding: 6px 10px 8px; }
+  .sa-tutorial .sa-tutorial-title { font: var(--sa-type-caption); font-weight: 700; margin-top: 0; }
+  .sa-tutorial .sa-tutorial-text { font: var(--sa-type-caption); line-height: 1.35; }
+  .sa-tutorial .sa-tutorial-hint { margin-top: 2px; color: var(--sa-n-300); }
+  .sa-tutorial .sa-tutorial-actions { margin-top: 4px; }
+  .sa-tutorial[data-stage="flight"] :is(.sa-tutorial-head, .sa-tutorial-skip) { display: none; }
+}
+/* On its side it is a subtitle, in the free strip between the two thumbs. */
+@media (max-height: 500px) {
+  .sa-tutorial[data-stage="flight"] .sa-tutorial-card {
+    inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 6px);
+    width: fit-content;
+    max-width: min(460px, calc(100vw - 280px));
+    margin: 0 auto;
+    padding: 3px 12px 4px;
+    border: none;
+    box-shadow: none;
+    background: color-mix(in srgb, var(--sa-n-900) 55%, transparent);
+    text-align: center;
+  }
+  .sa-tutorial[data-stage="flight"] .sa-tutorial-actions { justify-content: center; }
+}
 .sa-tutorial-card.enter { animation: sa-tutorial-in 220ms ease-out both; }
 @keyframes sa-tutorial-in {
   from { opacity: 0; transform: translateX(-10px); }

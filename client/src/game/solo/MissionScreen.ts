@@ -223,27 +223,21 @@ const CSS = `
 body.sa-cinema #hud { visibility: hidden !important; }
 body.sa-on-mission :is(.hud-match-status, .hud-scoreboard-btn, .hud-kill-announce, .hud-kill-feed) { display: none !important; }
 /* The coach card sits beside the radar, which these missions keep pointing at, and below the gauges. */
-body.sa-on-mission .sa-tutorial[data-stage="flight"] .sa-tutorial-card {
-  --beside: calc(var(--sa-mission-radar, 140px) + 12px);
-  left: var(--beside);
-  top: calc(env(safe-area-inset-top, 0px) + 84px);
-  width: min(320px, calc(100vw - var(--beside) - 12px));
+@media (min-height: 501px) {
+  body.sa-on-mission .sa-tutorial[data-stage="flight"] .sa-tutorial-card {
+    --beside: calc(var(--sa-mission-radar, 140px) + 12px);
+    left: var(--beside);
+    top: calc(env(safe-area-inset-top, 0px) + 84px);
+    width: min(320px, calc(100vw - var(--beside) - 12px));
+  }
 }
 body.sa-on-mission .sa-tutorial-hint { color: var(--sa-n-300); }
 /* A small screen cannot spare the room for long: the words fold away once read, the title stays. */
 @media (max-width: 600px), (max-height: 500px) {
-  body.sa-on-mission .sa-tutorial-card { padding: 8px 12px; }
-  body.sa-on-mission .sa-tutorial-head { display: none; }
-  body.sa-on-mission .sa-tutorial-actions { margin-top: 0; }
-  body.sa-on-mission .sa-tutorial-skip { padding: 4px 0; color: var(--sa-n-300); }
   body.sa-on-mission .sa-tutorial-card.enter :is(.sa-tutorial-text, .sa-tutorial-hint) {
     overflow: hidden;
-    animation: sa-mission-fold 400ms ease-in 9s both;
+    animation: sa-mission-fold 400ms ease-in 8s both;
   }
-}
-/* On its side a phone is short: the way out shares the title's line. */
-@media (max-height: 500px) {
-  body.sa-on-mission .sa-tutorial-actions { position: absolute; right: 12px; top: 8px; }
 }
 @keyframes sa-mission-fold { from { max-height: 120px; } to { max-height: 0; margin-top: 0; opacity: 0; } }
 .sa-mission-veil { position: absolute; inset: 0; background: var(--sa-n-900); opacity: 0; }
