@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   armBlackCanvasGuard,
   armRenderHeartbeat,
   classifyGrid,
   probeOcclusion,
   SAMPLE_GRID,
+  screenOver,
   type BlackKind,
 } from "./webgpuBlackGuard.js";
 
@@ -304,6 +305,66 @@ describe("black-canvas guard", () => {
     expect(fired).toBe(0);
     runProbes(scene, clock, 6); // four seconds of wall time
     expect(fired).toBe(1);
+  });
+});
+
+describe("a screen hiding the canvas (a match that is still downloading)", () => {
+  const laidOut = { ...canvas, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) } as unknown as HTMLCanvasElement;
+  const styled = (background: string): HTMLElement => {
+    const el = document.createElement("div");
+    el.className = "sa-screen loading";
+    el.style.backgroundColor = background;
+    document.body.append(el);
+    return el;
+  };
+  /** jsdom has no layout, hence no `elementsFromPoint`: hand it the stack. */
+  const stack = (of: () => Element[]) => {
+    document.elementsFromPoint = of;
+  };
+  afterEach(() => {
+    document.body.replaceChildren();
+    Reflect.deleteProperty(document, "elementsFromPoint");
+  });
+
+  it("sees an opaque screen, through the see-through panels on top of it", () => {
+    const screen = styled("rgb(5, 8, 13)");
+    const label = styled("transparent");
+    stack(() => [label, screen, laidOut, document.body]);
+    expect(screenOver(laidOut)).toBe("sa-screen");
+  });
+
+  it("is not fooled by a see-through menu, nor by the page behind the canvas", () => {
+    const menu = styled("rgba(3, 6, 11, 0.7)");
+    document.body.style.backgroundColor = "rgb(5, 7, 13)";
+    stack(() => [menu, laidOut, document.body]);
+    expect(screenOver(laidOut)).toBe("");
+    stack(() => [menu, document.body, document.documentElement]);
+    expect(screenOver(laidOut)).toBe("");
+  });
+
+  it("holds the verdict while the screen is up, and starts a full window once it is gone", () => {
+    const scene = fakeScene();
+    const clock = fakeClock();
+    const screen = styled("rgb(5, 8, 13)");
+    let covered = true;
+    stack(() => (covered ? [screen, laidOut] : [laidOut]));
+    const kinds: BlackKind[] = [];
+    const guard = armBlackCanvasGuard(scene, laidOut, (_reason, kind) => kinds.push(kind), {
+      probeOverride: () => true,
+      now: clock.now,
+      defer: (cb) => cb(),
+    });
+    runProbes(scene, clock, 40);
+    expect(kinds).toEqual([]);
+    expect(guard.status()).toBe("waiting behind sa-screen");
+
+    covered = false;
+    scene.tick();
+    clock.advance(600);
+    scene.tick();
+    expect(kinds).toEqual([]);
+    runProbes(scene, clock, 6);
+    expect(kinds).toEqual(["present"]);
   });
 });
 
