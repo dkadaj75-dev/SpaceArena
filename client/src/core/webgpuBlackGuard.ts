@@ -161,6 +161,35 @@ function isOpaqueBackground(style: CSSStyleDeclaration): boolean {
   return parts.length < 4 || (parts[3] ?? 1) >= 1;
 }
 
+/** Where on the canvas cover is looked for, as fractions of its size. */
+const PROBE_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0.5, 0.5],
+  [0.28, 0.4],
+  [0.72, 0.4],
+  [0.28, 0.72],
+  [0.72, 0.72],
+];
+
+/**
+ * The screen hiding the canvas (match loading, the shop), or "" while any probed point still shows it. What is
+ * behind one is nobody's picture yet: a match that is still downloading has an empty scene, and that is not a
+ * renderer failing.
+ */
+export function screenOver(canvas: HTMLCanvasElement): string {
+  if (typeof document === "undefined" || typeof document.elementsFromPoint !== "function") return "";
+  const r = canvas.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return "";
+  let by = "";
+  for (const [fx, fy] of PROBE_POINTS) {
+    const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+    const end = stack.findIndex((el) => el === canvas || el === document.body || el === document.documentElement);
+    const cover = stack.slice(0, end < 0 ? stack.length : end).find((el) => isOpaqueBackground(getComputedStyle(el)));
+    if (!cover) return "";
+    by ||= String(cover.className).split(/\s+/)[0] || cover.tagName.toLowerCase();
+  }
+  return by;
+}
+
 /**
  * The channel `drawImage` structurally cannot see: is anything painted OVER the
  * canvas? Only DECORATIVE cover counts — an opaque element that is also
@@ -175,16 +204,9 @@ export function probeOcclusion(canvas: HTMLCanvasElement): OcclusionReport {
   const r = canvas.getBoundingClientRect();
   if (r.width < 1 || r.height < 1) return empty;
 
-  const fractions: Array<[number, number]> = [
-    [0.5, 0.5],
-    [0.28, 0.4],
-    [0.72, 0.4],
-    [0.28, 0.72],
-    [0.72, 0.72],
-  ];
   let hit = "";
   let by = "";
-  for (const [fx, fy] of fractions) {
+  for (const [fx, fy] of PROBE_POINTS) {
     const el = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
     const label = el ? `${el.tagName.toLowerCase()}${el.className ? `.${String(el.className).split(/\s+/)[0]}` : ""}` : "none";
     if (!hit) hit = label;
@@ -418,6 +440,15 @@ export function armBlackCanvasGuard(
       return;
     }
     cleanProbes = 0;
+    const screen = screenOver(canvas);
+    if (screen) {
+      // Start over once it is gone, warm-up included.
+      blackProbes = 0;
+      armedAt = now();
+      state = `waiting behind ${screen}`;
+      return;
+    }
+    state = "armed";
     blackProbes += 1;
     if (blackProbes < PROBE_COUNT) return;
     report(
