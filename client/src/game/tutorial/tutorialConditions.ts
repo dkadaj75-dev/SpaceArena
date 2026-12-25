@@ -13,8 +13,9 @@ import type { ModuleFamily, TutorialActorRole, TutorialCondition, TutorialStage 
  * number, flag or set.
  */
 export interface StepSignals {
-  /** Highest commanded throttle seen during the step, 0..1. */
+  /** Highest and lowest commanded throttle seen during the step, 0..1. */
   throttle: number;
+  slowest: number;
   /** Attitude change accumulated during the step, in radians (yaw + pitch). */
   turned: number;
   /** Shots the player's weapons have got off. */
@@ -56,6 +57,7 @@ export interface MutableStepSignals extends Omit<StepSignals, "toggled" | "kille
 export function emptySignals(): MutableStepSignals {
   return {
     throttle: 0,
+    slowest: 1,
     turned: 0,
     shots: 0,
     toggled: new Set(),
@@ -82,6 +84,8 @@ export function conditionMet(condition: TutorialCondition, s: StepSignals): bool
   switch (condition.kind) {
     case "throttle-above":
       return s.throttle >= condition.value;
+    case "throttle-below":
+      return s.slowest <= condition.value;
     case "heading-changed":
       return s.turned >= condition.radians;
     case "fired":

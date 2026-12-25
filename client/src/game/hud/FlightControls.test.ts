@@ -9,7 +9,17 @@ import { resolveFlightHudLayout } from "./flightHudLayout.js";
 import { setInputMode } from "./inputMode.js";
 
 const LAYOUT = resolveFlightHudLayout(undefined, { width: 1024, height: 768 });
-const SETTINGS: ControlSettings = { invertPitch: false, mouseSensitivity: 1, touchSensitivity: 1, aimHelp: true, autoFire: true, keepLevel: true };
+const SETTINGS: ControlSettings = {
+  invertPitch: false,
+  mouseSensitivity: 1,
+  touchSensitivity: 1,
+  aimHelp: true,
+  fireMode: "hold",
+  speedControl: "buttons",
+  keepLevel: true,
+};
+/** Every life starts at this speed. */
+const START = 0.75;
 type FlightOrder = Extract<Order, { kind: "flight" }>;
 
 function world(phase: Snapshot["phase"], ship: Partial<ShipSnapshot> | null = {}, rest: Partial<Snapshot> = {}): Snapshot {
@@ -58,6 +68,10 @@ describe("FlightControls", () => {
   const toggles = (): number => orders.filter((o) => o.kind === "moduleToggle").length;
   const key = (type: "keydown" | "keyup", code: string): boolean =>
     window.dispatchEvent(new KeyboardEvent(type, { code, cancelable: true }));
+  const typed = (code: string): void => {
+    key("keydown", code);
+    key("keyup", code);
+  };
   const mark = (name: string): HTMLElement => root.querySelector<HTMLElement>(`.hud-${name}`)!;
   const button = (control: string): HTMLElement => root.querySelector<HTMLElement>(`[data-hud-control="${control}"]`)!;
 
@@ -127,7 +141,7 @@ describe("FlightControls", () => {
       expect(mark("invite").hidden).toBe(false);
       press();
       fly(world("live"));
-      expect(last().throttle).toBe(1);
+      expect(last().throttle).toBe(START);
       expect(mark("invite").hidden).toBe(true);
       // The click that took the controls was not a shot…
       expect(flights().every((o) => o.triggers === 0)).toBe(true);
@@ -194,7 +208,7 @@ describe("FlightControls", () => {
       // Online the news comes first, and the nose only follows over the next frames.
       touchEdge();
       fly(world("live"), 12);
-      expect([last().throttle, last().turn, last().aim]).toEqual([1, 0, undefined]);
+      expect([last().throttle, last().turn, last().aim]).toEqual([START, 0, undefined]);
       expect(mark("aim").hidden).toBe(true);
       // Inside again, while the camera still looks at the wall.
       const inward = world("live", { heading: 1.3 });
@@ -241,38 +255,68 @@ describe("FlightControls", () => {
       expect(last().aim!.z).toBeCloseTo(Math.sin(2), 2);
     });
 
-    it("brakes for as long as S is held", () => {
+    it("goes a step faster with W and slower with S, and keeps what was set", () => {
       takeControls();
-      key("keydown", "KeyS");
+      typed("KeyS");
       fly(world("live"));
+      expect(last().throttle).toBe(0.5);
+      typed("KeyW");
+      typed("KeyW");
+      fly(world("live"));
+      expect(last().throttle).toBe(1);
+      // Held, it runs all the way down: that is how to stop her.
+      key("keydown", "KeyS");
+      fly(world("live"), 90);
       expect(last().throttle).toBe(0);
       key("keyup", "KeyS");
       fly(world("live"));
-      expect(last().throttle).toBe(1);
+      expect(last().throttle).toBe(0);
     });
 
-    it("eases off through a long hard turn, unless the pilot is boosting", () => {
+    it("sets it more finely with the wheel", () => {
       takeControls();
+      view.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
       fly(world("live"));
-      expect(last().throttle).toBe(1);
-      // The mark is held off to the side: she turns as hard as she can to come round to it.
+      expect(last().throttle).toBeCloseTo(0.7, 6);
+      expect(button("speed").textContent).toContain("70%");
+    });
+
+    it("never changes the speed by itself, however long and hard she turns", () => {
+      takeControls();
       window.dispatchEvent(pointer("pointermove", { movementX: 150 }));
-      fly(world("live"), 10);
-      expect(last().throttle).toBe(1);
-      fly(world("live"), 30);
-      expect(last().throttle).toBeLessThan(0.5);
-      // Nearly there.
-      looking = Math.atan2(last().aim!.z, last().aim!.x);
-      fly(world("live", { heading: looking }), 10);
-      expect(last().throttle).toBe(1);
-      // The keys turn her just as hard.
+      fly(world("live"), 120);
+      expect(last().throttle).toBe(START);
       key("keydown", "KeyD");
+      fly(world("live"), 120);
+      expect(last().throttle).toBe(START);
+    });
+
+    it("comes back to the set speed after Escape, and to three quarters after a death", () => {
+      takeControls();
+      typed("KeyS");
+      key("keydown", "Escape");
       fly(world("live"));
-      expect(last().throttle).toBeLessThan(0.5);
-      key("keydown", "ShiftLeft");
-      const burning = world("live", { modules: fullFit().map((m) => (m.hardpointIndex === 6 ? { ...m, state: "active" as const } : m)) });
-      fly(burning);
-      expect([last().throttle, last().boost]).toEqual([1, true]);
+      expect(last().throttle).toBe(0);
+      press();
+      release();
+      fly(world("live"));
+      expect(last().throttle).toBe(0.5);
+      fly(world("live", null));
+      fly(world("live"));
+      expect(last().throttle).toBe(START);
+    });
+
+    it("only takes the controls with the press that takes them", () => {
+      controls.setSettings({ ...SETTINGS, fireMode: "toggle" });
+      fly(world("live"));
+      typed("KeyW");
+      fly(world("live"));
+      expect(last().throttle).toBe(START);
+      key("keydown", "Escape");
+      fly(world("live"));
+      typed("Space");
+      fly(world("live"));
+      expect([last().throttle, last().triggers]).toEqual([START, 0]);
     });
 
     it("fires missiles with the right button, and says once when there is no lock", () => {
@@ -297,15 +341,66 @@ describe("FlightControls", () => {
       fly(world("live", null)); // dead, and still holding it
       window.dispatchEvent(pointer("pointermove", { buttons: 1 }));
       fly(world("live"));
-      expect([last().throttle, last().triggers]).toEqual([1, 0]);
+      expect([last().throttle, last().triggers]).toEqual([START, 0]);
       press();
       fly(world("live"));
       expect(last().triggers).toBe(GUNS);
     });
 
-    it("never fires by itself: that is for thumbs", () => {
+    it("fires from one press to the next when asked to, with the button or with Space", () => {
+      controls.setSettings({ ...SETTINGS, fireMode: "toggle" });
       takeControls();
+      fly(world("live"));
+      expect(last().triggers).toBe(0); // that click took the controls
+      press();
+      release();
+      fly(world("live"));
+      expect(last().triggers).toBe(GUNS);
+      expect(button("fire").classList).toContain("firing");
+      typed("Space");
+      fly(world("live"));
+      expect(last().triggers).toBe(0);
+      // Missiles are few: those are still held.
+      press(2);
       fly(world("live", { locked: true }));
+      expect(last().triggers).toBe(RACK);
+      release();
+      fly(world("live", { locked: true }));
+      expect(last().triggers).toBe(0);
+    });
+
+    it("stops guns that were switched on when the pilot is gone, or changes their mind", () => {
+      const on = (): void => {
+        controls.setSettings({ ...SETTINGS, fireMode: "toggle" });
+        press();
+        release();
+        fly(world("live"));
+        expect(last().triggers).toBe(GUNS);
+      };
+      takeControls();
+      on();
+      key("keydown", "Escape");
+      fly(world("live"));
+      expect(last().triggers).toBe(0);
+      takeControls();
+      fly(world("live"));
+      expect(last().triggers).toBe(0);
+      on();
+      fly(world("live", null)); // dead
+      fly(world("live"));
+      expect(last().triggers).toBe(0);
+      on();
+      window.dispatchEvent(new Event("blur"));
+      fly(world("live"));
+      expect(last().triggers).toBe(0);
+      takeControls();
+      on();
+      controls.ceaseFire(); // a scene plays
+      fly(world("live"));
+      expect(last().triggers).toBe(0);
+      on();
+      controls.setSettings(SETTINGS);
+      fly(world("live"));
       expect(last().triggers).toBe(0);
     });
 
@@ -335,7 +430,7 @@ describe("FlightControls", () => {
       fly(world("countdown"));
       expect(orders).toHaveLength(0);
       fly(world("live"));
-      expect(last().throttle).toBe(1);
+      expect(last().throttle).toBe(START);
       expect(toggles()).toBeGreaterThan(0); // a held key bites on GO…
       expect(flights().every((o) => o.triggers === 0)).toBe(true); // …never a trigger
     });
@@ -355,32 +450,36 @@ describe("FlightControls", () => {
 
     beforeEach(() => setInputMode("touch"));
 
-    it("waits for the first touch, then keeps flying whatever the thumbs do", () => {
+    it("flies at three quarters from the start, whatever the steering thumb does", () => {
       fly(world("live"));
-      expect(last().throttle).toBe(0);
+      expect(last().throttle).toBe(START);
       expect(mark("invite").hidden).toBe(true); // there is nothing to click
       finger("pointerdown", view, 1, 200, 400);
       fly(world("live"));
-      expect([last().throttle, last().turn]).toEqual([1, 0]);
+      expect([last().throttle, last().turn]).toEqual([START, 0]);
       finger("pointermove", view, 1, 260, 400);
       fly(world("live"));
       expect(last().turn).toBe(TURN_SIGN_FOR_SCREEN_RIGHT);
       expect(last().aim).toBeUndefined();
       finger("pointerup", view, 1);
       fly(world("live"));
-      expect([last().throttle, last().turn]).toEqual([1, 0]);
+      expect([last().throttle, last().turn]).toEqual([START, 0]);
     });
 
-    it("stops while the brake is held, with the other thumb still steering", () => {
+    it("changes speed with one thumb while the other goes on steering", () => {
       fly(world("live"), 1);
       finger("pointerdown", view, 1, 200, 400);
       finger("pointermove", view, 1, 260, 400);
-      finger("pointerdown", button("brake"), 2);
-      fly(world("live"));
-      expect([last().throttle, last().turn]).toEqual([0, TURN_SIGN_FOR_SCREEN_RIGHT]);
+      // A tap between two frames counts all the same.
+      finger("pointerdown", button("slower"), 2);
       finger("pointerup", document, 2);
       fly(world("live"));
-      expect(last().throttle).toBeGreaterThan(0);
+      expect([last().throttle, last().turn]).toEqual([0.5, TURN_SIGN_FOR_SCREEN_RIGHT]);
+      finger("pointerdown", button("faster"), 2);
+      fly(world("live"), 90);
+      expect(last().throttle).toBe(1);
+      expect(button("faster").classList).toContain("disabled");
+      expect(button("slower").classList).not.toContain("disabled");
     });
 
     it("steadies her on the target of a thumb that is steering, unless told not to", () => {
@@ -399,18 +498,43 @@ describe("FlightControls", () => {
       expect(last().pitchStick).toBeGreaterThan(0);
     });
 
-    it("fires the guns by itself on a locked target, never the missiles", () => {
-      fly(world("live"));
-      expect(last().triggers).toBe(0);
-      fly(world("live", { locked: true }));
-      expect(last().triggers).toBe(GUNS);
-      controls.setSettings({ ...SETTINGS, autoFire: false });
+    it("leaves every shot to the pilot: FIRE held, or pressed on and off", () => {
       fly(world("live", { locked: true }));
       expect(last().triggers).toBe(0);
-      // FIRE still shoots at whatever is ahead.
       finger("pointerdown", button("fire"), 2);
       fly(world("live"));
       expect(last().triggers).toBe(GUNS);
+      finger("pointerup", document, 2);
+      fly(world("live"));
+      expect(last().triggers).toBe(0);
+      controls.setSettings({ ...SETTINGS, fireMode: "toggle" });
+      const tap = (): void => {
+        finger("pointerdown", button("fire"), 2);
+        finger("pointerup", document, 2);
+        fly(world("live"));
+      };
+      tap();
+      expect(last().triggers).toBe(GUNS);
+      tap();
+      expect(last().triggers).toBe(0);
+    });
+
+    it("sets the speed with a slider in place of the buttons, for whoever prefers it", () => {
+      controls.setSettings({ ...SETTINGS, speedControl: "slider" });
+      fly(world("live"), 1);
+      const slider = button("speed").querySelector<HTMLElement>("[role=slider]")!;
+      expect([button("slower").hidden, button("faster").hidden, slider.hidden]).toEqual([true, true, false]);
+      slider.getBoundingClientRect = () => ({ left: 100, top: 0, width: 140, height: 40 }) as DOMRect;
+      finger("pointerdown", slider, 2, 170, 20);
+      fly(world("live"));
+      expect(last().throttle).toBe(0.5);
+      finger("pointermove", slider, 2, 400, 90);
+      fly(world("live"));
+      expect(last().throttle).toBe(1);
+      controls.setSettings(SETTINGS);
+      expect([button("slower").hidden, slider.hidden]).toEqual([false, true]);
+      fly(world("live"));
+      expect(last().throttle).toBe(1);
     });
 
     it("draws itself for whichever the player reaches for", () => {
@@ -445,8 +569,24 @@ describe("FlightControls", () => {
       expect(last().boost).toBe(false);
     });
 
+    it("burns at full throttle, then drops back to the speed that was set", () => {
+      setInputMode("touch");
+      fly(cold, 1);
+      typed("KeyS");
+      typed("KeyS");
+      fly(cold);
+      expect(last().throttle).toBe(0.25);
+      key("keydown", "ShiftLeft");
+      fly(cold, 6);
+      fly(lit);
+      expect([last().throttle, last().boost]).toEqual([1, true]);
+      key("keyup", "ShiftLeft");
+      fly(cold);
+      expect([last().throttle, last().boost]).toEqual([0.25, false]);
+    });
+
     it("asks again when nothing came of it", () => {
-      key("keydown", "KeyW");
+      key("keydown", "ShiftLeft");
       fly(cold, 60);
       expect(toggles()).toBeGreaterThan(1);
     });
@@ -484,20 +624,16 @@ describe("FlightControls", () => {
   describe("handing over", () => {
     beforeEach(() => {
       setInputMode("touch");
-      fly(world("live"), 1);
-      view.dispatchEvent(pointer("pointerdown", { pointerType: "touch", clientX: 200, clientY: 400 }));
-      fly(world("live"), 1);
-      window.dispatchEvent(pointer("pointerup", { pointerType: "touch" }));
       fly(world("live"));
     });
 
     it("tells a new hull what the last one was told", () => {
-      expect(last().throttle).toBe(1);
+      expect(last().throttle).toBe(START);
       fly(world("live", null)); // dead
       const before = flights().length;
       fly(world("live"));
       expect(flights()).toHaveLength(before + 1);
-      expect(last().throttle).toBe(1);
+      expect(last().throttle).toBe(START);
     });
 
     it("says it again when the launch run ends, for the sim dropped it meanwhile", () => {
@@ -505,7 +641,7 @@ describe("FlightControls", () => {
       const before = flights().length;
       fly(world("live"));
       expect(flights()).toHaveLength(before + 1);
-      expect(last().throttle).toBe(1);
+      expect(last().throttle).toBe(START);
     });
 
     it("says it again when the session lost it", () => {

@@ -67,12 +67,12 @@ export function steerFromStick(
   };
 }
 
-export type FlightKey = "left" | "right" | "up" | "down" | "boost" | "brake" | "guns" | "missiles";
+export type FlightKey = "left" | "right" | "up" | "down" | "faster" | "slower" | "boost" | "guns" | "missiles";
 
 /**
  * What each key does, by its PLACE on the keyboard (`KeyboardEvent.code`): the same
- * finger on a QWERTY, an AZERTY or a QWERTZ board. Everything the pilot must know is
- * on a key whose letter does not move between them.
+ * finger on a QWERTY, an AZERTY or a QWERTZ board. The letter on it may differ, so
+ * whatever prints one asks {@link keyLetter}.
  */
 const FLIGHT_KEYS: Readonly<Record<string, FlightKey>> = {
   KeyA: "left",
@@ -81,10 +81,10 @@ const FLIGHT_KEYS: Readonly<Record<string, FlightKey>> = {
   ArrowRight: "right",
   ArrowUp: "up",
   ArrowDown: "down",
-  KeyW: "boost",
+  KeyW: "faster",
+  KeyS: "slower",
   ShiftLeft: "boost",
   ShiftRight: "boost",
-  KeyS: "brake",
   Space: "guns",
   KeyE: "missiles",
 };
@@ -97,6 +97,34 @@ export function flightKeyOf(code: string): FlightKey | null {
 export function numberKeyOf(code: string): number | null {
   const digit = /^Digit([1-9])$/.exec(code);
   return digit ? Number(digit[1]) : null;
+}
+
+/** Letters found out so far, by `code`. */
+const letters = new Map<string, string>();
+
+/** What is printed on a letter key: the W of a QWERTY board is the Z of an AZERTY one. */
+export function keyLetter(code: string): string {
+  return letters.get(code) ?? code.replace("Key", "");
+}
+
+/** Learn a key's letter from a press of it. Returns whether that was news. */
+export function learnKeyLetter(code: string, key: string): boolean {
+  if (!code.startsWith("Key") || key.length !== 1) return false;
+  const letter = key.toUpperCase();
+  if (letter === keyLetter(code)) return false;
+  letters.set(code, letter);
+  return true;
+}
+
+/** Ask the browser for all of them. Only some answer; the others teach us key by key. */
+export async function learnKeyboard(browser: unknown = navigator): Promise<void> {
+  const { keyboard } = browser as { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } };
+  try {
+    const layout = await keyboard?.getLayoutMap?.();
+    layout?.forEach((key, code) => learnKeyLetter(code, key));
+  } catch {
+    // Not allowed here, so the letters stay as they are.
+  }
 }
 
 /** Whether any of the keys down (by `code`) does `action`. */

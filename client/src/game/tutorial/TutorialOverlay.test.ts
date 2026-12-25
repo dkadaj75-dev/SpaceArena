@@ -10,7 +10,7 @@ function view(patch: Partial<TutorialStepView> = {}): TutorialStepView {
     index: 1,
     total: 12,
     instructor: "ARENA COMMAND",
-    title: "TWO PEDALS",
+    title: "AFTERBURNER",
     text: "Hold BOOST to go faster.",
     hint: undefined,
     hintTouch: undefined,
@@ -52,7 +52,7 @@ describe("TutorialOverlay", () => {
     overlay.present(view({ index: 3, total: 11, hint: "Hold W." }));
     expect(document.querySelector(".sa-tutorial-badge")?.textContent).toBe("ARENA COMMAND");
     expect(document.querySelector(".sa-tutorial-counter")?.textContent).toBe("Step 3 / 11");
-    expect(document.querySelector(".sa-tutorial-title")?.textContent).toBe("TWO PEDALS");
+    expect(document.querySelector(".sa-tutorial-title")?.textContent).toBe("AFTERBURNER");
     expect(document.querySelector(".sa-tutorial-text")?.textContent).toBe("Hold BOOST to go faster.");
     expect(document.querySelector<HTMLElement>(".sa-tutorial-hint")?.textContent).toBe("Hold W.");
     overlay.dispose();
@@ -110,6 +110,17 @@ describe("TutorialOverlay", () => {
 
     overlay.present(view({ highlight: undefined }));
     expect(ring().style.display).toBe("none");
+    overlay.dispose();
+  });
+
+  it("takes in the key printed under a control", () => {
+    const key = document.createElement("span");
+    key.className = "key";
+    key.getBoundingClientRect = () => ({ left: 105, top: 255, width: 30, height: 15 }) as DOMRect;
+    boostButton().append(key);
+    const overlay = new TutorialOverlay(document.body, { onSkip: vi.fn(), onConfirm: vi.fn() });
+    overlay.present(view({ highlight: "boost" }));
+    expect(document.querySelector<HTMLElement>(".sa-tutorial-ring")!.style.height).toBe("240px");
     overlay.dispose();
   });
 

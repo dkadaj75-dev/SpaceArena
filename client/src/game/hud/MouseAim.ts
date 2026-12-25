@@ -11,6 +11,17 @@ export interface CameraAxes {
   tanY: number;
 }
 
+/** What the mouse does besides pointing. Neither is called by the click that takes the controls. */
+export interface MouseActions {
+  /** The left button went down. */
+  guns(): void;
+  /** The wheel turned, in notches. Away from the player counts up. */
+  wheel(notches: number): void;
+}
+
+/** What one notch of an ordinary wheel reports, in the two units browsers use. */
+const NOTCH_PX = 100;
+const NOTCH_LINES = 3;
 /** How far the aim turns per pixel of mouse travel, before the player's sensitivity. */
 const RADIANS_PER_PX = 0.0028;
 /** The aim stays inside this share of the view, so its mark is always on screen… */
@@ -51,11 +62,15 @@ export class MouseAim {
   private inverted = false;
   private letGoAt = -Infinity;
 
-  constructor(private readonly surface: HTMLElement) {
+  constructor(
+    private readonly surface: HTMLElement,
+    private readonly actions: MouseActions,
+  ) {
     // Pointer events, not mouse events: the 3D view cancels its pointerdowns, and a
     // browser then sends no mouse events until every button is up again.
     surface.addEventListener("pointerdown", this.onDown);
     surface.addEventListener("contextmenu", this.onMenu);
+    surface.addEventListener("wheel", this.onWheel, { passive: true });
     // Release and movement may land outside a surface that is not captured.
     window.addEventListener("pointerup", this.onPointer);
     window.addEventListener("pointermove", this.onPointer);
@@ -162,22 +177,35 @@ export class MouseAim {
   private readonly onDown = (ev: PointerEvent): void => {
     if (!this.enabled || ev.pointerType !== "mouse") return;
     this.pressing = true;
-    this.buttons = ev.buttons;
-    if (this.engaged) return;
-    this.taking = true;
+    this.taking = !this.engaged;
+    this.press(ev.buttons);
     this.engage();
   };
+
+  private press(buttons: number): void {
+    const had = this.guns;
+    this.buttons = buttons;
+    if (this.guns && !had) this.actions.guns();
+  }
 
   /** A second button pressed or let go while the first is held is a "move" too. */
   private readonly onPointer = (ev: PointerEvent): void => {
     if (ev.pointerType !== "mouse") return;
     if (ev.buttons === 0) this.letGo();
-    else if (this.pressing) this.buttons = ev.buttons;
+    else if (this.pressing) this.press(ev.buttons);
     this.cursorX = ev.clientX;
     this.cursorY = ev.clientY;
     if (!this.captured) return;
     this.travelX += ev.movementX;
     this.travelY += ev.movementY;
+  };
+
+  private readonly onWheel = (ev: WheelEvent): void => {
+    // With Ctrl it is the browser's zoom, and that is what a pinch on a trackpad sends too.
+    if (!this.engaged || ev.ctrlKey) return;
+    const notches = ev.deltaY / (ev.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? NOTCH_PX : NOTCH_LINES);
+    // Some mice report more for one notch. It is one all the same.
+    this.actions.wheel(clamp(-notches, -1, 1));
   };
 
   /** The right button fires; it must not open the browser's menu as well. */
@@ -209,6 +237,7 @@ export class MouseAim {
     this.release();
     this.surface.removeEventListener("pointerdown", this.onDown);
     this.surface.removeEventListener("contextmenu", this.onMenu);
+    this.surface.removeEventListener("wheel", this.onWheel);
     window.removeEventListener("pointerup", this.onPointer);
     window.removeEventListener("pointermove", this.onPointer);
     window.removeEventListener("blur", this.release);

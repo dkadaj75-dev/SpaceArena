@@ -161,12 +161,12 @@ describe("shipped tutorial — flight school", () => {
     expect(families).toContain("shield");
   });
 
-  it("teaches one control at a time: taking off, steering, boost, guns, energy, lock", () => {
+  it("teaches one control at a time: steering, speed, boost, guns, energy, lock", () => {
     const lessons = tutorial.steps.map(({ condition }) =>
       condition.kind === "module-toggled" ? `toggled ${condition.family}` : condition.kind,
     );
     expect(lessons.slice(0, 6)).toEqual([
-      "throttle-above", "heading-changed", "toggled engine", "fired", "toggled shield", "lock-acquired",
+      "heading-changed", "throttle-below", "toggled engine", "fired", "toggled shield", "lock-acquired",
     ]);
   });
 

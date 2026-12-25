@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   AIM_HELP_KEY,
-  AUTO_FIRE_KEY,
   CAMERA_DISTANCE_KEY,
   CAMERA_DISTANCE_MAX,
   CAMERA_DISTANCE_MIN,
@@ -12,6 +11,7 @@ import {
   clampSteerSens,
   defaultRendererPreference,
   DEFAULT_USER_SETTINGS,
+  FIRE_MODE_KEY,
   HAPTICS_KEY,
   INVERT_PITCH_KEY,
   KEEP_LEVEL_KEY,
@@ -24,6 +24,7 @@ import {
   readUserSettings,
   RENDERER_KEY,
   settingsToStorage,
+  SPEED_CONTROL_KEY,
   TOUCH_STEER_SENS_KEY,
   UserSettingsStore,
   VOLUME_MASTER_KEY,
@@ -155,9 +156,19 @@ describe("settingsToStorage", () => {
     expect(settingsToStorage({ haptics: false })).toEqual([[HAPTICS_KEY, "off"]]);
     expect(settingsToStorage({ cameraShake: false })).toEqual([[CAMERA_SHAKE_KEY, "off"]]);
     expect(settingsToStorage({ aimHelp: false })).toEqual([[AIM_HELP_KEY, "off"]]);
-    expect(settingsToStorage({ autoFire: false })).toEqual([[AUTO_FIRE_KEY, "off"]]);
     expect(settingsToStorage({ keepLevel: false })).toEqual([[KEEP_LEVEL_KEY, "off"]]);
     expect(settingsToStorage({ invertPitch: true })).toEqual([[INVERT_PITCH_KEY, "on"]]);
+  });
+
+  it("stores the way of firing and of setting the speed only when it is not the usual one", () => {
+    expect(DEFAULT_USER_SETTINGS).toMatchObject({ fireMode: "hold", speedControl: "buttons" });
+    expect(settingsToStorage({ fireMode: "toggle" })).toEqual([[FIRE_MODE_KEY, "toggle"]]);
+    expect(settingsToStorage({ fireMode: "hold" })).toEqual([[FIRE_MODE_KEY, null]]);
+    expect(settingsToStorage({ speedControl: "slider" })).toEqual([[SPEED_CONTROL_KEY, "slider"]]);
+    expect(settingsToStorage({ speedControl: "buttons" })).toEqual([[SPEED_CONTROL_KEY, null]]);
+    // Whatever else is in there means the usual one.
+    const stored = readUserSettings(fakeStorage({ [FIRE_MODE_KEY]: "auto", [SPEED_CONTROL_KEY]: "slider" }));
+    expect(stored).toMatchObject({ fireMode: "hold", speedControl: "slider" });
   });
 
   it("clamps and rounds pan sensitivity before storing it", () => {

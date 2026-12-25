@@ -190,7 +190,10 @@ export class TutorialDirector {
     if (!ship) return;
     this.signals.launched = cur.phase === "live" && !ship.launchLocked;
     // On the launch rail the sim holds the throttle open; that is not the pilot's doing.
-    if (!ship.launchLocked) this.signals.throttle = Math.max(this.signals.throttle, ship.throttle);
+    if (!ship.launchLocked) {
+      this.signals.throttle = Math.max(this.signals.throttle, ship.throttle);
+      this.signals.slowest = Math.min(this.signals.slowest, ship.throttle);
+    }
     const before = findShip(prev, session.playerId);
     if (before && before !== ship) {
       this.signals.turned +=

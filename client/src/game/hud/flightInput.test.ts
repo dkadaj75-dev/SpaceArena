@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { ConfigService, ModuleSnapshot } from "@space-arena/shared";
 import { TURN_SIGN_FOR_SCREEN_RIGHT } from "../chaseCamera.js";
 import { carriesFlag, firstBoostModuleIndex, isTextEntry } from "./FlightControls.js";
-import { flightKeyOf, keyHeld, numberKeyOf, steerFromStick } from "./flightInput.js";
+import {
+  flightKeyOf,
+  keyHeld,
+  keyLetter,
+  learnKeyboard,
+  learnKeyLetter,
+  numberKeyOf,
+  steerFromStick,
+} from "./flightInput.js";
 
 /**
  * The pure input math behind the flight controls. The turn SIGN is checked against the
@@ -56,7 +64,8 @@ describe("keys", () => {
     expect(flightKeyOf("KeyD")).toBe("right");
     expect(flightKeyOf("ArrowUp")).toBe("up");
     expect(flightKeyOf("ShiftLeft")).toBe("boost");
-    expect(flightKeyOf("KeyS")).toBe("brake");
+    expect(flightKeyOf("KeyW")).toBe("faster");
+    expect(flightKeyOf("KeyS")).toBe("slower");
     expect(flightKeyOf("Space")).toBe("guns");
     expect(flightKeyOf("KeyE")).toBe("missiles");
     expect(flightKeyOf("KeyP")).toBeNull();
@@ -66,8 +75,24 @@ describe("keys", () => {
   it("knows whether any of the keys for an action is down", () => {
     const down = new Set(["ArrowRight", "KeyS"]);
     expect(keyHeld(down, "right")).toBe(true);
-    expect(keyHeld(down, "brake")).toBe(true);
+    expect(keyHeld(down, "slower")).toBe(true);
     expect(keyHeld(down, "left")).toBe(false);
+  });
+
+  it("prints the letter this keyboard has there, once it knows", async () => {
+    expect(keyLetter("KeyW")).toBe("W");
+    // The first press of it tells, on any browser.
+    expect(learnKeyLetter("KeyW", "z")).toBe(true);
+    expect(learnKeyLetter("KeyW", "Z")).toBe(false);
+    expect(keyLetter("KeyW")).toBe("Z");
+    expect([learnKeyLetter("Space", " "), learnKeyLetter("KeyE", "Dead")]).toEqual([false, false]);
+    // Some browsers know the whole board; one that does not, or will not say, is no trouble.
+    await learnKeyboard({ keyboard: { getLayoutMap: () => Promise.resolve(new Map([["KeyW", "w"], ["KeyS", "o"]])) } });
+    expect([keyLetter("KeyW"), keyLetter("KeyS")]).toEqual(["W", "O"]);
+    await learnKeyboard({ keyboard: { getLayoutMap: () => Promise.reject(new Error("not allowed")) } });
+    await learnKeyboard({});
+    learnKeyLetter("KeyS", "s");
+    expect(keyLetter("KeyS")).toBe("S");
   });
 
   it("numbers the row above the letters, whatever it prints", () => {

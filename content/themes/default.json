@@ -135,35 +135,36 @@
           "yPx": 46,
           "sizePx": 68
         },
-        "brake": {
-          "xPx": 146,
-          "yPx": 122,
-          "sizePx": 60
+        "speed": {
+          "xPx": 98,
+          "yPx": 150,
+          "widthPx": 164,
+          "heightPx": 60
         },
         "jettison": {
           "xPx": 52,
-          "yPx": 300,
+          "yPx": 372,
           "sizePx": 52
         },
         "modules": [
           {
             "xPx": 52,
-            "yPx": 152,
+            "yPx": 222,
             "sizePx": 64
           },
           {
             "xPx": 130,
-            "yPx": 198,
+            "yPx": 222,
             "sizePx": 64
           },
           {
             "xPx": 52,
-            "yPx": 230,
+            "yPx": 300,
             "sizePx": 64
           },
           {
             "xPx": 130,
-            "yPx": 276,
+            "yPx": 300,
             "sizePx": 64
           }
         ],
@@ -172,6 +173,13 @@
           "gapPx": 12,
           "yPx": 46
         }
+      },
+      "throttle": {
+        "start": 0.75,
+        "step": 0.25,
+        "holdMs": 500,
+        "repeatMs": 250,
+        "wheelStep": 0.05
       },
       "reticle": {
         "showZone": false,
@@ -242,14 +250,15 @@
             "sizePx": 92
           },
           "boost": {
-            "xPx": 162,
-            "yPx": 48,
+            "xPx": 140,
+            "yPx": 130,
             "sizePx": 68
           },
-          "brake": {
-            "xPx": 240,
-            "yPx": 44,
-            "sizePx": 60
+          "speed": {
+            "xPx": 208,
+            "yPx": 48,
+            "widthPx": 164,
+            "heightPx": 60
           },
           "jettison": {
             "xPx": 48,
@@ -263,18 +272,18 @@
               "sizePx": 64
             },
             {
-              "xPx": 128,
-              "yPx": 142,
+              "xPx": 124,
+              "yPx": 212,
+              "sizePx": 64
+            },
+            {
+              "xPx": 216,
+              "yPx": 136,
               "sizePx": 64
             },
             {
               "xPx": 204,
-              "yPx": 122,
-              "sizePx": 64
-            },
-            {
-              "xPx": 128,
-              "yPx": 222,
+              "yPx": 212,
               "sizePx": 64
             }
           ]

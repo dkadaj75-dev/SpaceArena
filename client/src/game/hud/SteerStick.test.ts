@@ -67,7 +67,7 @@ describe("SteerStick", () => {
   it("only takes a thumb: not the right half, not a button, not a mouse, not a menu", () => {
     finger("pointerdown", 700, 400);
     const button = document.createElement("div");
-    button.setAttribute(HUD_CONTROL_ATTR, "brake");
+    button.setAttribute(HUD_CONTROL_ATTR, "slower");
     root.append(button);
     finger("pointerdown", 300, 400, 1, button);
     const menu = document.createElement("button");

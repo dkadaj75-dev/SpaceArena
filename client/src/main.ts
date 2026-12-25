@@ -132,6 +132,7 @@ import { audioSettingsOf, spatialize } from "./audio/soundIds.js";
 import { ScreenShake } from "./game/juice/ScreenShake.js";
 import type { FlightHudBinding } from "./game/hud/FlightControls.js";
 import type { Direction } from "./game/hud/flightInput.js";
+import { learnKeyboard } from "./game/hud/flightInput.js";
 import { trackInputMode } from "./game/hud/inputMode.js";
 import type { CameraAxes } from "./game/hud/MouseAim.js";
 import type { CameraView, ProjectedPoint } from "./game/hud/flightHudLayout.js";
@@ -847,12 +848,14 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       mouseSensitivity: values.mouseSteerSens,
       touchSensitivity: values.touchSteerSens,
       aimHelp: values.aimHelp,
-      autoFire: values.autoFire,
+      fireMode: values.fireMode,
+      speedControl: values.speedControl,
       keepLevel: values.keepLevel,
     });
   }
 
   trackInputMode();
+  void learnKeyboard();
   applyUserSettings();
   userSettings.onChange((values) => applyUserSettings(values));
 
@@ -1304,6 +1307,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       }
     },
     present(view) {
+      if (view?.cinematic) runtime?.hud.ceaseFire();
       tutorialOverlay?.present(view?.cinematic ? null : view);
       mission?.present(view);
     },

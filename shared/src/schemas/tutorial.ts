@@ -45,6 +45,7 @@ export type TutorialActorRole = z.infer<typeof tutorialActorRole>;
  */
 export const tutorialHighlight = z.enum([
   "steer",
+  "speed",
   "boost",
   "fire",
   "modules",
@@ -65,8 +66,10 @@ export type TutorialHighlight = z.infer<typeof tutorialHighlight>;
  * `dwell`, which is exactly a "read this beat" pause and says so).
  */
 export const tutorialCondition = z.discriminatedUnion("kind", [
-  /** Throttle reached `value` (0..1). The player has no lever: she flies once they take the controls. */
+  /** Throttle reached `value` (0..1). She sets off at `theme.hud.flight.throttle.start` by herself. */
   z.object({ kind: z.literal("throttle-above"), value: z.number().min(0).max(1) }),
+  /** The player took the throttle down to `value` or under. */
+  z.object({ kind: z.literal("throttle-below"), value: z.number().min(0).max(1) }),
   /** Total attitude change accumulated during the step, in radians. */
   z.object({ kind: z.literal("heading-changed"), radians: z.number().positive() }),
   /** The player's weapons fired at least `shots` times. */

@@ -14,8 +14,13 @@ Owner report: moving the ship was hard to understand and easy to misclick, the
 throttle most of all. The throttle lever is gone, and so are holding the right mouse
 button to steer and one trigger per weapon. §4 describes what replaced them; anything
 older in this document about a throttle strip, relative steering or an action cluster
-is historical. What the sim is told has not changed shape: a pilot's flight order
-still carries a throttle, which the client now sets by itself (`Cruise`, §4).
+is historical.
+
+The first version went too far: it flew at full throttle, eased off in turns by itself,
+had a BRAKE to hold, and fired a touch player's guns on every lock. The owner wanted both
+decisions back in the pilot's hands (2026-12-25), so the speed now stays where it is put,
+and every shot is the pilot's (§4). What the sim is told has not changed shape: a flight
+order carries a throttle, and the client owns its value (`Throttle`).
 
 A ship that always flies forward needs room to learn in: Flight School is held in
 `arena.practice-range` (radius 600, the pilot starting in the middle) instead of the Ring.
@@ -190,10 +195,11 @@ New ship stat block `core.sensors` (schema + all ship JSONs + resolveStats):
 
 ## 4. HUD / input (client, all theme-driven)
 
-The pilot points where to go; everything else has a sensible answer of its own. Taking
-the controls is enough to fly forward, letting go of them stops the ship. Positions
-and sizes are `theme.hud.flight.stick` and `.buttons` (portrait and landscape), and all
-DOM carries `data-hud-control`, so a press on a control is never a press on the view.
+The pilot points where to go, sets how fast, and pulls the trigger. Taking the controls
+is enough to fly forward, letting go of them stops the ship; a touch screen has nothing to
+take, so she flies from the start. Positions and sizes are `theme.hud.flight.stick` and
+`.buttons` (portrait and landscape), and all DOM carries `data-hud-control`, so a press on
+a control is never a press on the view.
 
 `FlightControls` reads every device once per frame and turns it into one flight order.
 
@@ -204,41 +210,57 @@ DOM carries `data-hud-control`, so a press on a control is never a press on the 
 - **Touch** (`SteerStick`): a stick appears under the thumb wherever it lands on the
   left half of the screen, and the ship turns the way it is pushed. Letting go flies
   straight on.
-- **Buttons** (`FlightButtons`): FIRE for every gun at once, BOOST and BRAKE to hold,
-  and one round button per missile rack, shield and ability that is actually fitted,
-  plus DECOY. A module with nothing to press gets no button. With a mouse the same
-  buttons are a row of dials along the bottom, each showing its key.
-- **Keyboard**: W or Shift boost, S brake, A/D and arrows turn, Space fires, E launches,
-  1 to 9 the round buttons in the order shown, DECOY last. Keys are read by place, so
-  they sit the same way on every layout.
-- **Settings**: up and down swapped, mouse speed and thumb-stick speed, keeping the ship level
-  (on), aim help (on), and guns that fire by themselves at a locked target (touch only, on).
+- **Buttons** (`FlightButtons`): FIRE for every gun at once, SLOWER and FASTER, BOOST to
+  hold, and one round button per missile rack, shield and ability that is actually fitted,
+  plus DECOY. A module with nothing to press gets no button. On a touch screen they all sit
+  under the right thumb. With a mouse the same buttons are dials along the bottom, each
+  showing its key: speed and BOOST on the left, weapons and the rest on the right.
+- **Keyboard**: W faster, S slower, Shift boost, A/D and arrows turn, Space fires, E
+  launches, 1 to 9 the round buttons in the order shown, DECOY last. Keys are read by place,
+  so they sit the same way on every layout, and the label shows what is printed there.
+- **Settings**: guns held or switched, speed by two buttons or by a slider, up and down
+  swapped, mouse speed and thumb-stick speed, keeping the ship level (on), aim help (on).
 
 The last device touched decides which of the two sets is shown (`inputMode`).
+
+**The speed** (`Throttle`, worked through `SpeedControl`) stays where the pilot puts it.
+Every life starts at 75% of full throttle. SLOWER and FASTER move it by 25, again and again
+while held, and each greys out at its end of the range; the mouse wheel moves it by 5. In
+Settings a horizontal slider takes the place of the two buttons. Boosting flies at full
+throttle, then drops back to what was set. The numbers are `theme.hud.flight.throttle`.
+
+**Firing** is held, or switched on by one press and off by the next: a setting, the same for
+the mouse button, Space and FIRE. Guns that were switched on go quiet when the ship is lost,
+when the pilot or the window lets go of the controls, and when a scene plays. Missiles are
+few, so those are always held.
 
 **Aim help** (`AimHelp`) is for whoever steers by pushing, with a thumb or the arrow keys.
 A ship turns up to 180° in the time a beginner needs to see it and let go, so they swing
 past every target and never hold a lock. Near the ship the sensors are working on, the
 push counts for less and the nose leans toward it. It works only while the pilot is
 pushing, and lets go of one who pushes away, or elsewhere for 0.3 s. Share of the time
-with a lock, and kills a minute, of a simulated pilot against two Solo raiders (12 fights
-of 40 s each; the beginner reacts in 0.28 s and pushes all the way at 17° off):
+with a lock, and kills a minute, of a simulated pilot who stays at 75% speed, against two
+Solo raiders (6 fights of 45 s each; the beginner reacts in 0.28 s and pushes all the way at
+17° off):
 
 | | beginner, mouse | beginner, thumb | …with help | good thumb | …with help | nobody, with help |
 |---|---|---|---|---|---|---|
-| Interceptor | 57%, 15 | 36%, 10 | 57%, 15 | 60%, 16 | 57%, 16 | 12%, 1 |
-| Brawler | 42%, 17 | 41%, 17 | 38%, 17 | 39%, 16 | 39%, 17 | 6%, 2 |
-| Starpiercer | 53%, 17 | 52%, 17 | 50%, 16 | 52%, 17 | 51%, 17 | 9%, 3 |
-| Talon | 42%, 27 | 1%, 1 | 36%, 26 | 36%, 27 | 41%, 29 | 9%, 4 |
+| Interceptor | 61%, 16 | 13%, 3 | 53%, 15 | 60%, 17 | 59%, 15 | 4%, 0 |
+| Brawler | 38%, 17 | 41%, 16 | 36%, 17 | 38%, 17 | 39%, 17 | 4%, 1 |
+| Starpiercer | 54%, 17 | 49%, 16 | 49%, 16 | 54%, 17 | 53%, 17 | 5%, 2 |
+| Talon | 41%, 30 | 0%, 0 | 38%, 28 | 38%, 28 | 43%, 31 | 6%, 3 |
 
-**The throttle** (`Cruise`) is full ahead, and drops to 30% once a hard turn has lasted a
-quarter of a second, until the turn eases off. At full speed a ship needs the room of a
-whole circle to come about, and flies round and round anything closer without ever
-pointing at it: the same beginner, who always turns toward the target, then never once
-brought down Solo's gunship in 100 s, with a mouse or a thumb. Easing off, they always do,
-in about 65 s. The table above has it switched on; without it the Interceptor's beginners
-hold a lock for 52% (mouse) and 46% (thumb with help) of the time, and the other ships are
-the same to within a few points. Boosting keeps her at full speed.
+**Why the lessons teach SLOWER.** The faster she flies, the more room a turn takes, and a
+ship flies round and round anything inside that circle without ever pointing at it. Small
+raiders give way before that matters: at 50% the table is the same to within a few points,
+except that the Interceptor's beginner without help gets to 35%. Solo's gunship does not.
+The same pilots, each always turning toward it, had 100 s to bring it down (6 fights each):
+
+| speed | beginner, mouse | beginner, thumb with help | good thumb with help |
+|---|---|---|---|
+| 100% | never won | never won | never won |
+| 75% | never won | never won | always, in 43 s |
+| 50% | always, in 43 s | 2 times in 3, in 73 s | always, in 43 s |
 
 **The edge of the arena** turns the nose back inside. A mouse is then still pointing
 outside, so on `boundaryHit` `FlightControls` lets go of the aim until the camera has come
@@ -263,7 +285,7 @@ never shed by the power rail; a deployable that the rail cannot feed is refused.
   and damage taken by the player uses the danger colour near the player-edge
   convention in chase view. The same sim-event path feeds practice and online.
 - Order sending (`flightOrders`): the client sends when the throttle, the sticks or the
-  aim moved by more than `theme.hud.flight.orders` allows, at once on a boost, brake or
+  aim moved by more than `theme.hud.flight.orders` allows, at once on a boost or
   trigger edge, and as a heartbeat while something is held — comfortably inside
   maxOrdersPerSec, with a trailing send so the final state always lands.
 

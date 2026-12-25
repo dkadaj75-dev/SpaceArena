@@ -5,8 +5,10 @@ import type {
   FlightOrdersConfig,
   HudModulesConfig,
   LockReticleConfig,
+  SpeedBoxConfig,
   SteerStickConfig,
   ThemeConfig,
+  ThrottleConfig,
 } from "@space-arena/shared";
 import { orientationOf, type Orientation, type Viewport } from "./hudLayout.js";
 import { DEFAULT_DESIGN_TOKENS } from "../themeTokens.js";
@@ -33,14 +35,20 @@ export interface StickLayout {
 /** A round button: its middle, from the safe area's right and bottom edges, and its width. */
 export type ButtonSpot = Required<ButtonSpotConfig>;
 
+/** SLOWER, the set speed and FASTER, or the slider in their place. The buttons are as wide as it is high. */
+export type SpeedBox = Readonly<SpeedBoxConfig>;
+
+/** How the pilot's speed setting behaves (see {@link import("./Throttle.js").Throttle}). */
+export type ThrottleLayout = Readonly<Required<ThrottleConfig>>;
+
 export interface ButtonsLayout {
   fire: ButtonSpot;
   boost: ButtonSpot;
-  brake: ButtonSpot;
+  speed: SpeedBox;
   jettison: ButtonSpot;
   /** Missile racks, then shields and abilities. */
   modules: readonly ButtonSpot[];
-  /** With a mouse the same buttons are a row of dials. */
+  /** With a mouse the same buttons are two rows of dials, one in each corner. */
   row: { sizePx: number; gapPx: number; yPx: number };
 }
 
@@ -113,6 +121,7 @@ export interface FlightHudLayout {
   metersPerUnit: number;
   stick: StickLayout;
   buttons: ButtonsLayout;
+  throttle: ThrottleLayout;
   modules: ModuleVisualLayout;
   reticle: ReticleLayout;
   enemyArrows: EnemyArrowsLayout;
@@ -134,16 +143,17 @@ export const FLIGHT_HUD_DEFAULTS = {
   buttons: {
     fire: { xPx: 60, yPx: 62, sizePx: 92 },
     boost: { xPx: 150, yPx: 46, sizePx: 68 },
-    brake: { xPx: 146, yPx: 122, sizePx: 60 },
-    jettison: { xPx: 52, yPx: 300, sizePx: 52 },
+    speed: { xPx: 98, yPx: 150, widthPx: 164, heightPx: 60 },
+    jettison: { xPx: 52, yPx: 372, sizePx: 52 },
     modules: [
-      { xPx: 52, yPx: 152, sizePx: 64 },
-      { xPx: 130, yPx: 198, sizePx: 64 },
-      { xPx: 52, yPx: 230, sizePx: 64 },
-      { xPx: 130, yPx: 276, sizePx: 64 },
+      { xPx: 52, yPx: 222, sizePx: 64 },
+      { xPx: 130, yPx: 222, sizePx: 64 },
+      { xPx: 52, yPx: 300, sizePx: 64 },
+      { xPx: 130, yPx: 300, sizePx: 64 },
     ],
     row: { sizePx: 60, gapPx: 12, yPx: 46 },
   },
+  throttle: { start: 0.75, step: 0.25, holdMs: 500, repeatMs: 250, wheelStep: 0.05 },
   modules: {
     // Restrained circular buttons (2026-07-31): the family colour fills only
     // the ACTIVE state at this opacity, and the rim carries it otherwise.
@@ -211,9 +221,9 @@ function merge<T extends object>(base: T | undefined, over: T | undefined): T {
   return out as T;
 }
 
-/** A spot with every pixel of it scaled. */
-function scaled(spot: ButtonSpot, scale: number): ButtonSpot {
-  return { xPx: spot.xPx * scale, yPx: spot.yPx * scale, sizePx: spot.sizePx * scale };
+/** A spot or a box with every pixel of it scaled. */
+function scaled<T extends object>(place: T, scale: number): T {
+  return Object.fromEntries(Object.entries(place).map(([key, px]) => [key, (px as number) * scale])) as T;
 }
 
 /**
@@ -231,6 +241,7 @@ export function resolveFlightHudLayout(theme: ThemeConfig | undefined, viewport:
   const over: FlightHudConfig = override.flight ?? {};
   const stick: SteerStickConfig = merge(base.stick, over.stick);
   const buttons = merge(base.buttons, over.buttons);
+  const throttle: ThrottleConfig = merge(base.throttle, over.throttle);
   const modules: HudModulesConfig = hud?.modules ?? {};
   const reticle: LockReticleConfig = merge(base.reticle, over.reticle);
   const arrows: EnemyArrowsConfig = merge(base.enemyArrows, over.enemyArrows);
@@ -254,15 +265,12 @@ export function resolveFlightHudLayout(theme: ThemeConfig | undefined, viewport:
     buttons: {
       fire: scaled(buttons.fire ?? d.buttons.fire, scale),
       boost: scaled(buttons.boost ?? d.buttons.boost, scale),
-      brake: scaled(buttons.brake ?? d.buttons.brake, scale),
+      speed: scaled<SpeedBox>(buttons.speed ?? d.buttons.speed, scale),
       jettison: scaled(buttons.jettison ?? d.buttons.jettison, scale),
       modules: (buttons.modules ?? d.buttons.modules).map((spot) => scaled(spot, scale)),
-      row: {
-        sizePx: (buttons.row?.sizePx ?? d.buttons.row.sizePx) * scale,
-        gapPx: (buttons.row?.gapPx ?? d.buttons.row.gapPx) * scale,
-        yPx: (buttons.row?.yPx ?? d.buttons.row.yPx) * scale,
-      },
+      row: scaled({ ...d.buttons.row, ...buttons.row }, scale),
     },
+    throttle: { ...d.throttle, ...throttle },
     modules: {
       fillOpacity: modules.fillOpacity ?? d.modules.fillOpacity,
       innerBorderOpacity: modules.innerBorderOpacity ?? d.modules.innerBorderOpacity,

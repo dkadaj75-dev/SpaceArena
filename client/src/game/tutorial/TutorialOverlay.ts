@@ -13,6 +13,11 @@ const STYLE_ID = "sa-tutorial-style";
  */
 const SYNC_INTERVAL_MS = 200;
 
+/** A button of the flight HUD, together with the key printed under it. */
+function flightControl(id: string): string {
+  return `[data-hud-control="${id}"], [data-hud-control="${id}"] > .key`;
+}
+
 /**
  * A LOGICAL highlight target → the DOM it means today, most specific first.
  *
@@ -25,10 +30,12 @@ const SYNC_INTERVAL_MS = 200;
 const HIGHLIGHT_SELECTORS: Record<TutorialHighlight, readonly string[]> = {
   // A thumb has a stick; a mouse has the invitation to click.
   steer: [".hud-stick", ".hud-invite"],
-  boost: ['[data-hud-control="boost"]'],
-  fire: ['[data-hud-control="fire"]'],
+  // Both buttons and the number between them, or the slider that replaces them.
+  speed: [flightControl("speed")],
+  boost: [flightControl("boost")],
+  fire: [flightControl("fire")],
   // Missiles, shields and abilities: whatever the hull is fitted with.
-  modules: ['[data-hud-control="module"]'],
+  modules: [flightControl("module")],
   minimap: [".hud-minimap"],
   "lobby-hangar": ['[data-lobby-action="hangar"]'],
   "lobby-shop": ['[data-lobby-action="shop"]'],
@@ -353,7 +360,7 @@ const CSS = `
     top: auto;
     bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
     left: calc(env(safe-area-inset-left, 0px) + 160px);
-    right: calc(env(safe-area-inset-right, 0px) + 250px);
+    right: calc(env(safe-area-inset-right, 0px) + 264px);
     width: fit-content;
     max-width: 100%;
     margin: 0 auto;

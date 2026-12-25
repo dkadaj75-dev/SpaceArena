@@ -1,5 +1,4 @@
 import {
-  AIM_SETTLE_SEC,
   createLogger,
   facingVec,
   interpolateFrame,
@@ -17,11 +16,11 @@ import {
   type Snapshot,
   type TuningConfig,
 } from "@space-arena/shared";
+import type { FireMode, SpeedControlKind } from "../../core/userSettings.js";
 import { TURN_SIGN_FOR_SCREEN_RIGHT } from "../chaseCamera.js";
 import type { GameSession } from "../GameSession.js";
 import { findShip } from "../snapshotLookup.js";
 import { AimHelp } from "./AimHelp.js";
-import { Cruise } from "./Cruise.js";
 import { FlightButtons } from "./FlightButtons.js";
 import { FlightMarks } from "./FlightMarks.js";
 import { LockReticle } from "./LockReticle.js";
@@ -29,6 +28,7 @@ import { EnemyArrows } from "./EnemyArrows.js";
 import { MouseAim, type CameraAxes } from "./MouseAim.js";
 import { SpeedReadout } from "./SpeedReadout.js";
 import { SteerStick } from "./SteerStick.js";
+import { Throttle, type SpeedWay } from "./Throttle.js";
 import { inputMode, type InputMode } from "./inputMode.js";
 import {
   FLIGHT_ORDER_BUDGET_SHARE,
@@ -38,7 +38,15 @@ import {
   type FlightHudLayout,
   type ProjectedPoint,
 } from "./flightHudLayout.js";
-import { clamp, dot, flightKeyOf, keyHeld, numberKeyOf, type Direction, type FlightInputState } from "./flightInput.js";
+import {
+  dot,
+  flightKeyOf,
+  keyHeld,
+  learnKeyLetter,
+  numberKeyOf,
+  type Direction,
+  type FlightInputState,
+} from "./flightInput.js";
 import { FlightOrderSender, type FlightOrderPolicy } from "./flightOrders.js";
 
 const log = createLogger("FlightControls");
@@ -128,8 +136,8 @@ export interface ControlSettings {
   touchSensitivity: number;
   /** Pushing a stick or a key, she steadies herself on a target (see {@link AimHelp}). */
   aimHelp: boolean;
-  /** On a touch screen the guns fire while a target is locked. */
-  autoFire: boolean;
+  fireMode: FireMode;
+  speedControl: SpeedControlKind;
   /** She rolls back upright by herself. */
   keepLevel: boolean;
 }
@@ -140,13 +148,15 @@ export interface ControlSettings {
  *
  * ## The rules of it
  *
- *  - **She flies forward by herself** from the moment the pilot takes the controls.
- *    There is no throttle to mind: hold BOOST to go faster, hold BRAKE to stop, and
- *    through a hard turn she eases off by herself ({@link Cruise}).
+ *  - **She flies at the speed the pilot has set**, three quarters of full speed to begin
+ *    with, until they set another ({@link Throttle}). Nothing else ever changes it. BOOST
+ *    burns for as long as it is held and then drops her back to it.
  *  - **Point where you want to go.** With a mouse the ship turns to the mark you move.
  *    With a thumb, the stick turns her as hard as you push it. Keys do the same.
- *  - Until the pilot has the controls she waits. With a mouse that is also what
- *    Escape does: it hands the cursor back, and the ship stops.
+ *  - **Only the pilot fires.** The guns go for as long as the trigger is held, or from
+ *    one press to the next, whichever the player chose.
+ *  - A mouse has to take the controls first, with a click, and until then she waits.
+ *    Escape hands the cursor back, and the ship stops.
  *
  * It owns the aggregation, not the feel: thresholds and dimensions come through the
  * resolved {@link FlightHudLayout}, and what is locked or how fast the ship turns is
@@ -163,7 +173,7 @@ export class FlightControls {
   private readonly speedReadout: SpeedReadout;
   private readonly sender: FlightOrderSender;
   private readonly aimHelp = new AimHelp();
-  private readonly cruise = new Cruise();
+  private readonly throttle: Throttle;
 
   private layout: FlightHudLayout;
   private mode: InputMode = inputMode();
@@ -172,14 +182,15 @@ export class FlightControls {
     mouseSensitivity: 1,
     touchSensitivity: 1,
     aimHelp: true,
-    autoFire: true,
+    fireMode: "hold",
+    speedControl: "buttons",
     keepLevel: true,
   };
   private enabled = false;
   /** Keys down, by `KeyboardEvent.code`. */
   private readonly keysDown = new Set<string>();
-  /** A finger has been on the controls this match. */
-  private touched = false;
+  /** Pressed on, and not yet off again (only when {@link ControlSettings.fireMode} says so). */
+  private gunsOn = false;
   private launching = false;
   /** She points another way than the pilot left her, and the view is still coming round. */
   private thrown = false;
@@ -220,10 +231,10 @@ export class FlightControls {
   private zoneBeta = Number.NaN;
   private zoneWidth = Number.NaN;
   private zoneHeight = Number.NaN;
-  /** What the hull can do, cached against the fit that produced it (see `resolveHull`). */
-  private readonly hull = { coneDeg: 0, turnRate: 0 };
-  private hullShipId: string | null = null;
-  private hullModuleCount = -1;
+  /** The hull's lock cone, cached against the fit that produced it (see `resolveCone`). */
+  private coneDeg = 0;
+  private coneShipId: string | null = null;
+  private coneModuleCount = -1;
 
   constructor(
     private readonly root: HTMLElement,
@@ -240,9 +251,13 @@ export class FlightControls {
     this.container.className = "hud-flight hidden";
     root.appendChild(this.container);
 
+    this.throttle = new Throttle(layout.throttle);
     this.stick = new SteerStick(this.container, binding.inputSurface, layout);
-    this.buttons = new FlightButtons(root, configs, session, layout);
-    this.mouse = new MouseAim(binding.inputSurface);
+    this.buttons = new FlightButtons(root, configs, session, layout, this.throttle, this.pullGuns);
+    this.mouse = new MouseAim(binding.inputSurface, {
+      guns: this.pullGuns,
+      wheel: (notches) => this.throttle.wheel(notches),
+    });
     this.reticle = new LockReticle(this.container, layout);
     this.enemyArrows = new EnemyArrows(this.container, layout);
     this.speedReadout = new SpeedReadout(this.container);
@@ -260,6 +275,7 @@ export class FlightControls {
   applyLayout(layout: FlightHudLayout): void {
     this.layout = layout;
     this.root.dataset["input"] = this.mode;
+    this.throttle.setRules(layout.throttle);
     this.stick.applyLayout(layout);
     this.buttons.applyLayout(layout, this.mode);
     this.reticle.applyLayout(layout);
@@ -275,8 +291,8 @@ export class FlightControls {
    * next frame re-resolves and the reticle re-sizes itself.
    */
   refresh(): void {
-    this.hullShipId = null;
-    this.hullModuleCount = -1;
+    this.coneShipId = null;
+    this.coneModuleCount = -1;
     this.zoneCone = Number.NaN;
   }
 
@@ -286,6 +302,13 @@ export class FlightControls {
     this.mouse.setSensitivity(settings.mouseSensitivity);
     this.stick.setInverted(settings.invertPitch);
     this.stick.setSensitivity(settings.touchSensitivity);
+    this.buttons.setSpeedControl(settings.speedControl);
+    if (settings.fireMode === "hold") this.ceaseFire();
+  }
+
+  /** Guns that were pressed on go off again. */
+  ceaseFire(): void {
+    this.gunsOn = false;
   }
 
   /** Orders emitted so far this match — debug overlays and the rate-limit test. */
@@ -319,10 +342,11 @@ export class FlightControls {
     if (!this.enabled || !ship) return;
 
     this.steer(cur, prev, alpha, ship, dtMs, nowMs);
+    this.throttle.hold(this.speedHeld, dtMs);
     const boosting = this.driveBoost(cur, ship, nowMs);
-    const braking = this.buttons.brakeHeld || keyHeld(this.keysDown, "brake");
-    const cruising = this.cruise.throttle(this.turning(ship), dtMs);
-    this.input.throttle = !this.flying || braking ? 0 : boosting ? 1 : cruising;
+    if (!this.flying) this.ceaseFire();
+    // The afterburner burns at full throttle, whatever the pilot has set.
+    this.input.throttle = !this.flying ? 0 : boosting ? 1 : this.throttle.value;
     this.input.level = this.settings.keepLevel;
     this.input.boost = boosting;
     this.input.triggers = this.triggers(ship);
@@ -341,12 +365,15 @@ export class FlightControls {
     this.setEnabled(false);
   }
 
-  /**
-   * Whether the pilot has the controls. A mouse has them while it is captured. Fingers
-   * take them with their first touch, and keep them: there is nothing to let go of.
-   */
+  /** Whether the pilot has the controls. A mouse has them while it is captured, fingers always. */
   private get flying(): boolean {
-    return this.mode === "mouse" ? this.mouse.engaged : this.touched;
+    return this.mode === "touch" || this.mouse.engaged;
+  }
+
+  /** SLOWER or FASTER being held, on the buttons or on the keys. */
+  private get speedHeld(): SpeedWay {
+    const keys = (keyHeld(this.keysDown, "faster") ? 1 : 0) - (keyHeld(this.keysDown, "slower") ? 1 : 0);
+    return this.buttons.speedHeld || (keys as SpeedWay);
   }
 
   private setEnabled(enabled: boolean): void {
@@ -357,6 +384,7 @@ export class FlightControls {
     this.buttons.setEnabled(enabled);
     // Nobody starts a life shooting, whatever they were holding at the end of the last.
     this.mouse.letGo();
+    this.ceaseFire();
     if (enabled) {
       // A new hull (or a new life) starts with no held input at all, and from its own nose.
       this.thrown = true;
@@ -366,6 +394,7 @@ export class FlightControls {
     // Steering keys stay: keyup is always listened for, so whatever is in here is
     // genuinely still held.
     for (const code of this.keysDown) if (isTriggerKey(code)) this.keysDown.delete(code);
+    this.throttle.reset();
     this.launching = false;
     this.input.triggers = 0;
     this.enemyArrows.clear();
@@ -388,7 +417,6 @@ export class FlightControls {
     const turn = (held("right") - held("left")) * TURN_SIGN_FOR_SCREEN_RIGHT;
     const pitch = (held("up") - held("down")) * (this.settings.invertPitch ? -1 : 1);
     const byKeys = turn !== 0 || pitch !== 0;
-    if (this.stick.held || (byKeys && this.mode === "touch")) this.touched = true;
 
     this.binding.cameraAxes(this.camera);
     if (this.thrown && nowMs - this.bouncedAt >= BOUNCE_MS) {
@@ -405,7 +433,7 @@ export class FlightControls {
     this.input.pitchStick = byKeys ? pitch : this.stick.pitch;
     if (!aiming && this.settings.aimHelp) {
       const target = ship.targetId === null ? undefined : findShip(cur, ship.targetId);
-      this.aimHelp.steer(this.input, ship, target, (this.resolveHull(ship).coneDeg * Math.PI) / 360, dtMs);
+      this.aimHelp.steer(this.input, ship, target, (this.resolveCone(ship) * Math.PI) / 360, dtMs);
     }
 
     const x = was.pos.x + (ship.pos.x - was.pos.x) * alpha;
@@ -417,14 +445,6 @@ export class FlightControls {
         : null;
     this.marks.nose(at(this.nose));
     this.marks.aim(aiming ? at(this.mouse.aim) : null);
-  }
-
-  /** How hard she is told to turn, where 1 is all this hull can do. */
-  private turning(ship: ShipSnapshot): number {
-    const { aim, turn, pitchStick } = this.input;
-    if (!aim) return Math.hypot(turn, pitchStick);
-    const { turnRate } = this.resolveHull(ship);
-    return turnRate > 0 ? Math.acos(clamp(dot(aim, this.nose), -1, 1)) / (turnRate * AIM_SETTLE_SEC) : 0;
   }
 
   /**
@@ -447,16 +467,18 @@ export class FlightControls {
     this.marks.hit();
   }
 
+  /** FIRE, the left mouse button or its key went down. */
+  private readonly pullGuns = (): void => {
+    if (this.enabled && this.settings.fireMode === "toggle") this.gunsOn = !this.gunsOn;
+  };
+
   /** Hardpoint bits of every weapon to fire this frame. */
   private triggers(ship: ShipSnapshot): number {
     const { guns, seekers } = this.buttons;
-    let mask = this.buttons.triggers;
-    if (mask !== 0) this.touched = true;
-    if (this.mouse.guns || keyHeld(this.keysDown, "guns")) mask |= guns;
+    const held = this.buttons.fireHeld || this.mouse.guns || keyHeld(this.keysDown, "guns");
+    let mask = this.buttons.racksHeld;
+    if (this.settings.fireMode === "toggle" ? this.gunsOn : held) mask |= guns;
     if (this.mouse.missiles || keyHeld(this.keysDown, "missiles")) mask |= seekers;
-    // Two thumbs cannot steer, boost and shoot at once. The sim still holds fire while
-    // the target is out of range or behind a rock.
-    if (this.mode === "touch" && this.settings.autoFire && ship.locked) mask |= guns;
     const pulled = (mask & seekers) !== 0;
     if (pulled && !this.seekersPulled && !ship.locked) {
       this.reticle.flashNoLock();
@@ -478,7 +500,6 @@ export class FlightControls {
     if (!module) return false;
     const held = this.buttons.boostHeld || keyHeld(this.keysDown, "boost");
     const lit = module.state === "active" || module.state === "deploying";
-    if (held) this.touched = true;
     if (!held) this.boostLit = this.boostSpent = false;
     else if (lit) this.boostLit = true;
     const wanted = held && !this.boostSpent && !carriesFlag(cur, ship.id);
@@ -498,12 +519,14 @@ export class FlightControls {
       firing,
       boosting: this.input.boost,
       boostBlocked: carriesFlag(cur, ship.id),
-      braking: this.buttons.brakeHeld || keyHeld(this.keysDown, "brake"),
+      speed: this.speedHeld,
     });
   }
 
   private readonly onKeyDown = (ev: KeyboardEvent): void => {
     if (isTextEntry(ev.target) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    // Its key is printed under the button.
+    if (learnKeyLetter(ev.code, ev.key)) this.buttons.applyLayout(this.layout, this.mode);
     if (ev.code === "Escape") {
       this.mouse.release();
       return;
@@ -513,14 +536,21 @@ export class FlightControls {
       if (!ev.repeat) this.buttons.tap(number);
       return;
     }
-    if (!flightKeyOf(ev.code)) return;
+    const key = flightKeyOf(ev.code);
+    if (!key) return;
     // Arrows and Space would scroll the page, or press whatever has the focus.
     ev.preventDefault();
     if (ev.repeat) return;
     // Held through "3-2-1" and the respawn wait, a key bites on GO. Never a trigger.
     if (!this.enabled && isTriggerKey(ev.code)) return;
+    // The press that takes the controls only does that, like the click that does.
+    const takes = !this.flying;
     this.keysDown.add(ev.code);
     this.mouse.engage();
+    if (takes || !this.enabled) return;
+    if (key === "guns") this.pullGuns();
+    if (key === "faster") this.throttle.press(1);
+    if (key === "slower") this.throttle.press(-1);
   };
 
   private readonly onKeyUp = (ev: KeyboardEvent): void => {
@@ -534,6 +564,7 @@ export class FlightControls {
    */
   private readonly onBlur = (): void => {
     this.keysDown.clear();
+    this.ceaseFire();
   };
 
   /** Zone circle + target bracket for this frame. */
@@ -635,7 +666,7 @@ export class FlightControls {
    * projection is a handful of trig calls, but it also allocates a result object.
    */
   private updateZone(ship: ShipSnapshot): void {
-    const cone = this.resolveHull(ship).coneDeg;
+    const cone = this.resolveCone(ship);
     const viewport = this.layout.viewport;
     // The ship pitch handed to `reticleRadiusPx` is ZERO, deliberately. It sizes the lock cone from the angle
     // between the camera axis and the nose, which it computes as
@@ -665,7 +696,7 @@ export class FlightControls {
   }
 
   /**
-   * The player's resolved lock cone and turn rate — ship class through the same
+   * The player's resolved lock cone — ship class through the same
    * {@link resolveShipStats} stack the sim uses, so a module that widens the
    * sensor cone widens the drawn zone with no HUD change at all.
    *
@@ -674,23 +705,21 @@ export class FlightControls {
    * levels are deliberately not applied here — the client does not know them
    * offline, and the reticle is a zone hint, not a firing solution.
    */
-  private resolveHull(ship: ShipSnapshot): { readonly coneDeg: number; readonly turnRate: number } {
+  private resolveCone(ship: ShipSnapshot): number {
     const shipId = this.session.shipConfigIdFor(this.playerId);
-    if (!shipId) return this.hull;
-    if (shipId === this.hullShipId && ship.modules.length === this.hullModuleCount) return this.hull;
-    this.hullShipId = shipId;
-    this.hullModuleCount = ship.modules.length;
+    if (!shipId) return this.coneDeg;
+    if (shipId === this.coneShipId && ship.modules.length === this.coneModuleCount) return this.coneDeg;
+    this.coneShipId = shipId;
+    this.coneModuleCount = ship.modules.length;
     const cfg = this.configs.get<ShipConfig>("ship", shipId);
     if (!cfg) {
       log.warn(`unknown ship config ${shipId} — reticle keeps its last cone`);
-      return this.hull;
+      return this.coneDeg;
     }
     const fittedModuleIds: string[] = [];
     for (let i = 0; i < ship.modules.length; i++) fittedModuleIds.push(ship.modules[i]!.moduleId);
-    const { sensors, engine } = resolveShipStats(cfg, this.configs, { fittedModuleIds });
-    this.hull.coneDeg = sensors.coneDeg;
-    this.hull.turnRate = engine.turnRate;
-    return this.hull;
+    this.coneDeg = resolveShipStats(cfg, this.configs, { fittedModuleIds }).sensors.coneDeg;
+    return this.coneDeg;
   }
 
   /**

@@ -355,6 +355,11 @@ export class Hud {
     this.flight?.setSettings(settings);
   }
 
+  /** A scene begins: nobody is at the trigger while it plays. */
+  ceaseFire(): void {
+    this.flight?.ceaseFire();
+  }
+
   /** Forwards a match's credit/xp/level-up summary to the results overlay. */
   showMatchRewards(rewards: MatchRewards): void {
     this.resultsOverlay.showRewards(rewards);

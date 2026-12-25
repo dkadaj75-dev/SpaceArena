@@ -224,8 +224,8 @@ const CSS = `
 
 /* --- Round buttons (FLIGHT.md §4) ---
    The container spans the viewport and is inert; .hud-buttons is a zero-size pivot
-   in the safe bottom-right corner, and every button's place and size is written
-   inline from flightHudLayout.ts. Nothing here is geometry. */
+   in a safe bottom corner, and every button's place and size is written inline from
+   flightHudLayout.ts. Nothing here is geometry. */
 .hud-modules {
   position: absolute;
   inset: 0;
@@ -238,6 +238,7 @@ const CSS = `
   width: 0;
   height: 0;
 }
+.hud-buttons.left { right: auto; left: var(--hud-inset-left); }
 .hud-module-btn {
   pointer-events: auto;
   position: absolute;
@@ -396,7 +397,8 @@ const CSS = `
   text-align: center;
 }
 /* The key that does the same, printed under the button when flying with a mouse. */
-.hud-module-btn > .key {
+.hud-module-btn > .key,
+.hud-throttle > .key {
   position: absolute;
   z-index: 3;
   left: 50%;
@@ -414,7 +416,8 @@ const CSS = `
 }
 .hud-module-btn > .cooldown-secs:empty,
 .hud-module-btn > .rounds:empty,
-.hud-module-btn > .key:empty { display: none; }
+.hud-module-btn > .key:empty,
+.hud-throttle > .key:empty { display: none; }
 /* Getting low: the pill starts to speak up before it has to shout. */
 .hud-module-btn.low-ammo > .rounds {
   border-color: var(--hud-warning, var(--sa-amber-500, #F59E0B));
@@ -502,9 +505,76 @@ const CSS = `
   0%, 100% { transform: translateX(-7%); }
   50% { transform: translateX(7%); }
 }
+/* --- The speed the pilot has set ---
+   The box from SLOWER to FASTER. The number stands between them; in place of the two
+   buttons there can be a slider, and the number then rides above its track. */
+.hud-throttle {
+  position: absolute;
+  color: var(--hud-text, var(--sa-white));
+  font-size: calc(var(--hud-slot-size, 60px) * 0.16);
+  line-height: 1.2;
+  pointer-events: none;
+}
+.hud-throttle-value {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--sa-white);
+  font: 800 1.5em/1 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 4px var(--hud-bg, var(--sa-n-900)), 0 1px 2px var(--hud-bg, var(--sa-n-900));
+}
+.hud-throttle-slider {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  /* The whole drag is the slider's, wherever the thumb wanders. */
+  touch-action: none;
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* SpeedControl counts on the knob being half as wide as the box is high. */
+  --knob: calc(var(--hud-slot-size, 60px) / 2);
+  --reach: calc((100% - var(--knob)) * var(--throttle, 0) / 100);
+}
+.hud-throttle-slider[hidden] { display: none; }
+.hud-throttle-slider:not([hidden]) ~ .hud-throttle-value { top: 16%; }
+/* The track, filled up to the knob. */
+.hud-throttle-slider::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  height: calc(var(--knob) + 8px);
+  border: 1.5px solid color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 55%, transparent);
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 42%, transparent) calc(var(--reach) + var(--knob) / 2),
+      transparent 0
+    ),
+    color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 66%, transparent);
+}
+.hud-throttle-slider::after {
+  content: "";
+  position: absolute;
+  left: var(--reach);
+  bottom: 4px;
+  box-sizing: border-box;
+  width: var(--knob);
+  height: var(--knob);
+  border: 2px solid var(--hud-primary, var(--sa-blue-500));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 24%, var(--hud-bg, var(--sa-n-900)));
+}
 /* A dead pilot, or the results: every button reads as unavailable, and FlightButtons
    has already let go of whatever was held. */
-.hud-modules.disabled .hud-module-btn { pointer-events: none; opacity: 0.58; filter: saturate(0.18) brightness(0.72); }
+.hud-modules.disabled :is(.hud-module-btn, .hud-throttle, .hud-throttle-slider) { pointer-events: none; }
+.hud-modules.disabled :is(.hud-module-btn, .hud-throttle) { opacity: 0.58; filter: saturate(0.18) brightness(0.72); }
 
 /* --- Flight controls (FLIGHT.md §4) ---
    Every dimension arrives as a --hud-* custom property resolved in flightHudLayout.ts. */

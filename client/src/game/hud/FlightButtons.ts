@@ -8,12 +8,16 @@ import {
   type ShipSnapshot,
   type ThemeConfig,
 } from "@space-arena/shared";
+import type { SpeedControlKind } from "../../core/userSettings.js";
 import type { GameSession } from "../GameSession.js";
 import { DEFAULT_DESIGN_TOKENS } from "../themeTokens.js";
 import type { FlightHudLayout } from "./flightHudLayout.js";
+import { keyLetter } from "./flightInput.js";
 import type { InputMode } from "./inputMode.js";
 import { moduleIconId } from "./moduleIcons.js";
 import { RoundButton, type RingKind } from "./RoundButton.js";
+import { SpeedControl } from "./SpeedControl.js";
+import type { SpeedWay, Throttle } from "./Throttle.js";
 
 const THEME_ID = "theme.default";
 
@@ -89,7 +93,8 @@ export interface PilotActions {
   boosting: boolean;
   /** The rules refuse the afterburner: this ship carries a flag. */
   boostBlocked: boolean;
-  braking: boolean;
+  /** SLOWER or FASTER is being held. */
+  speed: SpeedWay;
 }
 
 interface ModuleButton {
@@ -104,12 +109,14 @@ const STATES: readonly ModuleState[] = ["retracted", "deploying", "active", "ret
  *
  *  - **FIRE** — every gun at once. Guns shoot where the nose points, so there is
  *    never a reason to pick one: they share the biggest button.
- *  - **BOOST** and **BRAKE** — held like pedals. She flies by herself otherwise.
+ *  - **SLOWER** and **FASTER**, or a slider in their place — see {@link SpeedControl}.
+ *  - **BOOST** — held like a pedal.
  *  - one button per **missile rack** (held), **shield** and **ability** (tapped);
  *  - **DECOY** — throws the countermeasure pod.
  *
  * With a mouse nobody presses these; they are the legend and the dials, and each
- * prints the key that does its job.
+ * prints the key that does its job. They then sit on the side of the hand that does it:
+ * the speed at the bottom left, the weapons and the rest at the bottom right.
  *
  * Modules are keyed by `hardpointIndex` throughout, never array position: a snapshot
  * leaves empty hardpoints out.
@@ -120,9 +127,11 @@ export class FlightButtons {
   seekers = 0;
 
   private readonly container: HTMLDivElement;
-  private readonly corner: HTMLDivElement;
+  /** Everything is placed from one of the two bottom corners. */
+  private readonly left = pivot("hud-buttons left");
+  private readonly right = pivot("hud-buttons");
   private readonly boost: RoundButton;
-  private readonly brake: RoundButton;
+  private readonly speed: SpeedControl;
   private fire: RoundButton | null = null;
   private decoy: RoundButton | null = null;
   private modules: ModuleButton[] = [];
@@ -136,15 +145,16 @@ export class FlightButtons {
     private readonly configs: ConfigService,
     private readonly session: GameSession,
     private layout: FlightHudLayout,
+    throttle: Throttle,
+    /** FIRE went down. */
+    private readonly onFire: () => void,
   ) {
     this.container = document.createElement("div");
     this.container.className = "hud-modules";
-    this.corner = document.createElement("div");
-    this.corner.className = "hud-buttons";
-    this.container.appendChild(this.corner);
+    this.container.append(this.left, this.right);
     root.appendChild(this.container);
+    this.speed = new SpeedControl(throttle, (options) => this.add(options));
     this.boost = this.add({ id: "boost", name: "Boost", caption: "BOOST", icon: "boost", className: "hud-boost-btn" });
-    this.brake = this.add({ id: "brake", name: "Brake", caption: "BRAKE", icon: "brake", className: "hud-brake-btn" });
     this.setEnabled(false);
     // A button let go of outside itself, or a window that lost the player, must never
     // leave a gun firing.
@@ -153,9 +163,13 @@ export class FlightButtons {
     window.addEventListener("blur", this.releaseAll);
   }
 
-  /** Hardpoint bits of the weapons whose button is down. */
-  get triggers(): number {
-    let mask = this.fire?.held ? this.guns : 0;
+  get fireHeld(): boolean {
+    return this.fire?.held === true;
+  }
+
+  /** Hardpoint bits of the missile racks whose button is down. */
+  get racksHeld(): number {
+    let mask = 0;
     for (const { hardpointIndex, button } of this.modules) if (button.held) mask |= 1 << hardpointIndex;
     return mask;
   }
@@ -164,8 +178,12 @@ export class FlightButtons {
     return this.boost.held;
   }
 
-  get brakeHeld(): boolean {
-    return this.brake.held;
+  get speedHeld(): SpeedWay {
+    return this.speed.held;
+  }
+
+  setSpeedControl(kind: SpeedControlKind): void {
+    this.speed.setKind(kind);
   }
 
   /** Off for a dead pilot and on the results screen. Lets go of everything: nobody respawns shooting. */
@@ -196,7 +214,7 @@ export class FlightButtons {
       const module = ship.modules.find((m) => m.hardpointIndex === hardpointIndex);
       if (module) this.showModule(button, module, ship, (actions.firing & (1 << hardpointIndex)) !== 0);
     }
-    this.brake.flag("pressed", actions.braking);
+    this.speed.update(actions.speed);
     for (const module of ship.modules) {
       const cfg = this.configs.get<ModuleConfig>("module", module.moduleId);
       if (cfg?.boost) {
@@ -310,7 +328,10 @@ export class FlightButtons {
       }
       if (isGun(cfg)) {
         this.guns |= 1 << hardpointIndex;
-        this.fire ??= this.add({ id: "fire", name: "Fire", caption: "FIRE", icon: moduleIconId(cfg) }, cfg.family);
+        this.fire ??= this.add(
+          { id: "fire", name: "Fire", caption: "FIRE", icon: moduleIconId(cfg), onPress: this.onFire },
+          cfg.family,
+        );
         continue;
       }
       const seeker = isSeeker(cfg);
@@ -340,7 +361,7 @@ export class FlightButtons {
   }
 
   private add(options: ConstructorParameters<typeof RoundButton>[1], family: ModuleFamily = "boost"): RoundButton {
-    const button = new RoundButton(this.corner, options);
+    const button = new RoundButton(this.right, options);
     button.el.dataset["family"] = family;
     this.tint(button);
     return button;
@@ -356,14 +377,14 @@ export class FlightButtons {
 
   private place(): void {
     const { buttons } = this.layout;
-    const mouse = this.mode === "mouse";
-    const all = [this.boost, this.brake, this.fire, this.decoy, ...this.modules.map((m) => m.button)];
+    const all = [this.boost, this.fire, this.decoy, ...this.modules.map((m) => m.button)];
     for (const button of all) if (button) this.tint(button);
 
-    if (!mouse) {
+    if (this.mode === "touch") {
+      this.right.append(this.boost.el);
       this.fire?.place(buttons.fire);
       this.boost.place(buttons.boost);
-      this.brake.place(buttons.brake);
+      this.speed.place(this.right, buttons.speed, null);
       // More modules than places: the last one is shared, which no shipped hull does.
       this.modules.forEach((m, i) => m.button.place(buttons.modules[Math.min(i, buttons.modules.length - 1)]!));
       // The decoy moves up into the first place they leave free.
@@ -371,16 +392,26 @@ export class FlightButtons {
       for (const button of all) button?.setText("key", "");
       return;
     }
-    // One row, read from the left: what flies her, what shoots, what helps.
-    const row: Array<[RoundButton, string]> = [[this.brake, "S"]];
-    if (!this.boost.el.hidden) row.push([this.boost, "SHIFT"]);
+    const { sizePx, gapPx, yPx } = buttons.row;
+    // Under the left hand: how fast she goes. Measured from the left, so counted backwards.
+    const { widthPx } = buttons.speed;
+    this.speed.place(this.left, { xPx: -widthPx / 2, yPx, widthPx, heightPx: sizePx }, [
+      keyLetter("KeyS"),
+      "WHEEL",
+      keyLetter("KeyW"),
+    ]);
+    this.left.append(this.boost.el);
+    this.boost.place({ xPx: -(widthPx + gapPx + sizePx / 2), yPx, sizePx });
+    this.boost.setText("key", "SHIFT");
+
+    // Under the right one, read from the left: what shoots, what helps.
+    const row: Array<[RoundButton, string]> = [];
     if (this.fire) row.push([this.fire, "CLICK"]);
     let number = 1;
     for (const { hardpointIndex, button } of this.modules) {
       row.push([button, this.seekers & (1 << hardpointIndex) ? "R-CLICK" : String(number++)]);
     }
     if (this.decoy) row.push([this.decoy, String(number)]);
-    const { sizePx, gapPx, yPx } = buttons.row;
     row.reverse().forEach(([button, key], i) => {
       button.place({ xPx: sizePx / 2 + i * (sizePx + gapPx), yPx, sizePx });
       button.setText("key", key);
@@ -402,7 +433,7 @@ export class FlightButtons {
     const pointerId = typeof by === "number" ? by : null;
     this.fire?.release(pointerId);
     this.boost.release(pointerId);
-    this.brake.release(pointerId);
+    this.speed.release(pointerId);
     for (const { button } of this.modules) button.release(pointerId);
   };
 
@@ -412,6 +443,12 @@ export class FlightButtons {
     window.removeEventListener("blur", this.releaseAll);
     this.container.remove();
   }
+}
+
+function pivot(className: string): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = className;
+  return el;
 }
 
 /** Only a magazine-fed weapon has any of this; a laser gets no counter rather than an invented one. */

@@ -288,10 +288,11 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   /**
    * Draw frames until `goal` is reached, the ship is lost, or time runs out.
    * `flying` waits for a ship that takes orders: alive, and off its launch pad.
-   * `waiting` and `underWay` are what those orders say: engines idle, or running.
+   * `waiting`, `underWay` and `flatOut` are what those orders say: engines idle, at the
+   * three quarters every life starts with, or full ahead with FASTER greyed out.
    */
   const pumpUntil = (
-    goal: "flying" | "waiting" | "underWay" | keyof Seen,
+    goal: "flying" | "waiting" | "underWay" | "flatOut" | keyof Seen,
     budgetMs: number,
   ): Promise<"done" | "lost" | "timeout"> =>
     page.evaluate(
@@ -305,7 +306,11 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
           const reached =
             wanted === "flying" ? flying
             : wanted === "waiting" ? flying && me.throttle === 0
-            : wanted === "underWay" ? flying && me.throttle > 0
+            : wanted === "underWay" ? flying && Math.abs(me.throttle - 0.75) < 0.01
+            : wanted === "flatOut"
+              ? flying &&
+                me.throttle > 0.99 &&
+                document.querySelector('[data-hud-control="faster"]')?.getAttribute("aria-disabled") === "true"
             : w.__seen[wanted] > 0;
           if (reached) return "done";
           if (wanted !== "flying" && !flying) return "lost";
@@ -338,7 +343,7 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   };
 
   // Until the pilot has the controls the ship waits. One click on the view takes
-  // them, and from there she flies forward by herself.
+  // them, and from there she flies forward by herself, at the speed the pilot sets.
   const canvas = page.locator("#renderCanvas");
   const invite = page.locator(".hud-invite");
   await expect(invite).toBeVisible();
@@ -346,6 +351,7 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   await canvas.click();
   await expect(invite).toBeHidden();
   await work("underWay", async () => {});
+  await work("flatOut", () => page.keyboard.press("KeyW"));
 
   // The key printed on the shield's dial raises it, deploying → active.
   await expect(moduleButtons.first().locator(".key")).toHaveText("1");

@@ -1256,7 +1256,12 @@ describe("theme schema — 5.7/5.8 blocks", () => {
             reticle: { blockedText: "LOCK REQUIRED", blockedFlashMs: 500, blockedNotification: "notification.fire-blocked" },
           },
           portrait: { flight: { stick: { radiusPx: 50 } } },
-          landscape: { flight: { buttons: { brake: { xPx: 240, yPx: 44, sizePx: 60 } } } },
+          landscape: {
+            flight: {
+              buttons: { speed: { xPx: 204, yPx: 48, widthPx: 164, heightPx: 60 } },
+              throttle: { start: 0.75, step: 0.25, holdMs: 500, repeatMs: 250, wheelStep: 0.05 },
+            },
+          },
         };
         d["haptics"] = { enabled: true, fireBlockedPattern: [35, 35, 90] };
       }),

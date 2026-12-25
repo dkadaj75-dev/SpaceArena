@@ -50,7 +50,7 @@ export interface FlightInput {
  * Seconds in which the nose closes most of what is left of the way to its aim.
  * Far off it turns as fast as the hull can; near, it eases in without overshooting.
  */
-export const AIM_SETTLE_SEC = 0.1;
+const AIM_SETTLE_SEC = 0.1;
 
 /** This tick's body rotations toward the aim (see {@link turnToward}). */
 const toward = { yaw: 0, pitch: 0 };

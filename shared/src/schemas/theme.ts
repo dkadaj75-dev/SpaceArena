@@ -60,12 +60,25 @@ export const buttonSpotSchema = z.object({
 });
 export type ButtonSpotConfig = z.infer<typeof buttonSpotSchema>;
 
+/**
+ * SLOWER and FASTER with the set speed between them, or the slider that can stand in for
+ * them: one box holds either. Its middle, from the same two edges, and its size. The two
+ * buttons are as wide as the box is high.
+ */
+export const speedBoxSchema = z.object({
+  xPx: z.number().nonnegative(),
+  yPx: z.number().nonnegative(),
+  widthPx: z.number().positive(),
+  heightPx: z.number().positive(),
+});
+export type SpeedBoxConfig = z.infer<typeof speedBoxSchema>;
+
 /** Where the right thumb finds each control, and the row they form when flying with a mouse. */
 export const flightButtonsSchema = z.object({
   /** Every gun at once. */
   fire: buttonSpotSchema.optional(),
   boost: buttonSpotSchema.optional(),
-  brake: buttonSpotSchema.optional(),
+  speed: speedBoxSchema.optional(),
   /** The countermeasure pod. */
   jettison: buttonSpotSchema.optional(),
   /** Missile racks, then shields and abilities, in hardpoint order. */
@@ -80,6 +93,21 @@ export const flightButtonsSchema = z.object({
     .optional(),
 });
 export type FlightButtonsConfig = z.infer<typeof flightButtonsSchema>;
+
+/** How the pilot's speed setting behaves. 1 is full speed, without the afterburner. */
+export const throttleSchema = z.object({
+  /** Where every life starts. */
+  start: z.number().min(0).max(1).optional(),
+  /** What one press of SLOWER or FASTER is worth. */
+  step: z.number().positive().max(1).optional(),
+  /** Down for this long, a press counts as held, and the steps start coming by themselves… */
+  holdMs: z.number().positive().optional(),
+  /** …this far apart. */
+  repeatMs: z.number().positive().optional(),
+  /** What one notch of the mouse wheel is worth. */
+  wheelStep: z.number().positive().max(1).optional(),
+});
+export type ThrottleConfig = z.infer<typeof throttleSchema>;
 
 /*
  * REMOVED: `hud.gauges` / `hud.gaugeWidthPx` (and the per-orientation copies).
@@ -346,10 +374,11 @@ export const enemyArrowsSchema = z.object({
 });
 export type EnemyArrowsConfig = z.infer<typeof enemyArrowsSchema>;
 
-/** The whole flight HUD block: stick, buttons, reticle, arrows, and order feel. */
+/** The whole flight HUD block: stick, buttons, throttle, reticle, arrows, and order feel. */
 export const flightHudSchema = z.object({
   stick: steerStickSchema.optional(),
   buttons: flightButtonsSchema.optional(),
+  throttle: throttleSchema.optional(),
   reticle: lockReticleSchema.optional(),
   /** Off-screen enemy direction arrows (BUBBLE.md §C). */
   enemyArrows: enemyArrowsSchema.optional(),

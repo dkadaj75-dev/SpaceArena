@@ -25,6 +25,12 @@ describe("tutorial step conditions", () => {
     expect(conditionMet(c, signals({ throttle: 0.5 }))).toBe(true);
   });
 
+  it("throttle-below passes on the lowest throttle the step has seen", () => {
+    const c: TutorialCondition = { kind: "throttle-below", value: 0.5 };
+    expect(conditionMet(c, signals({ slowest: 0.75 }))).toBe(false);
+    expect(conditionMet(c, signals({ throttle: 0.75, slowest: 0.5 }))).toBe(true);
+  });
+
   it("heading-changed accumulates rotation rather than reading an absolute heading", () => {
     const c: TutorialCondition = { kind: "heading-changed", radians: 2 };
     expect(conditionMet(c, signals({ turned: 1.9 }))).toBe(false);
@@ -97,6 +103,7 @@ describe("tutorial step conditions", () => {
     const fresh = emptySignals();
     const everything: TutorialCondition[] = [
       { kind: "throttle-above", value: 0.01 },
+      { kind: "throttle-below", value: 0.99 },
       { kind: "heading-changed", radians: 0.01 },
       { kind: "fired", shots: 1 },
       { kind: "module-toggled" },

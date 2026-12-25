@@ -16,6 +16,7 @@ import {
   type EnemyArrowsLayout,
   type FlightHudLayout,
   type ProjectedPoint,
+  type SpeedBox,
 } from "./flightHudLayout.js";
 import { resolveHudLayout, type Viewport } from "./hudLayout.js";
 
@@ -58,8 +59,18 @@ describe("resolveFlightHudLayout", () => {
     expect(layout.buttons.fire).toEqual({ xPx: 60, yPx: 62, sizePx: 90 });
     expect(layout.buttons.modules).toEqual([{ xPx: 52, yPx: 152, sizePx: 64 }]);
     expect(layout.orders.heartbeatMs).toBe(250);
-    // Nothing authored for the brake: it gets its built-in place.
-    expect(layout.buttons.brake).toEqual(FLIGHT_HUD_DEFAULTS.buttons.brake);
+    // Nothing authored for the speed: it gets its built-in place and steps.
+    expect(layout.buttons.speed).toEqual(FLIGHT_HUD_DEFAULTS.buttons.speed);
+    expect(layout.throttle).toEqual(FLIGHT_HUD_DEFAULTS.throttle);
+  });
+
+  it("scales the speed box with the rest, but never what a press is worth", () => {
+    const layout = resolveFlightHudLayout(
+      theme({ flight: { buttons: { speed: { xPx: 100, yPx: 40, widthPx: 160, heightPx: 60 } }, throttle: { step: 0.2 } } }),
+      LANDSCAPE,
+    );
+    expect(layout.buttons.speed).toEqual({ xPx: 50, yPx: 20, widthPx: 80, heightPx: 30 });
+    expect(layout.throttle).toEqual({ ...FLIGHT_HUD_DEFAULTS.throttle, step: 0.2 });
   });
 
   it("reuses turnEpsilon for an omitted pitchEpsilon, so both stick axes match", () => {
@@ -192,6 +203,15 @@ describe("the shipped thumb layout", () => {
   const GAP = 6;
   type Circle = { name: string; x: number; y: number; radius: number };
 
+  /** SLOWER and FASTER, at the two ends of their box. */
+  const ends = ({ xPx, yPx, widthPx, heightPx }: SpeedBox): { slower: ButtonSpot; faster: ButtonSpot } => {
+    const reach = (widthPx - heightPx) / 2;
+    return {
+      slower: { xPx: xPx + reach, yPx, sizePx: heightPx },
+      faster: { xPx: xPx - reach, yPx, sizePx: heightPx },
+    };
+  };
+
   function controls(viewport: Viewport): { circles: Circle[]; inset: number } {
     const inset = resolveHudLayout(shipped, viewport).safeAreaInsetPx;
     const { stick, buttons } = resolveFlightHudLayout(shipped, viewport);
@@ -207,7 +227,8 @@ describe("the shipped thumb layout", () => {
         { name: "stick", x: inset + stick.xPx, y: viewport.height - inset - stick.yPx, radius: stick.radiusPx },
         at("fire", buttons.fire),
         at("boost", buttons.boost),
-        at("brake", buttons.brake),
+        at("slower", ends(buttons.speed).slower),
+        at("faster", ends(buttons.speed).faster),
         at("jettison", buttons.jettison),
         ...buttons.modules.map((spot, i) => at(`module ${i}`, spot)),
       ],
@@ -240,9 +261,24 @@ describe("the shipped thumb layout", () => {
   it.each([
     { width: 384, height: 832 },
     { width: 832, height: 384 },
+  ])("leaves the slider its own ground, and the number its own between the buttons, at $width x $height", (viewport) => {
+    const { speed, fire, boost, jettison, modules } = resolveFlightHudLayout(shipped, viewport).buttons;
+    for (const spot of [fire, boost, jettison, ...modules]) {
+      const across = Math.max(0, Math.abs(spot.xPx - speed.xPx) - speed.widthPx / 2);
+      const up = Math.max(0, Math.abs(spot.yPx - speed.yPx) - speed.heightPx / 2);
+      expect(Math.hypot(across, up) - spot.sizePx / 2).toBeGreaterThanOrEqual(GAP);
+    }
+    // "100%" in the type it is printed in: four figures of about 0.6 em each.
+    const type = speed.heightPx * 0.16 * 1.5;
+    expect(speed.widthPx - 2 * speed.heightPx).toBeGreaterThan(4 * 0.6 * type);
+  });
+
+  it.each([
+    { width: 384, height: 832 },
+    { width: 832, height: 384 },
   ])("gives a thumb something to hit, and FIRE the most, at $width x $height", (viewport) => {
     const { buttons } = resolveFlightHudLayout(shipped, viewport);
-    const others = [buttons.boost, buttons.brake, buttons.jettison, ...buttons.modules];
+    const others = [buttons.boost, ends(buttons.speed).slower, buttons.jettison, ...buttons.modules];
     // 44 px is what Apple and Google both ask of a touch target.
     for (const spot of others) {
       expect(spot.sizePx).toBeGreaterThanOrEqual(44);
@@ -250,12 +286,13 @@ describe("the shipped thumb layout", () => {
     }
   });
 
-  it("has room for the longest row of dials a mouse player can get, clear of the middle", () => {
+  it("has room for the longest rows of dials a mouse player can get, clear of the middle", () => {
     for (const viewport of [{ width: 1024, height: 600 }, { width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
-      const { buttons } = resolveFlightHudLayout(shipped, viewport);
-      // Brake, boost, fire, four modules and the decoy.
-      const width = 8 * buttons.row.sizePx + 7 * buttons.row.gapPx;
-      expect(width).toBeLessThan(viewport.width / 2);
+      const { speed, row } = resolveFlightHudLayout(shipped, viewport).buttons;
+      // The speed and the boost on the left; fire, four modules and the decoy on the right.
+      const left = speed.widthPx + row.gapPx + row.sizePx;
+      const right = 6 * row.sizePx + 5 * row.gapPx;
+      expect(viewport.width - left - right).toBeGreaterThan(viewport.width * 0.4);
     }
   });
 });

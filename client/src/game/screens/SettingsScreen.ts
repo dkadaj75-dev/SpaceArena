@@ -401,11 +401,30 @@ export class SettingsScreen {
   /** How the ship is flown: what the player may change, then what does what. */
   private controlsGroup(): HTMLElement {
     const group = settingsGroup("Controls");
-    const toggle = (label: string, key: "aimHelp" | "autoFire" | "keepLevel" | "invertPitch"): HTMLElement => {
+    const toggle = (label: string, key: "aimHelp" | "keepLevel" | "invertPitch"): HTMLElement => {
       const button = toggleButton(label, (next) => this.host.settings.set({ [key]: next }));
       button.el.dataset["setting"] = `controls.${key}`;
       this.refreshers.push((values) => button.set(values[key]));
       return button.el;
+    };
+    /** Two ways to do it, side by side. */
+    const choice = <K extends "fireMode" | "speedControl">(
+      label: string,
+      key: K,
+      ways: ReadonlyArray<readonly [UserSettings[K], string]>,
+    ): HTMLElement => {
+      const row = settingsRow(label);
+      const seg = document.createElement("div");
+      seg.className = "sa-seg";
+      seg.dataset["setting"] = `controls.${key}`;
+      for (const [way, name] of ways) {
+        const button = segButton(name, () => this.host.settings.set({ [key]: way }));
+        button.dataset["way"] = way;
+        this.refreshers.push((values) => button.setAttribute("aria-pressed", String(values[key] === way)));
+        seg.append(button);
+      }
+      row.append(seg);
+      return row;
     };
 
     const steerSlider = (
@@ -455,19 +474,26 @@ export class SettingsScreen {
     bindings.append(
       kv("Fly", "Click the view  ·  Esc lets go, and she stops"),
       kv("Steer", "Point with the mouse  ·  or the arrows, A and D"),
+      kv("Speed", "W faster, S slower  ·  or the mouse wheel"),
+      kv("Boost", "Hold Shift"),
       kv("Guns", "Left button  ·  or Space"),
-      kv("Missiles", "Right button  ·  or E"),
-      kv("Boost", "Hold Shift  ·  or W"),
-      kv("Brake", "Hold S"),
+      kv("Missiles", "Hold the right button  ·  or E"),
       kv("Shield, abilities, decoy", "1, 2, 3… as printed under them"),
       kv("On a touch screen", "Left thumb steers  ·  right thumb has the buttons"),
     );
 
     group.append(
+      choice("Guns", "fireMode", [
+        ["hold", "Hold to fire"],
+        ["toggle", "Press on / off"],
+      ]),
+      choice("Speed", "speedControl", [
+        ["buttons", "Two buttons"],
+        ["slider", "Slider"],
+      ]),
+      note("The slider takes the place of SLOWER and FASTER. The keys and the mouse wheel work with both."),
       toggle("Aim help (thumb and keys)", "aimHelp"),
       note("Near a target she turns more calmly and stays with it. Push hard the other way and she lets go."),
-      toggle("Guns fire by themselves (touch)", "autoFire"),
-      note("While a target is locked and in range, so your thumbs are free to fly."),
       toggle("Keep the ship level", "keepLevel"),
       note("She rolls back upright by herself. Off, she stays however you left her."),
       toggle("Invert up and down", "invertPitch"),

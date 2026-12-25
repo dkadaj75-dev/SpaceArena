@@ -16,6 +16,8 @@ describe("MouseAim", () => {
   let surface: HTMLCanvasElement;
   let lock: ReturnType<typeof fakePointerLock>;
   let mouse: MouseAim;
+  let pulls: number;
+  let notches: number[];
 
   /** How far right and up of the middle of the view the aim is, as tangents. */
   const aim = (): { right: number; up: number } => ({ right: -mouse.aim.z / mouse.aim.x, up: mouse.aim.y / mouse.aim.x });
@@ -31,7 +33,9 @@ describe("MouseAim", () => {
     surface = document.createElement("canvas");
     document.body.append(surface);
     lock = fakePointerLock(surface);
-    mouse = new MouseAim(surface);
+    pulls = 0;
+    notches = [];
+    mouse = new MouseAim(surface, { guns: () => void pulls++, wheel: (n) => void notches.push(n) });
     mouse.setEnabled(true);
   });
   afterEach(() => {
@@ -120,6 +124,38 @@ describe("MouseAim", () => {
     expect([mouse.guns, mouse.missiles]).toEqual([false, true]);
     window.dispatchEvent(pointer("pointerup", { buttons: 0 }));
     expect(mouse.missiles).toBe(false);
+  });
+
+  it("reports each pull of the trigger once, and never the click that takes the controls", () => {
+    click();
+    expect(pulls).toBe(0);
+    click();
+    expect(pulls).toBe(1);
+    // With the right button already down it is only a move, and still a pull.
+    surface.dispatchEvent(pointer("pointerdown", { buttons: 2 }));
+    move(0, 0, 3);
+    move(5, 0, 3);
+    expect(pulls).toBe(2);
+    window.dispatchEvent(pointer("pointerup", { buttons: 0 }));
+    expect(pulls).toBe(2);
+  });
+
+  it("counts the wheel in notches, away from the player being up", () => {
+    const turn = (deltaY: number, more: { deltaMode?: number; ctrlKey?: boolean } = {}): void => {
+      const event = new WheelEvent("wheel", { deltaY, ...more });
+      // The test browser leaves the modifier keys out of a wheel event.
+      Object.defineProperty(event, "ctrlKey", { value: more.ctrlKey ?? false });
+      surface.dispatchEvent(event);
+    };
+    turn(-100);
+    expect(notches).toEqual([]); // nobody is flying yet
+    click();
+    turn(-100);
+    turn(120); // some mice say more for one notch
+    turn(-3, { deltaMode: WheelEvent.DOM_DELTA_LINE });
+    turn(10); // a trackpad says less, many times over
+    turn(-100, { ctrlKey: true }); // that is the browser's zoom
+    expect(notches).toEqual([1, -1, 1, -0.1]);
   });
 
   it("ignores a press that began somewhere else, and fingers", () => {

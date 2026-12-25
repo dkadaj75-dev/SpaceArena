@@ -15,13 +15,16 @@ import {
   type PilotActions,
 } from "./FlightButtons.js";
 import { FLIGHT_HUD_DEFAULTS, resolveFlightHudLayout } from "./flightHudLayout.js";
+import { Throttle } from "./Throttle.js";
 
 const LAYOUT = resolveFlightHudLayout(undefined, { width: 384, height: 832 });
-const IDLE: PilotActions = { firing: 0, boosting: false, boostBlocked: false, braking: false };
+const IDLE: PilotActions = { firing: 0, boosting: false, boostBlocked: false, speed: 0 };
 
 describe("FlightButtons", () => {
   let root: HTMLDivElement;
   let orders: Order[];
+  let throttle: Throttle;
+  let pulls: number;
   let buttons: FlightButtons;
 
   const show = (modules: ModuleSnapshot[] = fullFit(), actions: Partial<PilotActions> = {}, ship: Partial<ShipSnapshot> = {}): void =>
@@ -42,7 +45,10 @@ describe("FlightButtons", () => {
     root = document.createElement("div");
     document.body.append(root);
     orders = [];
-    buttons = new FlightButtons(root, PILOT_CONFIGS, { order: (o: Order) => orders.push(o) } as unknown as GameSession, LAYOUT);
+    pulls = 0;
+    throttle = new Throttle(LAYOUT.throttle);
+    const session = { order: (o: Order) => orders.push(o) } as unknown as GameSession;
+    buttons = new FlightButtons(root, PILOT_CONFIGS, session, LAYOUT, throttle, () => void pulls++);
     buttons.applyLayout(LAYOUT, "touch");
     buttons.setEnabled(true);
     show();
@@ -56,30 +62,35 @@ describe("FlightButtons", () => {
     expect([buttons.guns, buttons.seekers]).toEqual([GUNS, RACK]);
     const shown = [...root.querySelectorAll<HTMLElement>(".hud-module-btn")].map((el) => el.dataset["hardpoint"] ?? el.dataset["hudControl"]);
     // Rack, shield and slow ray. A plate and an engine just work: nothing to press.
-    expect(shown.sort()).toEqual(["2", "3", "4", "boost", "brake", "fire", "jettison"]);
+    expect(shown.sort()).toEqual(["2", "3", "4", "boost", "faster", "fire", "jettison", "slower"]);
   });
 
   it("pulls every gun with FIRE and one rack with its button, until that finger lifts", () => {
+    const held = (): unknown[] => [buttons.fireHeld, buttons.racksHeld];
     finger("pointerdown", button("fire"), 1);
-    expect(buttons.triggers).toBe(GUNS);
+    expect(held()).toEqual([true, 0]);
     finger("pointerdown", button(2), 2);
-    expect(buttons.triggers).toBe(GUNS | RACK);
+    expect(held()).toEqual([true, RACK]);
     // The steering thumb lifting is not a release…
     finger("pointerup", document, 9);
-    expect(buttons.triggers).toBe(GUNS | RACK);
+    expect(held()).toEqual([true, RACK]);
     // …and a finger that slid off the button still is.
     finger("pointerup", document, 1);
-    expect(buttons.triggers).toBe(RACK);
+    expect(held()).toEqual([false, RACK]);
     finger("pointercancel", document, 2);
-    expect(buttons.triggers).toBe(0);
+    expect(held()).toEqual([false, 0]);
+    // However short, that was one pull of the trigger.
+    expect(pulls).toBe(1);
   });
 
-  it("holds BOOST and BRAKE like pedals", () => {
+  it("holds BOOST like a pedal, beside a thumb on the speed", () => {
     finger("pointerdown", button("boost"), 1);
-    finger("pointerdown", button("brake"), 2);
-    expect([buttons.boostHeld, buttons.brakeHeld]).toEqual([true, true]);
+    finger("pointerdown", button("slower"), 2);
+    expect([buttons.boostHeld, buttons.speedHeld, throttle.percent]).toEqual([true, -1, 50]);
     finger("pointerup", document, 1);
-    expect([buttons.boostHeld, buttons.brakeHeld]).toEqual([false, true]);
+    expect([buttons.boostHeld, buttons.speedHeld]).toEqual([false, -1]);
+    finger("pointerup", document, 2);
+    expect([buttons.speedHeld, throttle.percent]).toEqual([0, 50]);
   });
 
   it("switches a shield or an ability with a tap, by its own hardpoint", () => {
@@ -89,7 +100,7 @@ describe("FlightButtons", () => {
       { kind: "moduleToggle", hardpointIndex: 3 },
       { kind: "moduleToggle", hardpointIndex: 4 },
     ]);
-    expect(buttons.triggers).toBe(0);
+    expect([buttons.fireHeld, buttons.racksHeld]).toEqual([false, 0]);
     // A thumb that lands on it and slides away changed its mind.
     finger("pointerdown", button(3), 1, { clientX: 10 });
     finger("pointerup", button(3), 1, { clientX: 90 });
@@ -110,9 +121,9 @@ describe("FlightButtons", () => {
 
   it("does nothing for a dead pilot, and lets go of what was held", () => {
     finger("pointerdown", button("fire"));
-    finger("pointerdown", button("brake"), 2);
+    finger("pointerdown", button("faster"), 2);
     buttons.setEnabled(false);
-    expect([buttons.triggers, buttons.brakeHeld]).toEqual([0, false]);
+    expect([buttons.fireHeld, buttons.speedHeld]).toEqual([false, 0]);
     tap(3);
     tap("jettison");
     buttons.tap(1);
@@ -120,7 +131,7 @@ describe("FlightButtons", () => {
     buttons.setEnabled(true);
     finger("pointerdown", button("fire"));
     window.dispatchEvent(new Event("blur"));
-    expect(buttons.triggers).toBe(0);
+    expect(buttons.fireHeld).toBe(false);
   });
 
   it("counts the rounds of all the guns together, and warns on the last of them", () => {
@@ -196,10 +207,11 @@ describe("FlightButtons", () => {
   });
 
   it("lights what is firing, whatever set it off", () => {
-    show(fullFit(), { firing: 0b1, braking: true });
+    show(fullFit(), { firing: 0b1, speed: -1 });
     expect(button("fire").classList).toContain("firing");
     expect(button(2).classList).not.toContain("firing");
-    expect(button("brake").classList).toContain("pressed");
+    expect(button("slower").classList).toContain("pressed");
+    expect(button("faster").classList).not.toContain("pressed");
     show(fullFit(), { firing: RACK });
     expect(button("fire").classList).not.toContain("firing");
     expect(button(2).classList).toContain("firing");
@@ -217,14 +229,16 @@ describe("FlightButtons", () => {
   describe("with a mouse", () => {
     beforeEach(() => buttons.applyLayout(LAYOUT, "mouse"));
 
-    it("is one row that says which key does what", () => {
-      const row = [...root.querySelectorAll<HTMLElement>(".hud-module-btn")].sort(
-        (a, b) => parseFloat(b.style.right) - parseFloat(a.style.right),
-      );
-      expect(row.map((el) => `${el.querySelector(".slot-type")!.textContent} ${el.querySelector(".key")!.textContent}`)).toEqual([
-        "BRAKE S", "BOOST SHIFT", "FIRE CLICK", "MISSILE R-CLICK", "SHIELD 1", "SLOW 2", "DECOY 3",
-      ]);
-      expect(new Set(row.map((el) => el.style.bottom)).size).toBe(1);
+    it("says which key does what, in the corner of the hand that does it", () => {
+      const row = (corner: string): string[] =>
+        [...root.querySelectorAll<HTMLElement>(`${corner} > .hud-module-btn`)]
+          .sort((a, b) => parseFloat(b.style.right) - parseFloat(a.style.right))
+          .map((el) => `${el.querySelector(".slot-type")!.textContent} ${el.querySelector(".key")!.textContent}`.trim());
+      expect(row(".hud-buttons.left")).toEqual(["SLOWER", "FASTER", "BOOST SHIFT"]);
+      expect([...button("speed").querySelectorAll(".key")].map((el) => el.textContent)).toEqual(["S", "WHEEL", "W"]);
+      expect(row(".hud-buttons:not(.left)")).toEqual(["FIRE CLICK", "MISSILE R-CLICK", "SHIELD 1", "SLOW 2", "DECOY 3"]);
+      const bottoms = [...root.querySelectorAll<HTMLElement>(".hud-module-btn")].map((el) => el.style.bottom);
+      expect(new Set(bottoms).size).toBe(1);
     });
 
     it("answers to those numbers", () => {
@@ -238,7 +252,8 @@ describe("FlightButtons", () => {
 
     it("gives the thumbs their own layout back, without keys", () => {
       buttons.applyLayout(LAYOUT, "touch");
-      expect(text("fire", "key")).toBe("");
+      expect(root.querySelectorAll(".key:not(:empty)")).toHaveLength(0);
+      expect(root.querySelector(".hud-buttons.left")!.children).toHaveLength(0);
       const { fire, modules } = LAYOUT.buttons;
       expect(button("fire").style.right).toBe(`${fire.xPx - fire.sizePx / 2}px`);
       // Rack, shield, slow ray, then the decoy in the first place left free.

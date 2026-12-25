@@ -16,6 +16,8 @@ export interface RoundButtonOptions {
   className?: string;
   /** Called on a tap. A button without it is held down instead, like a pedal. */
   onTap?: () => void;
+  /** Called the moment a held button goes down, so that no press is too short to count. */
+  onPress?: () => void;
 }
 
 /**
@@ -45,7 +47,7 @@ export class RoundButton {
     this.el.append(this.ring, icon, caption, this.parts.key, this.parts.rounds, this.parts.count);
     parent.appendChild(this.el);
 
-    const { onTap } = options;
+    const { onTap, onPress } = options;
     if (onTap) {
       bindTap(this.el, onTap);
       return;
@@ -58,6 +60,7 @@ export class RoundButton {
       // document's, see FlightButtons.
       try { this.el.setPointerCapture?.(ev.pointerId); } catch { /* already gone */ }
       ev.preventDefault();
+      onPress?.();
     });
   }
 
@@ -83,6 +86,7 @@ export class RoundButton {
     if (on) this.flags.add(name);
     else this.flags.delete(name);
     this.el.classList.toggle(name, on);
+    if (name === "disabled") this.el.setAttribute("aria-disabled", String(on));
   }
 
   /** How far along the ring is, 0..100. */
