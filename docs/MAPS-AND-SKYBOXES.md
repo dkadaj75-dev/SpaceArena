@@ -235,7 +235,7 @@ approach, then brightens and shifts blue → red.
 | `redTransitionDistance` | distance inside the rim where blue starts blending to red |
 | `warnDistance` | distance inside the rim that triggers the HUD warning |
 | `blueColor` / `redColor` | the two shell colours |
-| `hexDensity` | half the number of hexagons around the sphere, or along a box's longest side; 128 at most. For hexagons 3 units wide, use the sphere's radius or a sixth of the box's longest side |
+| `hexDensity` | half the number of hexagons around the sphere (720 at most), or along a box's longest side (128 at most). For hexagons 3 units wide, use the sphere's radius or a sixth of the box's longest side |
 | `warningNotification` | id of an existing `notification.*` config |
 
 Scale these with the map: on a radius-126 arena the shipped values are `40 / 16 / 22`. On a much

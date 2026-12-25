@@ -1,4 +1,5 @@
 import { Mesh, Vector3, VertexBuffer, VertexData, type Scene } from "@babylonjs/core";
+import { boundaryShieldRenderParams } from "./boundaryProximity.js";
 
 /**
  * UVs for the arena's edge, laid out for the hexagon shader in SceneBuilder.
@@ -36,8 +37,11 @@ export function createBoundarySphere(
   hexDensity: number,
   scene: Scene,
 ): Mesh {
-  const cells = hexDensity * 2;
-  const cellsPerSide = Math.max(1, Math.round((cells * SIDE_ARC) / (2 * Math.PI)));
+  // What the shader draws along one UV unit. A face can hold that many cells along each side, so a
+  // large sphere has room for five times as many around it.
+  const cells = boundaryShieldRenderParams(hexDensity, 0).hexDensity * 2;
+  const wanted = Math.round((hexDensity * SIDE_ARC) / Math.PI) || 1;
+  const cellsPerSide = Math.min(cells - 1, Math.max(1, wanted));
   const grid = smoothedFace();
   const positions: number[] = [];
   const uvs: number[] = [];

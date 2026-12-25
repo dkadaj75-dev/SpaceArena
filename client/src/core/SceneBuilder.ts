@@ -694,7 +694,7 @@ export class SceneBuilder {
         const shell = createBoundarySphere(
           "boundsShell",
           arena.bounds.radius,
-          renderParams.hexDensity,
+          shield.hexDensity,
           this.scene,
         );
         shell.isPickable = false;

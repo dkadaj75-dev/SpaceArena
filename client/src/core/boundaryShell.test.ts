@@ -188,7 +188,8 @@ describe("boundary sphere", () => {
     return ends.map((from, i) => ({ from, to: ends[i % 3 === 2 ? i - 2 : i + 1]! }));
   }
 
-  it.each([128, 30.5, 1])("joins its faces without a seam at density %s", (density) => {
+  // A density past 128 is more than the shader draws along one UV unit, but not more than fits.
+  it.each([720, 128, 30.5, 1])("joins its faces without a seam at density %s", (density) => {
     const seen = new Map<string, number[]>();
     for (const { from, to } of sides(density)) {
       for (const t of [0.25, 0.5, 0.75]) {
@@ -198,7 +199,11 @@ describe("boundary sphere", () => {
         const strengths = seen.get(place.join()) ?? [];
         seen.set(place.join(), strengths);
         strengths.push(
-          drawn(Vector2.Lerp(from.uv, to.uv, t), { density, lineWidth: 0.08, pixel: 0.08 }),
+          drawn(Vector2.Lerp(from.uv, to.uv, t), {
+            density: Math.min(density, 128),
+            lineWidth: 0.08,
+            pixel: 0.08,
+          }),
         );
       }
     }
@@ -208,13 +213,16 @@ describe("boundary sphere", () => {
     expect(pairs.filter(([a, b]) => Math.abs(a! - b!) > 0.01)).toEqual([]);
   });
 
-  it("keeps its hexagons regular everywhere, the poles included", () => {
-    const usual = (2 * Math.PI * RADIUS) / 256;
-    const sizes = sides(128).map(
-      ({ from, to }) =>
-        Vector3.Distance(from.at, to.at) / (256 * Vector2.Distance(from.uv, to.uv)) / usual,
-    );
-    expect(sizes.reduce((a, b) => Math.min(a, b))).toBeGreaterThan(0.65);
-    expect(sizes.reduce((a, b) => Math.max(a, b))).toBeLessThan(1.25);
-  });
+  it.each([720, 128])(
+    "has regular hexagons everywhere, poles included, at density %s",
+    (density) => {
+      const usual = (2 * Math.PI * RADIUS) / (2 * density);
+      const sizes = sides(density).map(
+        ({ from, to }) =>
+          Vector3.Distance(from.at, to.at) / (256 * Vector2.Distance(from.uv, to.uv)) / usual,
+      );
+      expect(sizes.reduce((a, b) => Math.min(a, b))).toBeGreaterThan(0.65);
+      expect(sizes.reduce((a, b) => Math.max(a, b))).toBeLessThan(1.25);
+    },
+  );
 });

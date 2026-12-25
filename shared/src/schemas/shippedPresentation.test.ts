@@ -126,7 +126,7 @@ describe("shipped arenas — proximity-only boundary wireframes", () => {
     });
   }
 
-  it.each(["ring-nebula", "parker-point", "lunar-rift", "station-33"])(
+  it.each(["ring-nebula", "parker-point", "lunar-rift", "station-33", "practice-range"])(
     "%s has hexagons about as wide as a ship",
     (name) => {
       const { bounds, render } = arenaSchema.parse(load(`arenas/${name}.json`));

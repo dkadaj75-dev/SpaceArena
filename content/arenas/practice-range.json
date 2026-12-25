@@ -698,7 +698,7 @@
       "warnDistance": 30,
       "blueColor": "#45c8ff",
       "redColor": "#ff405c",
-      "hexDensity": 128,
+      "hexDensity": 600,
       "hexLineWidth": 0.012,
       "warningNotification": "notification.boundary-warning"
     }

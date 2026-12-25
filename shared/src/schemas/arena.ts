@@ -264,7 +264,10 @@ export const arenaRender = z.object({
     warnDistance: z.number().positive(),
     blueColor: z.string().min(1),
     redColor: z.string().min(1),
-    /** Half the number of hexagons around a sphere or along a box's longest side; 128 at most. */
+    /**
+     * Half the number of hexagons around a sphere, at most 720, or along a box's longest side, at
+     * most 128.
+     */
     hexDensity: z.number().positive(),
     /** Width of the lines, as a fraction of a hexagon's. They are drawn 1 to 2.5 pixels wide. */
     hexLineWidth: z.number().min(0.002).max(0.08),
