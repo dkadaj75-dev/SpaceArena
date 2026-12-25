@@ -2,15 +2,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameSession } from "../GameSession.js";
 import { Scoreboard } from "./Scoreboard.js";
-import { teamPerspective, viewerTeam } from "./matchPresentation.js";
+import { teamPerspective } from "./matchPresentation.js";
 
-function session(playerId = 1): GameSession {
+function session(playerId = 1, playerTeam = 0): GameSession {
   const lines = new Map([
     [1, { entityId: 1, kills: 4, deaths: 1, assists: 2, flagsTaken: 0, flagsReturned: 0, flagsCaptured: 0 }],
     [2, { entityId: 2, kills: 2, deaths: 3, assists: 1, flagsTaken: 0, flagsReturned: 0, flagsCaptured: 0 }],
   ]);
   return {
     playerId,
+    playerTeam,
     sim: { world: { gamemode: {} } },
     displayNameFor: (id: number) => (id === 1 ? "YOU" : "RIVAL"),
     isBotFor: (id: number) => id === 2,
@@ -67,23 +68,18 @@ describe("Scoreboard", () => {
     board.dispose();
   });
 
-  it("maps teams from the current viewer's ship, with team zero as the spectator fallback", () => {
-    const snapshot = { ships: [{ id: 1, team: 1 }, { id: 2, team: 0 }] } as never;
-    expect(viewerTeam(snapshot, 1)).toBe(1);
-    expect(teamPerspective(1, viewerTeam(snapshot, 1))).toBe("ally");
-    expect(teamPerspective(0, viewerTeam(snapshot, 1))).toBe("enemy");
-    expect(viewerTeam({ ships: [] } as never, 1)).toBe(0);
+  it("maps teams from the viewer's own", () => {
+    expect(teamPerspective(1, 1)).toBe("ally");
+    expect(teamPerspective(0, 1)).toBe("enemy");
   });
 
   it("uses blue ally and red enemy table classes from the viewer's perspective", () => {
-    const board = new Scoreboard(document.body, session(), { onPlayAgain: vi.fn(), onMenu: vi.fn() });
+    const board = new Scoreboard(document.body, session(1, 1), { onPlayAgain: vi.fn(), onMenu: vi.fn() });
     board.update({ ships: [{ id: 1, team: 1 }, { id: 2, team: 0 }] } as never);
+    board.update({ ships: [{ id: 2, team: 0 }] } as never); // shot down: the colours stay
 
     expect(document.querySelector("table[data-team='1']")?.classList.contains("hud-scoreboard-team--ally")).toBe(true);
     expect(document.querySelector("table[data-team='0']")?.classList.contains("hud-scoreboard-team--enemy")).toBe(true);
-    board.update({ ships: [{ id: 1, team: 0 }, { id: 2, team: 1 }] } as never);
-    expect(document.querySelector("table[data-team='0']")?.classList.contains("hud-scoreboard-team--ally")).toBe(true);
-    expect(document.querySelector("table[data-team='1']")?.classList.contains("hud-scoreboard-team--enemy")).toBe(true);
     expect(document.querySelector("tr[data-entity-id='1']")?.classList.contains("hud-scoreboard-local-player")).toBe(true);
     board.dispose();
   });

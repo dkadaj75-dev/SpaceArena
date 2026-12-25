@@ -1476,7 +1476,7 @@ describe("ArenaRoom", () => {
     expect(simEvents.find((event) => event.type === "entityDestroyed" && event.entityId === player.entityId)?.pos)
       .toEqual(expect.objectContaining({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) }));
 
-    // Budget in seconds of sim time (the CTF respawn delay is 4 s), not ticks.
+    // Budget in seconds of sim time (the CTF respawn delay is 5 s), not ticks.
     for (let tick = 0; tick < 6 * SIM_TICK_RATE && !player.alive; tick++) await advance(room, 1);
     expect(player.alive).toBe(true);
     await human.leave();

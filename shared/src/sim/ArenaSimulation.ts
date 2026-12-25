@@ -844,9 +844,9 @@ export class ArenaSimulation {
     return this.world.shipCores.has(entityId);
   }
 
-  /** Team of a live ship, or undefined. */
+  /** Team of a ship, also while it is destroyed and its pilot is still in the match. */
   teamOf(entityId: EntityId): number | undefined {
-    return this.world.teams.get(entityId)?.team;
+    return this.world.teams.get(entityId)?.team ?? this.spawnRecords.get(entityId)?.team;
   }
 
   /** Advance one fixed sim step. */

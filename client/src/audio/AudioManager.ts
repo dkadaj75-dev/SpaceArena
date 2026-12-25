@@ -1,5 +1,5 @@
 import { createLogger } from "@space-arena/shared";
-import { SampleLibrary, sampleSpecFor, type SampleLoader } from "./samples.js";
+import { COUNTDOWN_SOUND_IDS, SampleLibrary, sampleSpecFor, type SampleLoader } from "./samples.js";
 import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "./soundIds.js";
 import { SOUND_SYNTHS, type SynthTarget } from "./synths.js";
 
@@ -502,6 +502,7 @@ export class AudioManager {
     this.masterGain.connect(ctx.destination);
     this.noiseBuffer = buildNoiseBuffer(ctx);
     this.applyGains();
+    if (this.effectiveVolume > 0) this.samples.preload(ctx, COUNTDOWN_SOUND_IDS);
     log.info("audio context created", { master: this.master, sfx: this.sfx, music: this.music });
     return ctx;
   }

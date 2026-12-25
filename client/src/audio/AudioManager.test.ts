@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AudioManager, VOLUME_MASTER_KEY, VOLUME_MUSIC_KEY, VOLUME_SFX_KEY } from "./AudioManager.js";
-import { SAMPLED_SOUND_IDS, SOUND_SAMPLES, sampleFiles } from "./samples.js";
+import { COUNTDOWN_SOUND_IDS, SAMPLED_SOUND_IDS, SOUND_SAMPLES, sampleFiles } from "./samples.js";
 import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "./soundIds.js";
 import { SOUND_IDS, SOUND_SYNTHS } from "./synths.js";
 
@@ -123,7 +123,9 @@ interface Harness {
   ctx: FakeContext;
   storage: FakeStorage;
   /** Sample paths the manager asked for, in request order. */
+  /** Files asked for since the last {@link forget}. */
   requested: string[];
+  forget(): void;
   advance(ms: number): void;
 }
 
@@ -151,7 +153,7 @@ function makeAudio(
       return loader(src);
     },
   });
-  return { audio, ctx, storage, requested, advance: (ms) => (nowMs += ms) };
+  return { audio, ctx, storage, requested, forget: () => void (requested.length = 0), advance: (ms) => (nowMs += ms) };
 }
 
 /** A loader that resolves immediately; the FakeContext decodes it to 2.25s. */
@@ -286,6 +288,7 @@ describe("AudioManager", () => {
 
   it("falls back to the synth while an authored sample has not decoded yet", () => {
     h.audio.unlock();
+    h.forget();
     // kinetic_fire is sampled, but the default loader never resolves.
     expect(h.audio.play("kinetic_fire")).toBe(true);
     expect(h.requested).toEqual(sampleFiles(SOUND_SAMPLES["kinetic_fire"]!));
@@ -302,12 +305,32 @@ describe("AudioManager", () => {
   it("stays on the synth forever when the sample fails to load", async () => {
     const broken = makeAudio({}, new FakeStorage(), () => Promise.reject(new Error("404")));
     broken.audio.unlock();
+    broken.forget();
     expect(broken.audio.play("kinetic_fire")).toBe(true);
     await settle();
     expect(broken.audio.isSampleLoaded("kinetic_fire")).toBe(false);
     broken.advance(1000);
     expect(broken.audio.play("kinetic_fire")).toBe(true); // audible, just synthesized
     expect(broken.requested).toHaveLength(SOUND_SAMPLES["kinetic_fire"]!.takes!); // a dead file is not re-fetched every shot
+  });
+
+  it("counts down with the recordings or not at all, and keeps asking for a missing one", async () => {
+    let up = false;
+    const late = makeAudio({}, new FakeStorage(), () => (up ? loadsInstantly() : Promise.reject(new Error("offline"))));
+    late.audio.unlock();
+    // Asked for with the first tap, not with the first beat.
+    expect([...late.requested].sort()).toEqual(COUNTDOWN_SOUND_IDS.map((id) => `content/sounds/sfx/${id}.mp3`).sort());
+    await settle();
+    expect(late.audio.play("hangar_countdown_tick")).toBe(false);
+    expect(late.ctx.count("oscillator")).toBe(0);
+    up = true;
+    late.advance(1000);
+    await settle();
+    late.audio.play("hangar_countdown_tick");
+    await settle();
+    late.advance(1000);
+    expect(late.audio.play("hangar_countdown_tick")).toBe(true);
+    expect(late.ctx.count("oscillator")).toBe(0);
   });
 
   it("plays the decoded sample through the same per-voice gain once it is ready", async () => {
@@ -410,8 +433,7 @@ describe("AudioManager", () => {
     expect(SAMPLED_SOUND_IDS.length).toBeGreaterThan(0);
     for (const id of SAMPLED_SOUND_IDS) {
       const spec = SOUND_SAMPLES[id]!;
-      // A bed only ever loops, so there is no one-shot for a synth to stand in for.
-      if (!spec.bed) expect(SOUND_SYNTHS[id], `sampled id ${id} needs a synth fallback`).toBeTypeOf("function");
+      expect(typeof SOUND_SYNTHS[id], `the stand-in of ${id}`).toBe(spec.noStandIn ? "undefined" : "function");
       expect(spec.src).toMatch(/^content\/sounds\/.+\.(wav|mp3)$/);
       for (const src of sampleFiles(spec)) {
         expect(existsSync(path.resolve(import.meta.dirname, "../../..", src)), `${src} is missing`).toBe(true);
@@ -426,6 +448,7 @@ describe("AudioManager", () => {
   it("plays a file named directly by content, and refuses paths outside content/sounds", async () => {
     const h2 = makeAudio({}, new FakeStorage(), loadsInstantly);
     h2.audio.unlock();
+    h2.forget();
     h2.audio.play("sounds/laser.ogg"); // no synth: the first call only starts the load
     await settle();
     h2.advance(1000);

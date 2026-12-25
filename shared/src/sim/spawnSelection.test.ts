@@ -25,9 +25,9 @@ function padKey(sim: ArenaSimulation, id: number): string {
   return pad.id;
 }
 
-/** Tick and drain like a host, until the normal three-second respawn completes. */
+/** Tick and drain like a host, until the normal four-second respawn completes. */
 function waitForRespawn(sim: ArenaSimulation, id: number): void {
-  for (let tick = 0; tick < 100 && !sim.hasShip(id); tick++) {
+  for (let tick = 0; tick < 130 && !sim.hasShip(id); tick++) {
     sim.tick(DT);
     sim.getEvents();
   }

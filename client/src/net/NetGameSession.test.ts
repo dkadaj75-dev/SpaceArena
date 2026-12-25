@@ -27,9 +27,24 @@ import {
   isReplicatedPlayerAlive,
   predictedInput,
   type PredictedFlight,
+  NetGameSession,
 } from "./NetGameSession.js";
 
 describe("replicated respawn roster", () => {
+  it("knows a pilot's side while they wait for a new ship", () => {
+    const session = Object.create(NetGameSession.prototype) as NetGameSession;
+    Object.assign(session, {
+      net: {}, shipIds: new Map(), displayNames: new Map(), sides: new Map(), botEntities: new Set(), playerId: 7,
+      current: { ships: [] },
+    });
+    const pilot = { entityId: 7, team: 1, shipId: "ship.talon", displayName: "Nova", alive: true };
+    const read = (alive: boolean): void => session["cachePlayerIdentities"]({ players: new Map([["a", { ...pilot, alive }]]) });
+    read(true);
+    read(false);
+    // Both of these said "team 0" of a dead pilot, so the results of a won match read DEFEAT.
+    expect([session.teamOf(7), session.playerTeam]).toEqual([1, 1]);
+  });
+
   it("excludes a dead roster entry from render snapshots until the server revives it", () => {
     expect(isReplicatedPlayerAlive({ alive: false })).toBe(false);
     expect(isReplicatedPlayerAlive({ alive: true })).toBe(true);

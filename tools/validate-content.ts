@@ -13,6 +13,8 @@ import path from "node:path";
 
 import {
   CONFIG_TYPES,
+  KILL_CAM_LEAD_SEC,
+  KILL_CAM_SEC,
   ConfigService,
   moduleModelPath,
   modulePicturePath,
@@ -21,6 +23,7 @@ import {
   type AnyConfig,
   type ConfigError,
   type CosmeticConfig,
+  type GamemodeConfig,
   type ModuleConfig,
   type ShipConfig,
   type ThemeConfig,
@@ -578,6 +581,19 @@ async function declaredPathErrors(service: ConfigService): Promise<ConfigError[]
   return errors;
 }
 
+/** Modes that hand out a new ship before the kill cam is over. */
+function respawnErrors(service: ConfigService): ConfigError[] {
+  const least = KILL_CAM_LEAD_SEC + KILL_CAM_SEC;
+  return service
+    .getAll<GamemodeConfig>("gamemode")
+    .filter(({ respawn }) => respawn.enabled && respawn.delay < least)
+    .map(({ id, respawn }) => ({
+      file: id,
+      path: "respawn.delay",
+      message: `${respawn.delay} s is shorter than the kill cam (${least} s).`,
+    }));
+}
+
 async function main(): Promise<void> {
   const service = new ConfigService(fsLoader);
   const result = await service.load(MANIFEST);
@@ -608,7 +624,7 @@ async function main(): Promise<void> {
   // file, with exact case. Hard, for the same reason the tuning count is: a
   // dangling path is not authoring traffic, it is a 404 in every match that
   // equips the skin or fits the module.
-  const pathErrors = await declaredPathErrors(service);
+  const pathErrors = [...(await declaredPathErrors(service)), ...respawnErrors(service)];
   if (pathErrors.length > 0) {
     printErrors(pathErrors);
     console.error("validate:content FAILED");

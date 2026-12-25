@@ -170,8 +170,7 @@ const EMPTY: readonly string[] = [];
  * sequence is a sim mechanic (`ShipSnapshot.launchLocked` / `launchHold`), not
  * a module hook, an effect or a theme-authored player cue — there is no config
  * object that owns it. Naming them here keeps the ids in the same file as every
- * other id policy, so a real sample replaces a synth stub by editing
- * `synths.ts` alone.
+ * other id policy.
  */
 export const HANGAR_LAUNCH_SOUNDS = {
   /** One per whole second of the pad hold (3 / 2 / 1). */

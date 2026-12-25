@@ -504,9 +504,12 @@ export class GameSession {
     return this.bots.has(id);
   }
 
-  /** Team of a sim ship in the latest snapshot (for enemy checks). */
+  /**
+   * The side a pilot is on. They keep it while their ship is destroyed: the match
+   * may well end just then, and the results have to know who won.
+   */
   teamOf(id: EntityId): number | undefined {
-    return findShip(this.cur, id)?.team;
+    return findShip(this.cur, id)?.team ?? this.sim.teamOf(id);
   }
 
   get playerTeam(): number {

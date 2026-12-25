@@ -510,6 +510,8 @@ export class NetGameSession extends GameSession {
   private readonly correctionRate: number;
   private readonly shipIds = new Map<EntityId, string>();
   private readonly displayNames = new Map<EntityId, string>();
+  /** Everyone's team, dead or alive. */
+  private readonly sides = new Map<EntityId, number>();
   private readonly botEntities = new Set<EntityId>();
   private readonly arena: ArenaConfig;
   private readonly netConfigs: ConfigService;
@@ -826,7 +828,7 @@ export class NetGameSession extends GameSession {
    */
   override get rosterSnapshot(): Snapshot { return this.latest ?? this.current; }
   override get isEnded(): boolean { return this.current.phase === "ended"; }
-  override teamOf(id: EntityId): number | undefined { return findShip(this.current, id)?.team; }
+  override teamOf(id: EntityId): number | undefined { return this.sides.get(id); }
   override shipConfigIdFor(id: EntityId): string | undefined { return this.shipIds.get(id); }
   override displayNameFor(id: EntityId): string | undefined { return this.displayNames.get(id); }
   override isBotFor(id: EntityId): boolean { return this.botEntities.has(id); }
@@ -1404,6 +1406,7 @@ export class NetGameSession extends GameSession {
       if (!isReplicatedPlayerAlive(p)) continue;
       const id = Number(p.entityId);
       this.shipIds.set(id, String(p.shipId));
+      this.sides.set(id, Number(p.team));
       this.displayNames.set(id, String(p.displayName ?? "Pilot"));
       if (p.isBot === true) this.botEntities.add(id);
       else this.botEntities.delete(id);

@@ -703,7 +703,7 @@ describe("Scripted 60s engagement (regression anchor)", () => {
 
 describe("Respawn, team scoreboard and the hard time cap (owner 2026-07-31)", () => {
   // gamemode.practice-bots authors the full ruleset: fragLimit 10, a 600 s hard
-  // cap, respawn {enabled, delay 3}, eliminationEndsMatch false.
+  // cap, respawn {enabled, delay 4}, eliminationEndsMatch false.
   const GAMEMODE = "gamemode.practice-bots";
 
   function duelSim(seed = 7) {
@@ -725,9 +725,10 @@ describe("Respawn, team scoreboard and the hard time cap (owner 2026-07-31)", ()
     applyDamageToShip(sim.world, enemy, player, 100000, "kinetic");
     tickDrained(sim);
     expect(sim.hasShip(enemy)).toBe(false);
+    expect(sim.teamOf(enemy)).toBe(1); // no ship, but still on their side
 
-    // Sit out the 3 s delay (respawn timers only advance while live).
-    for (let i = 0; i < 92 && !sim.hasShip(enemy); i++) tickDrained(sim);
+    // Sit out the delay (respawn timers only advance while live).
+    for (let i = 0; i < 122 && !sim.hasShip(enemy); i++) tickDrained(sim);
 
     expect(sim.hasShip(enemy)).toBe(true); // the same id — no rebinding anywhere
     const core = sim.world.shipCores.get(enemy)!;

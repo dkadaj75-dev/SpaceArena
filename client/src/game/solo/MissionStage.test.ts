@@ -225,9 +225,11 @@ describe("MissionStage", () => {
     run(0.2);
     session.sim.removeShip(session.playerId);
     session.tick(1 / 30);
-    stage.conclude("failed", { kills: 1, seconds: 40 }, true);
+    stage.conclude("failed", { kills: 1, seconds: 40 }, { x: 30, y: 12, z: -180 });
     run(2);
-    expect(shots.at(-1)!.y).toBeGreaterThan(9);
+    const eye = shots.at(-1)!; // backing away from where the camera last saw the ship whole
+    expect(Math.hypot(eye.x - 30, eye.z + 180)).toBeLessThan(12);
+    expect(eye.y).toBeGreaterThan(12);
     expect(veil()).toBeLessThan(0.1);
     const card = document.querySelector("[data-mission-result]")!;
     expect(card.textContent).toContain("Shot down");

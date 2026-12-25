@@ -349,6 +349,7 @@ export class ViewManager {
   private heroSettleMs = 1050;
 
   private readonly ships = new Map<EntityId, ShipView>();
+  private filmed: EntityId | null = null;
   /**
    * The paint each ship was last seen wearing, kept for the WHOLE match rather
    * than for as long as the ship view lives (owner 2026-08-22). The MVP beauty
@@ -1334,6 +1335,21 @@ export class ViewManager {
    */
   setPlayerTeam(team: number | null): void {
     this.playerTeam = team;
+  }
+
+  /** The ship the kill cam is on, if any: it is shown without its shield. */
+  setFilmed(id: EntityId | null): void {
+    if (id === this.filmed) return;
+    for (const [ship, view] of this.ships) if (view.rig) view.rig.bare = ship === id;
+    this.filmed = id;
+  }
+
+  /** Half the length of a ship as it was last drawn, and where its middle is from its position. */
+  hullOf(id: EntityId): { radius: number; middle: Vector3 } | null {
+    const node = this.ships.get(id)?.node;
+    if (!node) return null;
+    const { radiusWorld, centerWorld } = node.getBoundingInfo().boundingSphere;
+    return { radius: radiusWorld, middle: centerWorld.subtract(node.getAbsolutePosition()) };
   }
 
   private createAsteroidView(a: AsteroidSnapshot): AsteroidView | undefined {

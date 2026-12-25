@@ -69,6 +69,14 @@ export const gamemodeBots = z.object({
 export type GamemodeBots = z.infer<typeof gamemodeBots>;
 
 /**
+ * A pilot who is shot down sees their own wreck for the first of these, then the
+ * killer for the second (client `killCam.ts`). The content gate holds every
+ * mode's `respawn.delay` to the sum.
+ */
+export const KILL_CAM_LEAD_SEC = 0.9;
+export const KILL_CAM_SEC = 3;
+
+/**
  * Capture-the-flag rules (owner 2026-07-31). Present ⇒ the sim spawns one flag
  * per authored `arena.flagBases` entry and runs {@link import("../sim/systems/CtfSystem.js").ctfSystem}.
  *
@@ -174,6 +182,7 @@ export const gamemodeSchema = z.object({
    * momentarily "wiped" and the rule would end the match on every kill.
    */
   eliminationEndsMatch: z.boolean().optional().default(true),
+  /** `delay` has to leave room for the kill cam, see {@link KILL_CAM_SEC}. */
   respawn: z.object({
     enabled: z.boolean(),
     delay: z.number().nonnegative(),

@@ -55,6 +55,8 @@ import {
   BASICS_TUTORIAL_ID,
   isMission,
   arenaSchema,
+  type EntityId,
+  type ShipConfig,
 } from "@space-arena/shared";
 import { wireContentHotReload } from "./core/contentHotReload.js";
 import { recoverFromStaleContentPack } from "./core/contentRecovery.js";
@@ -93,6 +95,7 @@ import {
 } from "./core/serverHealth.js";
 import { TelemetryClient } from "./core/TelemetryClient.js";
 import { TacticalCamera } from "./game/TacticalCamera.js";
+import { KillCam } from "./game/killCam.js";
 import { LaunchCinematic } from "./game/launchCinematic.js";
 import { GameSession } from "./game/GameSession.js";
 import { findShip } from "./game/snapshotLookup.js";
@@ -197,6 +200,7 @@ interface MatchRuntime {
   screenShake: ScreenShake;
   /** Hangar spawn establishing shot, while the sim is flying the local hull. */
   launchCinematic: LaunchCinematic;
+  killCam: KillCam;
   netOverlay: NetDebugOverlay | null;
   botOverlay: BotDebugOverlay | null;
   dispose(): void;
@@ -613,8 +617,10 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     audio.preload();
     // The pilot's ears: the local hull while it lives, the chase rig's follow
     // point once it doesn't (death, respawn gap), facing where the camera does.
+    // The kill cam hears what it sees.
     const listenerPosition = (): { x: number; y: number; z: number } =>
-      findShip(session.curSnapshot, session.playerId)?.pos ?? playerFollow.position;
+      findShip(session.curSnapshot, session.playerId)?.pos
+      ?? (runtime?.killCam.filming ? tacticalCamera.camera.globalPosition : playerFollow.position);
     const listenerRight = (): Vector3 | null => scene.activeCamera?.getDirection(Vector3.RightReadOnly) ?? null;
     const viewManager = new ViewManager(
       scene,
@@ -654,6 +660,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           returnToLobby(endMatch);
         },
         onMvp: (entityId) => {
+          runtime?.killCam.stop();
           // Keep the beauty shot in open space. Lunar terrain reaches several
           // units above floorY and large hulls render at authored multi-x scale;
           // eighteen units clears both while retaining the arena backdrop.
@@ -734,6 +741,27 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     // per match because the pad it captures belongs to this session's arena.
     const launchCinematic = new LaunchCinematic(tacticalCamera, (id) => void audio.play(id));
 
+    const shipOf = (id: EntityId): ShipConfig | undefined => configService.get<ShipConfig>("ship", session.shipConfigIdFor(id) ?? "");
+    const killCam = new KillCam({
+      camera: tacticalCamera,
+      playerId: session.playerId,
+      walls: session.sim.world.staticWorld,
+      hullOf: (id) => viewManager.hullOf(id),
+      onShot: (killerId) => {
+        if (killerId === null) {
+          hud.showKillCam(null);
+          return;
+        }
+        const ship = shipOf(killerId)?.name ?? "";
+        const name = session.displayNameFor(killerId) ?? ship;
+        hud.showKillCam({
+          name,
+          ship: ship === name ? "" : ship,
+          friendly: session.teamOf(killerId) === session.playerTeam,
+        });
+      },
+    });
+
     let disposed = false;
     return {
       session,
@@ -742,6 +770,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       audioFeedback,
       screenShake,
       launchCinematic,
+      killCam,
       netOverlay,
       botOverlay,
       dispose(): void {
@@ -757,6 +786,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           { label: "audioFeedback", run: () => audioFeedback.dispose() },
           { label: "screenShake", run: () => screenShake.dispose() },
           { label: "launchCinematic", run: () => launchCinematic.stop() },
+          { label: "killCam", run: () => killCam.stop() },
           { label: "netOverlay", run: () => netOverlay?.dispose() },
           { label: "botOverlay", run: () => botOverlay?.dispose() },
           { label: "hud", run: () => hud.dispose() },
@@ -769,6 +799,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
 
   let runtime: MatchRuntime | null = null;
   let matchAssetsActive = false;
+  /** A mission's ending, waiting for the kill cam to finish. */
+  let afterKillCam: (() => void) | null = null;
   let simPaused = false;
   /** Blend fraction for the frame being drawn — see `renderFrame`. */
   let frameAlpha = 0;
@@ -916,6 +948,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       {
         label: "mission",
         run: () => {
+          afterKillCam = null;
           mission?.dispose();
           mission = null;
         },
@@ -1326,7 +1359,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       tutorialOverlay?.dispose();
       tutorialOverlay = null;
       if (mission && outcome !== "skipped") {
-        mission.conclude(outcome, score, downed);
+        // See who did it before being told how it went.
+        if (downed && runtime?.killCam.playing) {
+          const from = runtime.killCam.wreckEye;
+          afterKillCam = () => mission?.conclude(outcome, score, from);
+        } else mission.conclude(outcome, score, downed ? tacticalCamera.camera.globalPosition : null);
         return;
       }
       if (outcome === "completed") {
@@ -1988,7 +2025,17 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // fed through the whole sequence so the cut back at control-return is
       // already pointing the right way. Runs on a null `pc` too — a dead player
       // has no sequence, and that is how the shot gets torn down.
+      const { killCam } = runtime;
+      if (!simPaused) killCam.update(prev, cur, alpha, dtMs, engine.getAspectRatio(tacticalCamera.camera));
       if (!mission?.filming) runtime.launchCinematic.update(pc, playerFollow.position, dtMs);
+      const respawn = runtime.session.sim.world.gamemode.respawn;
+      const waiting = killCam.deadSec !== null && respawn.enabled && cur.phase === "live";
+      runtime.hud.setRespawnWait(waiting ? respawn.delay - killCam.deadSec! : null);
+      if (afterKillCam && !killCam.playing) {
+        killCam.stop();
+        afterKillCam();
+        afterKillCam = null;
+      }
 
       // Consume this frame's sim events, then render dynamic views + markers + HUD.
       const events = runtime.session.drainFrameEvents();
@@ -2000,6 +2047,9 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       if (events.some((ev) => ev.type === "matchEnded")) {
         void telemetry.endMatch({ qualityTier: quality.currentTier, deviceProbe: quality.deviceProbe });
       }
+      killCam.consumeEvents(events);
+      runtime.hud.holdOutcome(killCam.playing);
+      runtime.viewManager.setFilmed(killCam.subject);
       runtime.viewManager.consumeEvents(events, cur);
       runtime.hud.consumeEvents(events);
       mission?.consumeEvents(events, tutorial?.defendId ?? null);

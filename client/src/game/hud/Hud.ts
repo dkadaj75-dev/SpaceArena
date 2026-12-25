@@ -9,7 +9,6 @@ import type {
 } from "@space-arena/shared";
 import { createLogger } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
-import { findShip } from "../snapshotLookup.js";
 import { VitalArcs } from "./VitalArcs.js";
 import { Minimap } from "./Minimap.js";
 import { NotificationCenter } from "./Notifications.js";
@@ -28,6 +27,7 @@ import { flightCssVars, resolveFlightHudLayout, type FlightHudLayout } from "./f
 import { HUD_CONTROL_ATTR } from "../inputGuards.js";
 import { BoundaryWarningLatch } from "../../core/boundaryProximity.js";
 import { BlockedPullFeedback } from "./BlockedPullFeedback.js";
+import { KillCamOverlay, type KillCamCaption } from "./KillCamOverlay.js";
 import { KillFeed } from "./KillFeed.js";
 import { Scoreboard } from "./Scoreboard.js";
 import { MatchPresentationFlow, mvpPresentationSettings } from "./matchPresentation.js";
@@ -108,6 +108,9 @@ export class Hud {
   private readonly connectionNotice: HTMLDivElement;
   private readonly killAnnouncements: KillAnnouncements;
   private readonly killFeed: KillFeed;
+  private readonly killCam: KillCamOverlay;
+  /** The match may be over, but the pilot is still watching who ended it. */
+  private outcomeHeld = false;
   private readonly scoreboard: Scoreboard;
   private readonly resultsOverlay: ResultsOverlay;
   private readonly presentation = new MatchPresentationFlow();
@@ -171,6 +174,7 @@ export class Hud {
     this.root.appendChild(this.connectionNotice);
     this.killAnnouncements = new KillAnnouncements(this.root, playerId);
     this.killFeed = new KillFeed(this.root, session, playerId);
+    this.killCam = new KillCamOverlay(this.root);
     this.scoreboard = new Scoreboard(this.root, session, callbacks);
     const initialTheme = this.configs.get<ThemeConfig>("theme", THEME_ID);
     this.resultsOverlay = new ResultsOverlay(this.root, session, playerId, callbacks, {
@@ -286,7 +290,7 @@ export class Hud {
     ) {
       this.applyTheme();
     }
-    const outcomeStarted = cur.phase === "ended" && this.presentation.end();
+    const outcomeStarted = cur.phase === "ended" && !this.outcomeHeld && this.presentation.end();
     if (outcomeStarted) {
       this.root.dataset["presentation"] = "outcome";
       this.scoreboard.lockForEnd();
@@ -302,13 +306,13 @@ export class Hud {
     this.matchStatus.update(cur);
     // Flag calls are phrased from the viewer's side, so the announcer needs to
     // know which team that is; it can change across a match (respawn, rejoin).
-    this.killAnnouncements.setPlayerTeam(findShip(cur, this.playerId)?.team ?? null);
+    this.killAnnouncements.setPlayerTeam(this.session.teamOf(this.playerId) ?? null);
     this.countdown.update(cur, dtMs, this.playerId);
     this.lobbyWaiting.update(cur);
     this.notifications.update(dtMs);
     this.damageFx.update(dtMs);
     this.floatingDamage.update(cur, prev, alpha, dtMs);
-    this.resultsOverlay.update(cur, dtMs);
+    if (!this.outcomeHeld) this.resultsOverlay.update(cur, dtMs);
     this.killFeed.update(dtMs);
     this.scoreboard.update(cur);
   }
@@ -355,6 +359,21 @@ export class Hud {
     this.flight?.setSettings(settings);
   }
 
+  /** The kill cam cuts to the killer, or gives the screen back with null. */
+  showKillCam(caption: KillCamCaption | null): void {
+    this.killCam.show(caption);
+  }
+
+  /** Seconds until a dead pilot flies again; null when there is nothing to wait for. */
+  setRespawnWait(sec: number | null): void {
+    this.killCam.setWait(sec);
+  }
+
+  /** Keep the result back while the kill cam runs. */
+  holdOutcome(held: boolean): void {
+    this.outcomeHeld = held;
+  }
+
   /** A scene begins: nobody is at the trigger while it plays. */
   ceaseFire(): void {
     this.flight?.ceaseFire();
@@ -395,6 +414,7 @@ export class Hud {
     window.visualViewport?.removeEventListener("resize", this.onViewportChange);
     this.killAnnouncements.dispose();
     this.killFeed.dispose();
+    this.killCam.dispose();
     this.scoreboard.dispose();
     this.vitalArcs.dispose();
     this.minimap.dispose();

@@ -474,7 +474,7 @@ export class ShipSocketRig {
     // tear down and re-assemble a raised shield with no input from the pilot.
     // Remote ships keep the gate — an off-screen or distant shell is not worth
     // its panels — but see `broken` below for why a cull dip never shatters.
-    const up = shellUp && (this.effectsVisible || this.effectOptions.isLocal === true);
+    const up = shellUp && !this.bare && (this.effectsVisible || this.effectOptions.isLocal === true);
     // `broken` is only ever READ on the frame the shell goes down, and it is
     // what tells a collapse from a stand-down (see `shieldBrokenBy`). It is
     // forced false while the SIM still has the shell up, so a remote ship merely
@@ -482,6 +482,9 @@ export class ShipSocketRig {
     const broken = !shellUp && shieldBrokenBy(ship.modules, this.isShieldModule);
     this.shieldBubble.update(up, dtMs, broken);
   }
+
+  /** Draw the ship without its shield: from close up the bubble is all there is to see. */
+  bare = false;
 
   /** A module is a shield iff its config carries a `mitigation` block. */
   private readonly isShieldModule = (moduleId: string): boolean =>

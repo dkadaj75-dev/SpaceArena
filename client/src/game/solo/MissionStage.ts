@@ -500,11 +500,15 @@ export class MissionStage {
 
   // --- the end ----------------------------------------------------------------
 
-  /** The run is over: hold the last picture (or turn around the wreck) and show how it went. */
-  conclude(outcome: TutorialOutcome, score: { kills: number; seconds: number }, downed = false): void {
+  /**
+   * The run is over: hold the last picture and show how it went. A pilot who was
+   * shot down gets their own wreck instead, seen from where the camera was then.
+   */
+  conclude(outcome: TutorialOutcome, score: { kills: number; seconds: number }, shotDownFrom: Vec3 | null = null): void {
     const failed = outcome === "failed";
+    const downed = shotDownFrom !== null;
     this.downed = downed;
-    if (downed) this.eye.copyFrom(this.deps.camera.camera.globalPosition);
+    if (shotDownFrom) this.eye.copyFrom(vec(shotDownFrom));
     this.screen.endShot();
     if (failed) this.shot = null;
     else if (this.shot) this.shot.fadeOut = false;

@@ -28,6 +28,15 @@ function session(): GameSession {
 
 afterEach(() => document.body.replaceChildren());
 
+describe("the result", () => {
+  it.each([[0, "DEFEAT"], [1, "VICTORY"], [null, "DRAW"]])("winner %s is a %s for a pilot of team 1", (winnerTeam, banner) => {
+    // No ships in the snapshot: this pilot was shot down just before the end.
+    const overlay = new ResultsOverlay(document.body, { ...session(), teamOf: () => 1 } as unknown as GameSession, 1, { onPlayAgain: vi.fn(), onMenu: vi.fn() });
+    overlay.update({ phase: "ended", winnerTeam, ships: [] } as unknown as Snapshot);
+    expect(document.querySelector(".hud-results-title")?.textContent).toBe(banner);
+  });
+});
+
 describe("ResultsOverlay MVP presentation", () => {
   it("builds the badge, pilot name, stat chips, and preserves the next hook", () => {
     const overlay = new ResultsOverlay(document.body, session(), 1, {
