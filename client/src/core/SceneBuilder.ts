@@ -42,6 +42,7 @@ import {
   boundaryShieldRedMix,
   boundaryShieldRenderParams,
 } from "./boundaryProximity.js";
+import { createBoundarySphere, proportionUvs } from "./boundaryShell.js";
 import { DustField, resolveDustParams } from "./dustField.js";
 import { AssetRegistry, type ModelMaster } from "./AssetRegistry.js";
 import { createStarBillboard } from "../game/starBillboard.js";
@@ -678,19 +679,22 @@ export class SceneBuilder {
    * as a surface the player can approach from the inside at any latitude.
    *
    * `boundsShell` is a barely-there translucent sphere. It is what makes the
-   *    edge feel like a wall when you fly at it, and it is drawn BACKSIDE so the
-   *    inside faces render and the far half never occludes the view forward.
+   *    edge feel like a wall when you fly at it, and its faces point inwards so the
+   *    inside renders and the far half never occludes the view forward.
    */
   private buildBounds(arena: ArenaConfig, root: TransformNode): void {
     this.applyGlowQuality();
 
     if (arena.bounds.shape === "sphere") {
-      const diameter = arena.bounds.radius * 2;
       const shield = arena.render?.boundaryShield;
       if (shield) {
-        const shell = MeshBuilder.CreateSphere(
+        // No player position has been supplied during construction: begin
+        // transparent rather than briefly exposing the full shell for one frame.
+        const renderParams = boundaryShieldRenderParams(shield.hexDensity, 0);
+        const shell = createBoundarySphere(
           "boundsShell",
-          { diameter, segments: 48, sideOrientation: Mesh.BACKSIDE },
+          arena.bounds.radius,
+          renderParams.hexDensity,
           this.scene,
         );
         shell.isPickable = false;
@@ -699,9 +703,6 @@ export class SceneBuilder {
         clampColorInPlace(this.boundaryBlue);
         clampColorInPlace(this.boundaryRed);
         this.boundaryColor.copyFrom(this.boundaryBlue);
-        // No player position has been supplied during construction: begin
-        // transparent rather than briefly exposing the full shell for one frame.
-        const renderParams = boundaryShieldRenderParams(shield.hexDensity, 0);
 
         if (this.quality.scene.boundaryShieldShader) {
           const shellMat = createBoundaryShader(this.scene);
@@ -792,7 +793,9 @@ export class SceneBuilder {
       const { width, height, floorY, ceilingY } = arena.bounds;
       const vertical = ceilingY - floorY;
       const midY = (ceilingY + floorY) / 2;
+      const longest = Math.max(width, height, vertical);
       const ceiling = MeshBuilder.CreateGround("boundsBoxCeiling", { width, height }, this.scene);
+      proportionUvs(ceiling, width, height, longest);
       ceiling.flipFaces(true);
       ceiling.position.y = ceilingY;
       ceiling.material = material;
@@ -812,6 +815,7 @@ export class SceneBuilder {
           { width: wall.width, height: vertical, sideOrientation: Mesh.DOUBLESIDE },
           this.scene,
         );
+        proportionUvs(mesh, wall.width, vertical, longest);
         mesh.position.set(wall.x, midY, wall.z);
         mesh.rotation.y = wall.yaw;
         mesh.material = material;
@@ -1472,28 +1476,59 @@ void main(void) {
   gl_Position = worldViewProjection * vec4(position, 1.0);
 }`;
 
-/** Exported for a source-contract regression test; compiled verbatim by Babylon. */
+/**
+ * The edge's hexagon wireframe. boundaryShell.test.ts runs this very text as JavaScript, so it only
+ * does arithmetic on floats, never directly on vectors. Comments inside it ship with the game, so
+ * how it works is explained here:
+ *
+ * - Hexagons 1 apart have their centres on two grids of 1 by sqrt(3) rectangles, the second grid half
+ *   a rectangle over both ways. `x` and `y` are how far the nearest centre of the first grid is. The
+ *   corners of its rectangle are nearer to the second grid, and belong to that hexagon instead.
+ * - Only the three sides nearest a pixel can touch it. `stroke` is how much of the pixel is covered
+ *   by the line `gap` cells away, crossed in the direction `side`.
+ * - `pixel` is how many cells a pixel spans, straight across that line. It is read from vUV itself,
+ *   which never jumps the way its fract() does.
+ * - `wanted` is half the line's width, in pixels. A line too thin to draw is drawn one pixel wide but
+ *   fainter, so it fades with distance instead of breaking into dots. Up close it stays a line, not
+ *   a bar.
+ */
 export const BOUNDARY_FRAGMENT = `
+#extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec2 vUV;
 uniform vec3 shieldColor;
 uniform float opacity;
 uniform float hexDensity;
 uniform float hexLineWidth;
+
+float stroke(float gap, vec2 side, float scale, float lineWidth) {
+  float pixel = max(scale * length(vec2(dot(dFdx(vUV), side), dot(dFdy(vUV), side))), 1e-6);
+  float wanted = 0.5 * lineWidth / pixel;
+  float drawn = clamp(wanted, 0.5, 1.25);
+  return clamp(drawn + 0.5 - gap / pixel, 0.0, 1.0) * min(wanted / drawn, 1.0);
+}
+
 void main(void) {
   // Mesh UV is interpolated in a unit domain. Wrap before scaling so arena
   // radius/world translation never enters fract/floor; density is bounded so
   // every periodic operand remains <= 256 even after a malformed live update.
   vec2 unitDomain = fract(vUV);
   float safeDensity = clamp(hexDensity, ${BOUNDARY_HEX_DENSITY_MIN.toFixed(1)}, ${BOUNDARY_HEX_DENSITY_MAX.toFixed(1)});
-  vec2 p = unitDomain * vec2(safeDensity * 2.0, safeDensity);
-  p.x += mod(floor(p.y), 2.0) * 0.5;
-  vec2 cell = abs(fract(p) - 0.5);
-  float hexEdge = max(cell.y, cell.x * 0.8660254 + cell.y * 0.5);
-  // A narrow, anti-aliased edge reads as a wireframe rather than a filled
-  // honeycomb. Clamp the authored width before it reaches smoothstep.
+  float scale = safeDensity * 2.0;
+  float x = fract(unitDomain.x * scale) - 0.5;
+  float y = mod(unitDomain.y * scale, 1.7320508) - 0.8660254;
+  float lean = x * y < 0.0 ? -1.0 : 1.0;
+  x = abs(x);
+  y = abs(y);
+  if (0.5 * x + 0.8660254 * y > 0.5) {
+    x = 0.5 - x;
+    y = 0.8660254 - y;
+  }
+  // Clamp the authored width before it reaches the lines.
   float safeLineWidth = clamp(hexLineWidth, 0.002, 0.08);
-  float line = smoothstep(0.5 - safeLineWidth - 0.008, 0.5 - safeLineWidth, hexEdge);
+  float line = stroke(0.5 - x, vec2(1.0, 0.0), scale, safeLineWidth);
+  line = max(line, stroke(0.5 - 0.5 * x - 0.8660254 * y, vec2(0.5, 0.8660254 * lean), scale, safeLineWidth));
+  line = max(line, stroke(0.5 + 0.5 * x - 0.8660254 * y, vec2(-0.5, 0.8660254 * lean), scale, safeLineWidth));
   float safePattern = clamp(line, 0.0, 1.0);
   float safeOpacity = clamp(opacity, 0.0, 1.0);
   // Apply proximity opacity last. A broken pattern result cannot exceed it.

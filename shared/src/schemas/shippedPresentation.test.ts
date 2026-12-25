@@ -122,10 +122,21 @@ describe("shipped arenas — proximity-only boundary wireframes", () => {
       expect(shield.glowStartDistance).toBeLessThanOrEqual(16);
       expect(shield.redTransitionDistance).toBeLessThan(shield.warnDistance);
       expect(shield.warnDistance).toBeLessThan(shield.glowStartDistance);
-      expect(shield.hexDensity).toBe(42);
       expect(shield.hexLineWidth).toBeCloseTo(0.012, 6);
     });
   }
+
+  it.each(["ring-nebula", "parker-point", "lunar-rift", "station-33"])(
+    "%s has hexagons about as wide as a ship",
+    (name) => {
+      const { bounds, render } = arenaSchema.parse(load(`arenas/${name}.json`));
+      const length =
+        bounds.shape === "sphere" ? 2 * Math.PI * bounds.radius : Math.max(bounds.width, bounds.height);
+      const width = length / (2 * render!.boundaryShield.hexDensity);
+      expect(width).toBeGreaterThan(2.5);
+      expect(width).toBeLessThan(3.5);
+    },
+  );
 });
 
 describe("shipped tuning + theme — match start countdown", () => {

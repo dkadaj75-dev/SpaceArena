@@ -881,6 +881,29 @@ describe("SceneBuilder props and authored box bounds", () => {
     builder.dispose();
   });
 
+  it("lays the hexagons out regularly on box faces of any shape", () => {
+    expect(
+      configs.replace({
+        ...ARENA,
+        bounds: { shape: "box", width: 100, height: 80, floorY: -25, ceilingY: 30 },
+      }).ok,
+    ).toBe(true);
+    const builder = new SceneBuilder(scene, configs, bus, quality());
+    builder.buildArena("arena.test");
+
+    // The pattern repeats equally often along u and v, so a face half as tall needs half the v.
+    for (const [name, width, height] of [
+      ["boundsBoxCeiling", 100, 80],
+      ["boundsBoxWallNorth", 100, 55],
+      ["boundsBoxWallEast", 80, 55],
+    ] as const) {
+      const uvs = Array.from(scene.getMeshByName(name)!.getVerticesData(VertexBuffer.UVKind)!);
+      expect(Math.max(...uvs.filter((_uv, i) => i % 2 === 0)), `${name} across`).toBeCloseTo(width / 100);
+      expect(Math.max(...uvs.filter((_uv, i) => i % 2 === 1)), `${name} up`).toBeCloseTo(height / 100);
+    }
+    builder.dispose();
+  });
+
   it("instantiates transformed non-pickable prop hierarchies and skips a missing config", async () => {
     vi.spyOn(SceneLoader, "ImportMeshAsync").mockImplementation(() => {
       const part = MeshBuilder.CreateBox("propPart", { size: 1 }, scene);
