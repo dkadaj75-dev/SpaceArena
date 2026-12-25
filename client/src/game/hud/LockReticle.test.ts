@@ -36,7 +36,7 @@ describe("LockReticle distance label", () => {
         flight: {
           inputSurface,
           project: () => false,
-          cameraView: (out) => {
+          cameraAxes: () => {}, cameraView: (out) => {
             out.fovRad = 1.05;
             out.betaRad = Math.PI / 2;
           },

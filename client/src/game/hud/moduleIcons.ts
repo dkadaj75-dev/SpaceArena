@@ -62,6 +62,9 @@ const ICON_PATHS: Readonly<Record<string, string>> = {
     '<path d="M3.4 6.4 9.2 12l-5.8 5.6"/>' +
     '<path d="M10.4 6.4 16.2 12l-5.8 5.6"/>' +
     '<path d="M19.4 7.4v9.2"/>',
+  /** Less and more speed: a chevron down, a chevron up. */
+  slower: '<path d="M4.6 8.4 12 15.8l7.4-7.4"/>',
+  faster: '<path d="M4.6 15.6 12 8.2l7.4 7.4"/>',
   /** Capacitor battery: cell body, terminal and a charge bolt. */
   capacitor:
     '<path d="M2.6 7.4h13.6v9.2H2.6z"/>' +

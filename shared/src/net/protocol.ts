@@ -223,10 +223,13 @@ export type SimEventMessage =
 // Order validation (trust boundary — the server never trusts client shape)
 // ---------------------------------------------------------------------------
 
+/** Part of a unit vector. Rounding may put it a hair over one, and only the direction counts. */
+const directionPart = z.number().min(-1.001).max(1.001);
+
 /** Zod schema for a single sim {@link Order}. Structural validation only; */
 /* semantic checks (hardpoint count) live in the room. */
 export const orderSchema = z.discriminatedUnion("kind", [
-  /** Continuous flight input (FLIGHT.md §1/§5) — the joystick/throttle/boost state. */
+  /** Continuous flight input (FLIGHT.md §1/§5) — steering, throttle, boost and triggers. */
   z.object({
     kind: z.literal("flight"),
     throttle: z.number().min(0).max(1),
@@ -243,6 +246,10 @@ export const orderSchema = z.discriminatedUnion("kind", [
      * identical rule for orders that never cross the wire (bots).
      */
     pitchStick: z.number().min(-1).max(1).optional(),
+    /** Unit world direction to turn the nose to, in place of the sticks. */
+    aim: z.object({ x: directionPart, y: directionPart, z: directionPart }).optional(),
+    /** Roll back upright while flying. */
+    level: z.boolean().optional(),
     boost: z.boolean(),
     fire: z.boolean(),
     /**

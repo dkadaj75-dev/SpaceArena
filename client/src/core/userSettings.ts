@@ -46,6 +46,14 @@ export const CAMERA_SHAKE_KEY = "sa.camera.shake";
  * push-up-to-climb is the default and this key is the opt-IN away from it.
  */
 export const INVERT_PITCH_KEY = "sa.controls.invertPitch";
+/** `"off"` leaves the aiming to the player's thumb, or to the arrow keys. */
+export const AIM_HELP_KEY = "sa.controls.aimHelp";
+/** `"toggle"` when one press starts the guns and the next stops them. */
+export const FIRE_MODE_KEY = "sa.controls.fireMode";
+/** `"slider"` when the speed is set with one, in place of the two buttons. */
+export const SPEED_CONTROL_KEY = "sa.controls.speed";
+/** `"off"` lets the ship keep whatever roll a manoeuvre left her with. */
+export const KEEP_LEVEL_KEY = "sa.controls.keepLevel";
 export const MOUSE_STEER_SENS_KEY = "sa.controls.mouseSteerSens";
 export const TOUCH_STEER_SENS_KEY = "sa.controls.touchSteerSens";
 
@@ -65,6 +73,11 @@ export const CAMERA_DISTANCE_MAX = 1.5;
 export const STEER_SENS_MIN = 0.4;
 export const STEER_SENS_MAX = 2.5;
 
+/** The guns fire while the button is down, or from one press to the next. */
+export type FireMode = "hold" | "toggle";
+/** How the speed is set: with SLOWER and FASTER, or with a slider in their place. */
+export type SpeedControlKind = "buttons" | "slider";
+
 export interface UserSettings {
   /** `null` = Auto (device probe + first-seconds FPS decide). */
   quality: QualityTier | null;
@@ -79,11 +92,17 @@ export interface UserSettings {
   cameraDistanceScale: number;
   /** False only when the player disabled it locally; `camera.shake.enabled` still gates it. */
   cameraShake: boolean;
-  /** True flips the flight stick's pitch axis (BUBBLE.md §C); default is push-up-to-climb. */
+  /** True flips up and down when steering (BUBBLE.md §C); default is up-to-climb. */
   invertPitch: boolean;
-  /** Multiplier over the theme's desktop relative-steer baseline. */
+  /** Steering with a thumb or with keys, the ship steadies herself on a target. */
+  aimHelp: boolean;
+  fireMode: FireMode;
+  speedControl: SpeedControlKind;
+  /** The ship rolls back upright by herself. */
+  keepLevel: boolean;
+  /** How far the aim moves for the same movement of the mouse. */
   mouseSteerSens: number;
-  /** Multiplier over the theme's touch drag-distance mapping. */
+  /** How quickly the thumb stick answers near its middle. */
   touchSteerSens: number;
   renderer: RendererPref;
 }
@@ -99,6 +118,10 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   cameraDistanceScale: 1,
   cameraShake: true,
   invertPitch: false,
+  aimHelp: true,
+  fireMode: "hold",
+  speedControl: "buttons",
+  keepLevel: true,
   mouseSteerSens: 1,
   touchSteerSens: 1,
   renderer: "webgl",
@@ -147,6 +170,11 @@ function readOptIn(storage: SettingsStorage | null, key: string): boolean {
   return storage?.getItem(key)?.trim().toLowerCase() === ON_VALUE;
 }
 
+/** One of two ways to do a thing: only the exact other one is a choice, anything else is the usual way. */
+function readChoice<T extends string>(storage: SettingsStorage | null, key: string, usual: T, other: T): T {
+  return storage?.getItem(key)?.trim().toLowerCase() === other ? other : usual;
+}
+
 export function parseRenderer(raw: string | null | undefined): RendererPref | null {
   const value = raw?.trim().toLowerCase();
   return value === "webgpu" ? "webgpu" : value === "webgl" ? "webgl" : null;
@@ -181,6 +209,10 @@ export function readUserSettings(
     ),
     cameraShake: readFlag(storage, CAMERA_SHAKE_KEY),
     invertPitch: readOptIn(storage, INVERT_PITCH_KEY),
+    aimHelp: readFlag(storage, AIM_HELP_KEY),
+    fireMode: readChoice<FireMode>(storage, FIRE_MODE_KEY, "hold", "toggle"),
+    speedControl: readChoice<SpeedControlKind>(storage, SPEED_CONTROL_KEY, "buttons", "slider"),
+    keepLevel: readFlag(storage, KEEP_LEVEL_KEY),
     mouseSteerSens: clampSteerSens(readNumber(storage, MOUSE_STEER_SENS_KEY, 1)),
     touchSteerSens: clampSteerSens(readNumber(storage, TOUCH_STEER_SENS_KEY, 1)),
     renderer: parseRenderer(storage?.getItem(RENDERER_KEY)) ?? defaultRendererPreference(platform),
@@ -211,6 +243,12 @@ export function settingsToStorage(patch: Partial<UserSettings>): [string, string
   if (patch.cameraShake !== undefined) out.push([CAMERA_SHAKE_KEY, patch.cameraShake ? null : OFF_VALUE]);
   // Opt-in: "not inverted" is the default, so it is stored as an ABSENT key.
   if (patch.invertPitch !== undefined) out.push([INVERT_PITCH_KEY, patch.invertPitch ? ON_VALUE : null]);
+  if (patch.aimHelp !== undefined) out.push([AIM_HELP_KEY, patch.aimHelp ? null : OFF_VALUE]);
+  if (patch.fireMode !== undefined) out.push([FIRE_MODE_KEY, patch.fireMode === "hold" ? null : patch.fireMode]);
+  if (patch.speedControl !== undefined) {
+    out.push([SPEED_CONTROL_KEY, patch.speedControl === "buttons" ? null : patch.speedControl]);
+  }
+  if (patch.keepLevel !== undefined) out.push([KEEP_LEVEL_KEY, patch.keepLevel ? null : OFF_VALUE]);
   if (patch.mouseSteerSens !== undefined) {
     const sens = clampSteerSens(patch.mouseSteerSens);
     out.push([MOUSE_STEER_SENS_KEY, sens === 1 ? null : String(round2(sens))]);
@@ -301,6 +339,10 @@ function shallowEqual(a: UserSettings, b: UserSettings): boolean {
     a.cameraDistanceScale === b.cameraDistanceScale &&
     a.cameraShake === b.cameraShake &&
     a.invertPitch === b.invertPitch &&
+    a.aimHelp === b.aimHelp &&
+    a.fireMode === b.fireMode &&
+    a.speedControl === b.speedControl &&
+    a.keepLevel === b.keepLevel &&
     a.mouseSteerSens === b.mouseSteerSens &&
     a.touchSteerSens === b.touchSteerSens &&
     a.renderer === b.renderer

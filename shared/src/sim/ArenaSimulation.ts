@@ -581,6 +581,7 @@ export class ArenaSimulation {
       }
       flight.turn = 0;
       flight.pitchStick = 0;
+      flight.aim = undefined;
       flight.boost = false;
       flight.fire = false;
       flight.firePrev = false;

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ConfigService, ConfigType, ModuleConfig } from "@space-arena/shared";
+import type { ConfigService, ConfigType, ModuleConfig, ShipConfig } from "@space-arena/shared";
 import { FakeOwnershipStore } from "../__fixtures__/ownershipStoreFake.js";
 import { shopConfigs } from "../__fixtures__/shopContent.js";
 import { ShopScreen, type ShopPilot } from "./ShopScreen.js";
@@ -8,6 +8,7 @@ import { ShopScreen, type ShopPilot } from "./ShopScreen.js";
 afterEach(() => {
   document.body.replaceChildren();
   document.head.replaceChildren();
+  localStorage.clear();
 });
 
 function mount(store: FakeOwnershipStore, onClose = vi.fn()): ShopScreen {
@@ -96,6 +97,30 @@ describe("shop states", () => {
     expect(swatch.dataset["glow"]).toBe("true");
     // No emissive authored: no glow corner rather than an invented colour.
     expect(card("cosmetic.paint-interceptor-lance").querySelector<HTMLElement>(".shop-swatch")!.dataset["glow"]).toBe("false");
+    shop.dispose();
+  });
+});
+
+describe("module pictures", () => {
+  it("shows a module as it looks on the ship the pilot flies, and a symbol for what sits inside the hull", () => {
+    localStorage.setItem("hangar.shipId", "ship.brawler");
+    const base = shopConfigs();
+    const styled = (type: ConfigType): { id: string }[] => {
+      const all = base.getAll<ModuleConfig | ShipConfig>(type);
+      if (type === "ship") return all.map((s) => ({ ...s, render: { moduleStyle: s.id.replace("ship.", "yard-") } }));
+      if (type !== "module") return all;
+      return all.map((m) => (m.id === "module.laser-mk1" ? { ...m, render: { model: "m", picture: "pics/{style}/laser.webp" } } : m));
+    };
+    const configs = {
+      get: (type: ConfigType, id: string) => styled(type).find((entry) => entry.id === id),
+      getAll: styled,
+    } as unknown as ConfigService;
+    const shop = new ShopScreen(document.body, configs, new FakeOwnershipStore({}), { onClose: vi.fn() });
+    shop.show();
+    shop.selectTab("modules");
+    expect(card("module.laser-mk1").querySelector("img")!.src).toMatch(/pics\/yard-brawler\/laser\.webp$/);
+    const inside = card("module.kinetic-mk1").querySelector(".shop-pic")!;
+    expect([inside.classList.contains("symbol"), inside.querySelector("svg") !== null]).toEqual([true, true]);
     shop.dispose();
   });
 });

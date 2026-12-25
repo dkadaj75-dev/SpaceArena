@@ -23,6 +23,14 @@ export type Order =
        * other axes.
        */
       pitchStick?: number;
+      /**
+       * World direction to turn the nose to, in place of the two sticks (a pilot
+       * pointing with the mouse). The sim does the turning, so a late or missing
+       * order leaves the ship heading where it was pointed, not spinning past it.
+       */
+      aim?: { x: number; y: number; z: number };
+      /** Roll the ship back upright as it flies. Absent means no. */
+      level?: boolean;
       boost: boolean;
       /** True while a ship-wide "fire everything" trigger is held. */
       fire: boolean;

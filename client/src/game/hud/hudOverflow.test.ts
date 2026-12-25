@@ -87,6 +87,13 @@ describe("other full-bleed text overlays", () => {
     expect(ruleBody(css, ".hud-toast")).toMatch(/box-sizing:\s*border-box/);
   });
 
+  it("puts the messages under the score line, never over it", () => {
+    const css = hudCss();
+    const top = (selector: string): string => /\btop:\s*([^;]+);/.exec(ruleBody(css, selector))![1]!;
+    expect(top(".hud-match-status")).toBe("var(--hud-inset-top)");
+    expect(top(".hud-notifications")).toBe("calc(var(--hud-inset-top) + 28px)");
+  });
+
   it("lets only the scoreboard's meta line shrink, and ellipsises it", () => {
     const css = hudCss();
     const status = ruleBody(css, ".hud-match-status");

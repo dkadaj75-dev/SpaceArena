@@ -222,6 +222,9 @@ const CSS = `
 }
 body.sa-cinema #hud { visibility: hidden !important; }
 body.sa-on-mission :is(.hud-match-status, .hud-scoreboard-btn, .hud-kill-announce, .hud-kill-feed) { display: none !important; }
+/* Warnings go under the gauges, one row further down while the big ship has its own. */
+body.sa-on-mission .hud-notifications { top: calc(env(safe-area-inset-top, 0px) + 46px); }
+body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications { top: calc(env(safe-area-inset-top, 0px) + 84px); }
 /* The coach card sits beside the radar, which these missions keep pointing at, and below the gauges. */
 @media (min-height: 501px) {
   body.sa-on-mission .sa-tutorial[data-stage="flight"] .sa-tutorial-card {
@@ -231,7 +234,6 @@ body.sa-on-mission :is(.hud-match-status, .hud-scoreboard-btn, .hud-kill-announc
     width: min(320px, calc(100vw - var(--beside) - 12px));
   }
 }
-body.sa-on-mission .sa-tutorial-hint { color: var(--sa-n-300); }
 /* A small screen cannot spare the room for long: the words fold away once read, the title stays. */
 @media (max-width: 600px), (max-height: 500px) {
   body.sa-on-mission .sa-tutorial-card.enter :is(.sa-tutorial-text, .sa-tutorial-hint) {

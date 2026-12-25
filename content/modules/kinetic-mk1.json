@@ -36,6 +36,10 @@
     "shortName": "Cannon Mk1",
     "label": "Autocannon"
   },
+  "render": {
+    "model": "modules/models/{style}/kinetic-mk1.glb",
+    "picture": "modules/pictures/{style}/kinetic-mk1.webp"
+  },
   "price": 0,
   "requiresLevel": 1
 }

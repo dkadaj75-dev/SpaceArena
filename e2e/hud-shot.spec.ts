@@ -34,7 +34,7 @@ test("hud screenshot rig @hudshot", async ({ page }) => {
   // HUD_SHOT_SHOP: the shop, one shot per tab. Set it to a tab name
   // (ships/modules/paints) to capture only that one.
   if (process.env["HUD_SHOT_SHOP"]) {
-    await lobby.getByRole("button", { name: "Shop", exact: true }).click();
+    await lobby.locator('.sa-menu-destination[data-lobby-action="shop"]').click();
     const shop = page.locator(".shop-overlay");
     await expect(shop).toBeVisible();
     const only = process.env["HUD_SHOT_SHOP"]!.toLowerCase();
@@ -47,32 +47,33 @@ test("hud screenshot rig @hudshot", async ({ page }) => {
     return;
   }
   if (process.env["HUD_SHOT_SHIP"]) {
-    await lobby.getByRole("button", { name: "Hangar", exact: true }).click();
+    await lobby.locator('.sa-menu-destination[data-lobby-action="hangar"]').click();
     const hangar = page.locator(".hangar-panel");
     await expect(hangar).toBeVisible();
-    // Hull choice lives on the 3D stage (2026-08-08): walk the bay with the
-    // arrows, then take the hull in the viewer's top-right action slot — which
-    // offers the purchase first for a hull this account has not bought.
+    // Walk the bay with the arrows, buy the hull if this account has not, fly it.
     const stage = page.locator(".hangar-overlay > .hangar-stage");
     const shipName = stage.locator(".hangar-ship-name");
-    const wanted = process.env["HUD_SHOT_SHIP"]!;
+    const wanted = process.env["HUD_SHOT_SHIP"]!.toUpperCase();
     for (let step = 0; step < 8; step++) {
       const seen = (await shipName.textContent()) ?? "";
       if (seen.includes(wanted)) break;
       await stage.locator(".hangar-stage-arrow.next").click();
       await expect(shipName).not.toHaveText(seen);
     }
-    const buy = stage.getByRole("button", { name: /Buy/ });
+    const buy = hangar.locator(".hangar-buy");
     if (await buy.count()) await buy.click();
-    const setMain = stage.getByRole("button", { name: "★ Set as main" });
-    if (await setMain.count()) await setMain.click();
+    const fly = stage.getByRole("button", { name: "★ Fly this ship" });
+    if (await fly.count()) await fly.click();
+    await expect(stage.locator(".hangar-badge.main")).toBeVisible();
     await page.locator(".hangar-close").click();
     await expect(lobby).toBeVisible();
   }
-  await lobby.getByRole("button", { name: /Practice/ }).first().click();
+  await lobby.locator('.sa-menu-category[data-lobby-action="team deathmatch"]').click();
+  await lobby.locator('.sa-menu-card[data-gamemode="gamemode.practice-bots"]').click();
   await expect(lobby).toBeHidden();
   // Let the loading screen resolve and the countdown finish into live HUD.
-  await expect(page.locator(".hud-modules .hud-module-btn").first()).toBeVisible({ timeout: 30000 });
+  await expect(page.locator(".sa-match-loading")).toBeHidden({ timeout: 90_000 });
+  await expect(page.locator('[data-hud-control="fire"]')).toBeVisible({ timeout: 30000 });
   await page.evaluate(async () => {
     const debug = (window as unknown as { __debug: { forceFrame(dtMs?: number): void } }).__debug;
     for (let i = 0; i < 120; i++) {
@@ -83,7 +84,7 @@ test("hud screenshot rig @hudshot", async ({ page }) => {
   await page.screenshot({ path: `${outDir}/hud-full.png` });
   const size = page.viewportSize()!;
   await page.screenshot({
-    path: `${outDir}/hud-cluster.png`,
+    path: `${outDir}/hud-buttons.png`,
     clip: { x: size.width * 0.5, y: size.height * 0.45, width: size.width * 0.5, height: size.height * 0.55 },
   });
 
@@ -98,7 +99,7 @@ test("hud screenshot rig @hudshot", async ({ page }) => {
       const session = debug.session;
       if (session) {
         const me = session.curSnapshot.ships.find((sh) => sh.id === session.playerId);
-        if (me) session.order({ kind: "flight", throttle: 0.6, turn: 0.2, boost: false, fire: true });
+        if (me) session.order({ kind: "flight", throttle: 0.6, turn: 0.2, pitchStick: 0, boost: false, fire: true });
       }
       debug.forceFrame(166);
       if (i % 20 === 19) {

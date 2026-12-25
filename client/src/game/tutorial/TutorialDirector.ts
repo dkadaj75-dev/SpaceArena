@@ -30,6 +30,8 @@ export interface TutorialStepView {
   title: string;
   text: string;
   hint: string | undefined;
+  /** What a player using their thumbs is told instead. */
+  hintTouch: string | undefined;
   highlight: TutorialStep["highlight"];
   stage: TutorialStage;
   /** True ⇒ the mark shows its confirm button (see `needsAcknowledgement`). */
@@ -188,7 +190,10 @@ export class TutorialDirector {
     if (!ship) return;
     this.signals.launched = cur.phase === "live" && !ship.launchLocked;
     // On the launch rail the sim holds the throttle open; that is not the pilot's doing.
-    if (!ship.launchLocked) this.signals.throttle = Math.max(this.signals.throttle, ship.throttle);
+    if (!ship.launchLocked) {
+      this.signals.throttle = Math.max(this.signals.throttle, ship.throttle);
+      this.signals.slowest = Math.min(this.signals.slowest, ship.throttle);
+    }
     const before = findShip(prev, session.playerId);
     if (before && before !== ship) {
       this.signals.turned +=
@@ -363,6 +368,7 @@ export class TutorialDirector {
       title: step.title,
       text: step.text,
       hint: step.hint,
+      hintTouch: step.hintTouch,
       highlight: step.highlight,
       stage: step.stage,
       confirmable: needsAcknowledgement(step.condition),

@@ -388,7 +388,8 @@ export class MissionStage {
     out.normalize();
     const side = new Vector3(-out.z, 0, out.x);
     for (let i = 0; i < count; i++) {
-      const node = this.assets.getShipMaster(ship.render).createInstance(`mission.arrival.${i}`);
+      const hull = this.assets.getShipMaster(ship.render);
+      const node = hull.createInstance(`mission.arrival.${i}`);
       node.rotationQuaternion = Quaternion.Identity();
       node.isPickable = false;
       node.setEnabled(false);
@@ -400,7 +401,8 @@ export class MissionStage {
       const end = goal.add(side.scale(to ? spread * radius : spread * 16 || 8));
       this.arrivals.push({
         node,
-        rig: new ShipSocketRig(scene, configs, this.assets, ship, node, [], particles, this.juice),
+        // Weapons run out, as close to the lens as the pilot's own.
+        rig: new ShipSocketRig(scene, configs, this.assets, ship, node, ship.defaultFitting, particles, this.juice, { hull }),
         path: [start, bend, end],
         sec,
         wait: (headStart === undefined ? length * ARRIVAL_START : -headStart) + i * ARRIVAL_GAP_SEC,
@@ -440,6 +442,7 @@ export class MissionStage {
       };
       if (arrival.smokes) arrival.rig.updateEmitters(pose, pose, performance.now());
       arrival.rig.updatePlumes(pose, pose, dt * 1000);
+      arrival.rig.updateModules(pose.modules, null, dt * 1000);
     }
   }
 

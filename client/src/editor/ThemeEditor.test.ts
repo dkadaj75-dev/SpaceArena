@@ -27,7 +27,7 @@ describe("ThemeEditor helpers", () => {
 });
 
 describe("themeSchema additions stay backwards compatible", () => {
-  it("accepts a pre-5.4 theme with only the legacy hud fields", () => {
+  it("accepts a theme that still carries knobs of controls that are gone", () => {
     const legacy = {
       id: "theme.legacy",
       type: "theme",
@@ -38,24 +38,23 @@ describe("themeSchema additions stay backwards compatible", () => {
     expect(themeSchema.safeParse(legacy).success).toBe(true);
   });
 
-  it("accepts the new cluster / orientation / haptics blocks", () => {
+  it("accepts the flight-control / orientation / haptics blocks", () => {
     const modern = {
       id: "theme.modern",
       type: "theme",
       version: 1,
       colors: {},
       hud: {
-        thumbZoneFraction: 0.4,
-        moduleCluster: { anchor: "bottom-left", layout: "arc", arcRadiusPx: 120, arcStartDeg: 0, arcSweepDeg: 90 },
-        landscape: { scale: 0.85, moduleCluster: { arcRadiusPx: 90 } },
+        flight: { stick: { radiusPx: 60 }, buttons: { fire: { xPx: 60, yPx: 62, sizePx: 92 } } },
+        landscape: { scale: 0.85, flight: { stick: { xPx: 104 } } },
       },
       haptics: { enabled: true, killPattern: [25] },
     };
     expect(themeSchema.safeParse(modern).success).toBe(true);
   });
 
-  it("rejects an out-of-range thumb zone or a negative vibrate step", () => {
-    const bad = { id: "theme.bad", type: "theme", version: 1, colors: {}, hud: { thumbZoneFraction: 1.5 } };
+  it("rejects a stick that is all deadzone or a negative vibrate step", () => {
+    const bad = { id: "theme.bad", type: "theme", version: 1, colors: {}, hud: { flight: { stick: { deadzone: 1 } } } };
     expect(themeSchema.safeParse(bad).success).toBe(false);
     const badHaptics = { id: "theme.bad2", type: "theme", version: 1, colors: {}, haptics: { killPattern: [-1] } };
     expect(themeSchema.safeParse(badHaptics).success).toBe(false);
@@ -63,7 +62,7 @@ describe("themeSchema additions stay backwards compatible", () => {
 });
 
 describe("Theme editor generated combat fields", () => {
-  it("renders FIRE geometry and the blocked audio cue with no bespoke field renderer", () => {
+  it("renders a button's place and the blocked audio cue with no bespoke field renderer", () => {
     const value = {
       id: "theme.test",
       type: "theme",
@@ -71,7 +70,7 @@ describe("Theme editor generated combat fields", () => {
       colors: {},
       hud: {
         flight: {
-          fire: { anchor: "bottom-right", radiusPx: 34, offsetXPx: 24, offsetYPx: 34, icon: "FIRE" },
+          buttons: { fire: { xPx: 60, yPx: 62, sizePx: 92 } },
         },
       },
       audio: { cues: { fireBlocked: "[SOUND: fire_blocked]" } },
@@ -89,8 +88,8 @@ describe("Theme editor generated combat fields", () => {
       },
     });
 
-    expect(form.element.querySelector('[name="hud.flight.fire.anchor"]')).not.toBeNull();
-    expect(form.element.querySelector('[name="hud.flight.fire.radiusPx"]')).not.toBeNull();
+    expect(form.element.querySelector('[name="hud.flight.buttons.fire.xPx"]')).not.toBeNull();
+    expect(form.element.querySelector('[name="hud.flight.buttons.fire.sizePx"]')).not.toBeNull();
     expect(form.element.querySelector('[name="audio.cues.fireBlocked"]')).not.toBeNull();
   });
 });

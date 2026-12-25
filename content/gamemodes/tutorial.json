@@ -5,7 +5,7 @@
   "name": "Flight School",
   "teams": "1v1",
   "launch": "offline",
-  "defaultArena": "arena.ring-nebula",
+  "defaultArena": "arena.practice-range",
   "winCondition": {
     "type": "destroyTargets",
     "count": 99

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigService, type ModuleConfig } from "@space-arena/shared";
-import { moduleDps, moduleStats, moduleSummaryLine } from "./moduleSummary.js";
+import { moduleDps, moduleStats } from "./moduleSummary.js";
 
 /** Same content loader as `hangarStats.test.ts` — see the note there. */
 function findContentDir(start: string): string {
@@ -92,7 +92,7 @@ describe("moduleStats — the numbers each family is judged on", () => {
     expect(valueOf("module.generator-earth-eng3", "Power cap")).toBe("+25%");
     expect(valueOf("module.generator-earth-eng4", "Power cap")).toBe("+50%");
     // The baseline mark is honest about doing nothing rather than inventing a chip.
-    expect(moduleSummaryLine(mod("module.generator-earth-eng1"))).toBe("No active effect");
+    expect(labels("module.generator-earth-eng1")).toEqual([]);
   });
 
   it("shows an alloy's whole trade, HALF-percents included", () => {
@@ -131,9 +131,9 @@ describe("moduleStats — the numbers each family is judged on", () => {
     expect(valueOf("module.sensors-common-mk3", "Lock dist")).toBe("+10%");
   });
 
-  it("never returns an empty summary for a shipped module", () => {
+  it("has something to say about every module that is not a baseline", () => {
     for (const cfg of configs.getAll<ModuleConfig>("module")) {
-      expect(moduleSummaryLine(cfg), cfg.id).not.toBe("");
+      if (cfg.price > 0) expect(moduleStats(cfg), cfg.id).not.toEqual([]);
     }
   });
 });
@@ -157,22 +157,5 @@ describe("the support pulses (owner 2026-08-22)", () => {
       expect(labels(id)).not.toContain("Tank");
       expect(mod(id).energy).toBeUndefined();
     }
-  });
-});
-
-describe("moduleSummaryLine", () => {
-  // The chip line quotes the module's OWN numbers, with no hull multiplier
-  // applied.
-  it("joins the chips into one readable line", () => {
-    expect(moduleSummaryLine(mod("module.laser-mk1"))).toBe(
-      // DPS tracks the authored laser damage (× 1.3 on 2026-08-18); Cycle
-      // replaced the old Burn/Cool pair when heat was deleted (2026-08-20).
-      "DPS 37.6 · Range 95 · Cycle 0.50s · Power 2.5",
-    );
-  });
-
-  it("falls back to a plain phrase for a module with nothing to show", () => {
-    const inert = { ...mod("module.alloy-earth-p1"), passives: [] } as ModuleConfig;
-    expect(moduleSummaryLine(inert)).toBe("No active effect");
   });
 });

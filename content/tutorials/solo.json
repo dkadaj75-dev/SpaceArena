@@ -306,8 +306,9 @@
       "stage": "flight",
       "title": "INTERCEPT",
       "text": "They are cutting into the reactor field. Straight down the lane, as fast as she goes.",
-      "hint": "Drag the throttle on the right — or hold W.",
-      "highlight": "throttle",
+      "hint": "Click the view, then point where you want to go. Hold SHIFT to boost.",
+      "hintTouch": "Steer with your left thumb. Hold BOOST to hurry.",
+      "highlight": "steer",
       "condition": {
         "kind": "dwell",
         "seconds": 4.5
@@ -317,9 +318,9 @@
       "id": "take-aim",
       "stage": "flight",
       "title": "TAKE AIM",
-      "text": "Follow the red markers. Put your nose on one and keep it there until the reticle closes.",
-      "hint": "Steer with the RIGHT mouse button — or one finger anywhere on the view.",
-      "highlight": "reticle",
+      "text": "Follow the red markers. Put the cross on one and keep it there until the ring closes.",
+      "hint": "She turns to where the mouse points. S slows her down, and slower turns tighter.",
+      "hintTouch": "Lift your thumb and she flies straight. Slower turns tighter.",
       "condition": {
         "kind": "lock-acquired"
       }
@@ -329,7 +330,8 @@
       "stage": "flight",
       "title": "WEAPONS FREE",
       "text": "Hold the laser on it. The missile goes where the lock is.",
-      "hint": "Hold a weapon button — or SPACE.",
+      "hint": "LEFT mouse for the laser. Hold RIGHT for the missile.",
+      "hintTouch": "FIRE for the laser. Hold MISSILE for the missile.",
       "highlight": "fire",
       "condition": {
         "kind": "kill",
@@ -550,6 +552,8 @@
       "stage": "flight",
       "title": "BRING IT DOWN",
       "text": "Everything it has is pointed at the reactor. Get behind it, stay out of the way of that eye.",
+      "hint": "Cannot keep your nose on it? Press S: slower turns tighter.",
+      "hintTouch": "Cannot keep your nose on it? Slow down, and she turns tighter.",
       "wave": [
         {
           "role": "boss",

@@ -33,6 +33,10 @@
     "shortName": "Missile Mk2",
     "label": "Missile II"
   },
+  "render": {
+    "model": "modules/models/{style}/missile-mk3.glb",
+    "picture": "modules/pictures/{style}/missile-mk3.webp"
+  },
   "price": 1200,
   "requiresLevel": 5
 }

@@ -72,7 +72,7 @@ describe("shipped map rotation (owner 2026-08-21)", () => {
     expect(arenaChoicesOf(ctf)).toEqual(["arena.lunar-rift"]);
     // The tutorial's scripted steps assume one map.
     const tutorial = gamemodeSchema.parse(await json("gamemodes/tutorial.json"));
-    expect(arenaChoicesOf(tutorial)).toEqual(["arena.ring-nebula"]);
+    expect(arenaChoicesOf(tutorial)).toEqual(["arena.practice-range"]);
   });
 
   it("gives every rotating arena the flag bases CTF would need if it ever joined them", async () => {

@@ -1,6 +1,8 @@
-import { type AbstractMesh, type InstancedMesh, type Observer, type Scene } from "@babylonjs/core";
-import { hardpointsOf, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
+import { Mesh, TransformNode, type Observer, type Scene } from "@babylonjs/core";
+import { hardpointsOf, moduleModelPath, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
 import { AssetRegistry } from "../core/AssetRegistry.js";
+import { headMotionOf, ModuleMount } from "../game/moduleMount.js";
+import { applySocketTransform } from "../game/ShipSocketRig.js";
 import type { EditorHost, EditorPanel } from "./EditorShell.js";
 import { ShipManager } from "./ShipManager.js";
 
@@ -16,10 +18,9 @@ export class ShipManagerModules implements EditorPanel {
   private readonly manager: ShipManager;
   private readonly assets: AssetRegistry;
   private readonly toggle = document.createElement("button");
-  private readonly mounted: InstancedMesh[] = [];
-  private hull: AbstractMesh | null = null;
+  private readonly mounted: ModuleMount[] = [];
+  private hull: Mesh | null = null;
   private showFittedModules = true;
-  private revision = 0;
   private readonly beforeRender: Observer<Scene>;
   private readonly unsubscribeConfig: () => void;
 
@@ -51,55 +52,44 @@ export class ShipManagerModules implements EditorPanel {
     this.sync(true);
   }
 
-  private previewHull(): AbstractMesh | null {
-    return this.host.scene.meshes.find((mesh) => !mesh.isDisposed() && mesh.name.startsWith(HULL_PREFIX)) ?? null;
+  private previewHull(): Mesh | null {
+    return this.host.scene.meshes.find((mesh): mesh is Mesh => mesh instanceof Mesh && !mesh.isDisposed() && mesh.name.startsWith(HULL_PREFIX)) ?? null;
+  }
+
+  private clear(): void {
+    for (const mount of this.mounted) {
+      mount.dispose();
+      mount.socket.dispose();
+    }
+    this.mounted.length = 0;
   }
 
   private sync(force: boolean): void {
     const nextHull = this.previewHull();
     if (!force && nextHull === this.hull) return;
     this.hull = nextHull;
-    const revision = ++this.revision;
-    for (const mesh of this.mounted) mesh.dispose();
-    this.mounted.length = 0;
+    this.clear();
     if (!this.showFittedModules || !nextHull) return;
 
     const shipId = nextHull.name.slice(HULL_PREFIX.length);
     const ship = this.host.configService.get<ShipConfig>("ship", shipId);
     if (!ship) return;
-    const accent = ship.render.palette?.accent ?? ship.render.palette?.primary;
-    const fallbackPalette: Record<string, string> = accent ? { primary: accent } : {};
-
     hardpointsOf(ship).forEach((socket, hardpointIndex) => {
       const moduleId = ship.defaultFitting[hardpointIndex];
-      const module = moduleId ? this.host.configService.get<ModuleConfig>("module", moduleId) : undefined;
-      if (!module) return;
-
-      const master = this.assets.getModuleMaster(module, fallbackPalette);
-      const mesh = master.createInstance(`shipPreviewModule.${socket.id}`);
-      mesh.parent = nextHull;
-      mesh.position.set(socket.transform.pos[0], socket.transform.pos[1], socket.transform.pos[2]);
-      const rot = socket.transform.rot ?? [0, 0, 0];
-      mesh.rotation.set(rot[0], rot[1], rot[2]);
-      mesh.scaling.setAll(socket.transform.scale ?? 1);
-      mesh.isPickable = false;
-      this.mounted.push(mesh);
-
-      if (module.render?.model) {
-        void this.assets.ensureModel(module.render).then((modelMaster) => {
-          if (revision !== this.revision || !modelMaster || modelMaster === master) return;
-          this.sync(true);
-        });
-      }
+      const module = moduleId ? this.host.configService.get<ModuleConfig>("module", moduleId) : null;
+      const path = moduleModelPath(ship, socket.kind, module);
+      if (!path) return;
+      const node = new TransformNode(`shipPreviewModule.${socket.id}`, this.host.scene);
+      node.parent = nextHull;
+      applySocketTransform(node, socket.transform);
+      this.mounted.push(new ModuleMount(this.assets, node, nextHull, path, headMotionOf(module), node.name));
     });
   }
 
   dispose(): void {
-    this.revision++;
     this.unsubscribeConfig();
     this.host.scene.onBeforeRenderObservable.remove(this.beforeRender);
-    for (const mesh of this.mounted) mesh.dispose();
-    this.mounted.length = 0;
+    this.clear();
     this.manager.dispose();
     this.assets.dispose();
     this.element.replaceChildren();

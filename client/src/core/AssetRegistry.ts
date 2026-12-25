@@ -16,7 +16,7 @@ import {
   type Node,
   type Scene,
 } from "@babylonjs/core";
-import { createLogger, type AsteroidConfig, type ModuleConfig, type Palette, type RenderRecipe } from "@space-arena/shared";
+import { createLogger, type AsteroidConfig, type Palette, type RenderRecipe } from "@space-arena/shared";
 import { buildRockGeometry, buildRockMaterial, preloadRockTextures } from "./rockMesh.js";
 import { applyThrustGlowToMesh } from "./thrustGlow.js";
 
@@ -67,7 +67,7 @@ const MODEL_RETRY_MS = [600, 2500];
  * while several hulls decode at once. A file the server says is not there stays
  * failed.
  */
-async function importModel(scene: Scene, path: string): Promise<{ meshes: AbstractMesh[] }> {
+async function importModel(scene: Scene, path: string): Promise<{ meshes: AbstractMesh[]; transformNodes: TransformNode[] }> {
   await ensureGlTFLoader();
   const slash = path.lastIndexOf("/") + 1;
   for (let attempt = 0; ; attempt++) {
@@ -311,113 +311,6 @@ function buildSupport(scene: Scene, palette: Palette): Mesh {
 }
 
 /**
- * `procedural.module.<family>` — small per-family hardpoint module meshes
- * (ROADMAP §9 4.6/socket rendering). Attached at a hardpoint socket transform
- * by {@link import("../game/ShipSocketRig.js").ShipSocketRig}; shape alone
- * should read the family at a glance: laser = thin barrel, kinetic = boxy
- * cannon, missile = tube rack, shield = dome nub, boost = thruster cone,
- * disruptor = emitter dish, repair = ringed canister, utility = small box. `palette.primary` is the ship's accent color so the
- * module reads as part of that ship (see ShipSocketRig).
- */
-function buildModuleFamily(scene: Scene, palette: Palette, family: string): Mesh {
-  const tint = colorFromHex(palette.primary, new Color3(0.6, 0.65, 0.72));
-
-  const mat = new StandardMaterial(`mat.module.${family}.${paletteKey(palette)}`, scene);
-  mat.diffuseColor = Color3.Black();
-  mat.specularColor = Color3.Black();
-  mat.emissiveColor = tint;
-
-  let mesh: Mesh;
-  switch (family) {
-    case "laser": {
-      mesh = MeshBuilder.CreateCylinder("module.laser", { diameter: 0.12, height: 0.8, tessellation: 8 }, scene);
-      mesh.rotation.x = Math.PI / 2;
-      mesh.bakeCurrentTransformIntoVertices();
-      break;
-    }
-    case "kinetic": {
-      const body = MeshBuilder.CreateBox("module.kinetic.body", { width: 0.34, height: 0.28, depth: 0.5 }, scene);
-      const barrel = MeshBuilder.CreateCylinder(
-        "module.kinetic.barrel",
-        { diameter: 0.14, height: 0.5, tessellation: 8 },
-        scene,
-      );
-      barrel.rotation.x = Math.PI / 2;
-      barrel.position.set(0, 0, 0.4);
-      barrel.bakeCurrentTransformIntoVertices();
-      mesh = Mesh.MergeMeshes([body, barrel], true, true, undefined, false, true)!;
-      break;
-    }
-    case "missile": {
-      const rack = MeshBuilder.CreateBox("module.missile.rack", { width: 0.4, height: 0.22, depth: 0.5 }, scene);
-      const tubeL = MeshBuilder.CreateCylinder(
-        "module.missile.tubeL",
-        { diameter: 0.12, height: 0.6, tessellation: 6 },
-        scene,
-      );
-      tubeL.rotation.x = Math.PI / 2;
-      tubeL.position.set(-0.11, 0.12, 0.05);
-      tubeL.bakeCurrentTransformIntoVertices();
-      const tubeR = tubeL.clone("module.missile.tubeR");
-      tubeR.position.set(0.11, 0.12, 0.05);
-      tubeR.bakeCurrentTransformIntoVertices();
-      mesh = Mesh.MergeMeshes([rack, tubeL, tubeR], true, true, undefined, false, true)!;
-      break;
-    }
-    case "shield": {
-      mesh = MeshBuilder.CreateSphere("module.shield.dome", { diameter: 0.5, segments: 8, slice: 0.5 }, scene);
-      break;
-    }
-    case "boost": {
-      mesh = MeshBuilder.CreateCylinder(
-        "module.boost.cone",
-        { diameterTop: 0.08, diameterBottom: 0.32, height: 0.5, tessellation: 8 },
-        scene,
-      );
-      mesh.rotation.x = -Math.PI / 2; // flare points aft (-Z)
-      mesh.bakeCurrentTransformIntoVertices();
-      break;
-    }
-    case "disruptor": {
-      // Slowing ray: a stubby emitter behind a wide dish, so it reads as
-      // "projects something" rather than "shoots something" at a glance.
-      const body = MeshBuilder.CreateBox("module.disruptor.body", { width: 0.26, height: 0.22, depth: 0.32 }, scene);
-      const dish = MeshBuilder.CreateCylinder(
-        "module.disruptor.dish",
-        { diameterTop: 0.44, diameterBottom: 0.12, height: 0.26, tessellation: 10 },
-        scene,
-      );
-      dish.rotation.x = Math.PI / 2; // mouth forward (+Z)
-      dish.position.set(0, 0, 0.28);
-      dish.bakeCurrentTransformIntoVertices();
-      mesh = Mesh.MergeMeshes([body, dish], true, true, undefined, false, true)!;
-      break;
-    }
-    case "repair": {
-      // Repair field: a squat canister with a ring around it — the shape of a
-      // thing that fills the space around the hull instead of pointing at one.
-      const canister = MeshBuilder.CreateCylinder(
-        "module.repair.canister",
-        { diameter: 0.3, height: 0.34, tessellation: 10 },
-        scene,
-      );
-      const ring = MeshBuilder.CreateTorus("module.repair.ring", { diameter: 0.46, thickness: 0.05, tessellation: 12 }, scene);
-      mesh = Mesh.MergeMeshes([canister, ring], true, true, undefined, false, true)!;
-      break;
-    }
-    case "utility":
-    default: {
-      mesh = MeshBuilder.CreateBox("module.utility.box", { width: 0.3, height: 0.24, depth: 0.3 }, scene);
-      break;
-    }
-  }
-  mesh.name = `master.procedural.module.${family}`;
-  mesh.material = mat;
-  mesh.setEnabled(false);
-  return mesh;
-}
-
-/**
  * Icosphere + per-vertex noise displacement, shared by both asteroid recipes.
  * `subdivisions` and `displacement` let the small and large rock recipes reuse
  * one builder with different roughness while keeping materials shared per
@@ -553,6 +446,22 @@ export interface BreakupPart {
   readonly radius: number;
 }
 
+/** One piece of a fitted module, geometry only: it wears a material of the ship that carries it. */
+export interface ModulePart {
+  /** The fixed base, the head that turns, or the single plain piece drawn from afar. */
+  readonly group: "base" | "head" | "far";
+  readonly materialName: string;
+  readonly mesh: Mesh;
+}
+
+/** A module model from `tools/module-kit`, in the space of the hardpoint it sits on. */
+export interface ModuleModel {
+  readonly parts: readonly ModulePart[];
+  /** Where the head turns. Head pieces and muzzles are measured from here. */
+  readonly pivot: Vector3;
+  readonly muzzles: readonly Vector3[];
+}
+
 export interface EnsureModelOptions {
   /** Keep imported visual parts as independently-cullable children. */
   mergeParts?: boolean;
@@ -563,16 +472,8 @@ function modelKey(render: RenderRecipe, mergeParts = true): string {
   return `${render.model}::s${render.modelScale ?? 1}::r${render.modelRotationY ?? 0}::${mergeParts ? "merged" : "parts"}`;
 }
 
-/** Resolve old modules to their established per-family procedural master. */
 function breakupKey(render: RenderRecipe): string {
   return `${render.breakup?.model}::s${render.modelScale ?? 1}::r${render.modelRotationY ?? 0}`;
-}
-
-export function moduleRenderRecipe(module: Pick<ModuleConfig, "family" | "render">, fallbackPalette: Palette = {}): RenderRecipe {
-  return module.render ?? {
-    recipe: `procedural.module.${module.family}`,
-    palette: fallbackPalette,
-  };
 }
 
 /** Builds a rock recipe at its authored detail, or at an explicit LOD subdivision count. */
@@ -581,44 +482,12 @@ function buildRockRecipe(scene: Scene, palette: Palette, recipeId: string, subdi
   return buildRock(scene, palette, recipeId, subdivisions ?? rock.subdivisions, rock.displacement, rock.seed);
 }
 
-/** Namespace every module without an authored `render` block falls back into. */
-const MODULE_RECIPE_PREFIX = "procedural.module.";
-
-/**
- * The authored fallback for `procedural.module.<family>`.
- *
- * {@link moduleRenderRecipe} mints this id for EVERY module that ships no
- * `render` block, over the whole `family` vocabulary — including the families
- * with no bespoke silhouette yet (engine, generator, hull, countermeasure,
- * sensors). Those are a known placeholder, not a content error, and
- * {@link buildModuleFamily}'s `default` case is the box they are *supposed* to
- * get, so resolving them here keeps the log honest: five "unknown render
- * recipe" warnings on every re-sync trained the eye to skip the one that would
- * mean a genuinely mistyped recipe id.
- *
- * Families WITH a silhouette stay listed in {@link RECIPES} above this — the
- * table is the authority, this is only its tail.
- */
-function moduleFamilyRecipe(recipeId: string): RecipeBuilder | undefined {
-  if (!recipeId.startsWith(MODULE_RECIPE_PREFIX)) return undefined;
-  const family = recipeId.slice(MODULE_RECIPE_PREFIX.length);
-  return family ? (scene, palette) => buildModuleFamily(scene, palette, family) : undefined;
-}
-
 const RECIPES: Record<string, RecipeBuilder> = {
   "procedural.arrowhead": buildArrowhead,
   "procedural.brawler": buildBrawler,
   "procedural.support": buildSupport,
   "procedural.rock-small": (scene, palette) => buildRockRecipe(scene, palette, "procedural.rock-small"),
   "procedural.rock-large": (scene, palette) => buildRockRecipe(scene, palette, "procedural.rock-large"),
-  "procedural.module.laser": (scene, palette) => buildModuleFamily(scene, palette, "laser"),
-  "procedural.module.kinetic": (scene, palette) => buildModuleFamily(scene, palette, "kinetic"),
-  "procedural.module.missile": (scene, palette) => buildModuleFamily(scene, palette, "missile"),
-  "procedural.module.shield": (scene, palette) => buildModuleFamily(scene, palette, "shield"),
-  "procedural.module.disruptor": (scene, palette) => buildModuleFamily(scene, palette, "disruptor"),
-  "procedural.module.repair": (scene, palette) => buildModuleFamily(scene, palette, "repair"),
-  "procedural.module.boost": (scene, palette) => buildModuleFamily(scene, palette, "boost"),
-  "procedural.module.utility": (scene, palette) => buildModuleFamily(scene, palette, "utility"),
 };
 
 /**
@@ -667,6 +536,7 @@ export class AssetRegistry {
   /** Debris parts per breakup model and scale, shared per scene like {@link modelMasters}. */
   private static readonly breakupSets = new WeakMap<Scene, Map<string, BreakupPart[]>>();
   private static readonly breakupLoads = new WeakMap<Scene, Map<string, Promise<void>>>();
+  private static readonly moduleModels = new WeakMap<Scene, Map<string, Promise<ModuleModel | null>>>();
   /** Heaviest hull levels this device never loads (`quality.scene.ships.skipLevels`). */
   private static readonly skippedLevels = new WeakMap<Scene, number>();
 
@@ -1045,6 +915,55 @@ export class AssetRegistry {
     return load;
   }
 
+  /** Load a fitted module's model once per scene. Null when the file is missing or broken; it never rejects. */
+  ensureModule(path: string): Promise<ModuleModel | null> {
+    const loads = AssetRegistry.sceneMap(AssetRegistry.moduleModels, this.scene);
+    const known = loads.get(path);
+    if (known) return known;
+    const load = importModel(this.scene, path)
+      .then(({ meshes, transformNodes }): ModuleModel => {
+        const nodes = [...meshes, ...transformNodes];
+        const head = nodes.find((node) => node.name === "head");
+        const pivot = head ? head.computeWorldMatrix(true).getTranslation() : Vector3.Zero();
+        const muzzles = transformNodes
+          .filter((node) => node.name.startsWith("muzzle."))
+          .map((node) => node.computeWorldMatrix(true).getTranslation().subtractInPlace(pivot));
+        const parts: ModulePart[] = [];
+        const placeholders = new Set<Material>();
+        for (const mesh of meshes) {
+          if (!(mesh instanceof Mesh) || mesh.getTotalVertices() === 0) continue;
+          const group = mesh.name.split("_")[0] as ModulePart["group"];
+          const world = mesh.computeWorldMatrix(true);
+          mesh.bakeTransformIntoVertices(
+            group === "head" ? world.multiply(Matrix.Translation(-pivot.x, -pivot.y, -pivot.z)) : world,
+          );
+          mesh.setParent(null);
+          mesh.position.setAll(0);
+          mesh.scaling.setAll(1);
+          mesh.rotationQuaternion = null;
+          mesh.rotation.setAll(0);
+          mesh.refreshBoundingInfo();
+          // The fourth channel of its vertex shading is unused; it does not make the module see-through.
+          mesh.hasVertexAlpha = false;
+          mesh.isPickable = false;
+          mesh.setEnabled(false);
+          parts.push({ group, materialName: mesh.material?.name ?? "", mesh });
+          if (mesh.material) placeholders.add(mesh.material);
+          mesh.material = null;
+        }
+        for (const node of nodes) if (!parts.some((part) => part.mesh === node) && !node.isDisposed()) node.dispose(true, false);
+        for (const material of placeholders) material.dispose();
+        return { parts, pivot, muzzles };
+      })
+      .catch((error: unknown) => {
+        log.warn(`module model load failed for "${path}": ${String(error)}`);
+        loads.delete(path);
+        return null;
+      });
+    loads.set(path, load);
+    return load;
+  }
+
   /** The hull's components if {@link ensureBreakup} has loaded them. */
   breakupParts(render: RenderRecipe): readonly BreakupPart[] | null {
     if (!render.breakup) return null;
@@ -1160,17 +1079,6 @@ export class AssetRegistry {
     const flat = master.material;
     const slots = flat instanceof MultiMaterial ? flat.subMaterials : [flat];
     return slots.filter((slot): slot is Material => slot !== null).map((slot) => slot.name);
-  }
-
-  /**
-   * Master mesh for a fitted/editor module. Authored render blocks use the same
-   * GLB-first rule as ships; older modules resolve to their family placeholder.
-   */
-  getModuleMaster(module: Pick<ModuleConfig, "family" | "render">, fallbackPalette: Palette = {}): Mesh {
-    const render = moduleRenderRecipe(module, fallbackPalette);
-    const master = this.loadedModel(render);
-    if (master) return master;
-    return this.getMesh(render.recipe, render.palette ?? fallbackPalette);
   }
 
   /**
@@ -1324,7 +1232,7 @@ export class AssetRegistry {
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    const builder = RECIPES[recipeId] ?? moduleFamilyRecipe(recipeId);
+    const builder = RECIPES[recipeId];
     if (!builder) {
       log.warn(`unknown render recipe "${recipeId}", falling back to a placeholder box`);
       const fallback = MeshBuilder.CreateBox(`master.placeholder.${recipeId}`, { size: 1 }, this.scene);

@@ -5,7 +5,8 @@ import { expect, test } from "@playwright/test";
  *
  * One test, one sequential journey through the whole client:
  *   guest login → lobby → hangar (fit a module, which IS the save) → lobby →
- *   practice match (raise the shield, shoot, quit from the settings) → lobby →
+ *   practice match (take the controls, raise the shield, shoot, quit from the
+ *   settings) → lobby →
  *   duel, seen through to its results → lobby.
  *
  * Everything is driven through real UI affordances and real player input. The
@@ -21,7 +22,7 @@ interface DebugSnapshot {
   phase: string;
   elapsed: number;
   /** Living ships only: a destroyed one is absent until it respawns. */
-  ships: { id: number; launchLocked?: boolean }[];
+  ships: { id: number; throttle: number; launchLocked?: boolean }[];
 }
 
 interface WireList<T> {
@@ -116,7 +117,7 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
 
   const hangar = page.locator(".hangar-panel");
   await expect(hangar).toBeVisible();
-  // The loadout deck (2026-08-22) shows both bays at once, one tile per socket.
+  // One tile per socket: the mounts on the hull, then the systems inside it.
   const weaponTiles = hangar.locator('.hangar-slot[data-kind="hardpoint"]');
   const internalTiles = hangar.locator('.hangar-slot[data-kind="internal"]');
   await expect(weaponTiles).not.toHaveCount(0);
@@ -139,9 +140,8 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   await nextShip.click();
   await expect(currentShipName).not.toHaveText(before ?? "");
 
-  // The arrows (and the swipe they mirror) are now the ONLY way to change hull,
-  // so walk the bay round to the heavy one — its stock fit carries the shield
-  // the match phase below toggles.
+  // Walk the bay round to the heavy one: its stock fit carries the shield the
+  // match phase below raises.
   for (let step = 0; step < 6; step++) {
     if (((await currentShipName.textContent()) ?? "").includes("BRAWLER")) break;
     await stepShip();
@@ -149,13 +149,11 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   await expect(currentShipName).toHaveText("BRAWLER");
 
   // Browsing is not choosing: making this hull the one you fly is a separate,
-  // explicit act, and it happens in ONE slot in the viewer's top-right corner.
-  // A fresh guest owns only the starter light hull (2026-08-08 shop), so that
-  // slot reads LOCKED and offers the purchase first — the buy step is real,
-  // only the cost is not. Buying it turns the same slot into "set as main".
-  await expect(stage.locator(".hangar-badge.locked")).toBeVisible();
-  await stage.getByRole("button", { name: /Buy/ }).click();
-  await stage.getByRole("button", { name: "★ Set as main" }).click();
+  // explicit act. A fresh guest owns only the starter light hull (2026-08-08
+  // shop), so the panel offers the purchase first — the buy step is real, only
+  // the cost is not. Once it is theirs, the stage offers to fly it.
+  await hangar.locator(".hangar-buy").click();
+  await stage.getByRole("button", { name: "★ Fly this ship" }).click();
   await expect(stage.locator(".hangar-badge.main")).toBeVisible();
 
   // ----------------------------------------------------------- 3. fit a slot
@@ -167,27 +165,28 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   const stockModule = (await slot.getAttribute("data-module")) ?? "";
   expect(stockModule).not.toBe("");
 
-  // Pressing a tile slides that socket's card sheet up over the SHIP — it lives
-  // in the stage half, not in the deck — and the sheet stays open across picks.
+  // Every mount is marked on the ship itself. Pressing its tile brings that mount
+  // up close, over the list of everything that fits it.
+  await expect(stage.locator(".hangar-mark")).toHaveCount(await weaponTiles.count());
   await slot.click();
-  const sheet = stage.locator(".hangar-sheet");
-  await expect(sheet).toBeVisible();
-  await expect(sheet.locator(".hangar-card-stat").first()).not.toBeEmpty();
+  const wholeShip = stage.locator(".hangar-whole");
+  await expect(wholeShip).toBeVisible();
+  await expect(hangar.locator(".hangar-card-stat").first()).not.toBeEmpty();
 
   // Empty the slot first: that makes "the slot gained `filled`" a real change.
-  await sheet.locator(".hangar-sheet-clear").click();
+  await hangar.locator(".hangar-remove").click();
   await expect(slot).not.toHaveClass(/\bfilled\b/);
-  await expect(slotLabel).toHaveText("EMPTY");
+  await expect(slotLabel).toHaveText("Empty");
 
-  const card = sheet.locator(`.hangar-card[data-module="${stockModule}"]`);
+  const card = hangar.locator(`.hangar-card[data-module="${stockModule}"]`);
   await expect(card).toBeEnabled();
   await card.click();
   await expect(card).toHaveClass(/\bfitted\b/);
   await expect(slot).toHaveAttribute("data-module", stockModule);
-  await expect(slotLabel).not.toHaveText("EMPTY");
+  await expect(slotLabel).not.toHaveText("Empty");
 
-  await sheet.locator(".hangar-sheet-done").click();
-  await expect(sheet).toBeHidden();
+  await wholeShip.click();
+  await expect(wholeShip).toBeHidden();
 
   // …and that WAS the save (owner 2026-08-22): a pilot has one loadout per hull
   // and fitting a module writes it, so there is nothing to name and no save
@@ -195,17 +194,16 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   // the one thing that would put an error line here.
   await expect(hangar.locator(".hangar-error")).toHaveCount(0);
 
-  // Only hardpoints get a HUD button, so theirs is the count the match is held
-  // to; the internal bay is always-on (2026-07-31).
+  // Only hardpoints carry something to press, so theirs is the count the match is
+  // held to; the internal bay is always-on (2026-07-31).
   const hangarWeaponSlots = await weaponTiles.count();
   expect(hangarWeaponSlots).toBeGreaterThan(0);
   await expect(internalTiles).toHaveCount(6); // five core internals + the auxiliary bay (2026-08-04 expansion)
 
-  // The power budget reads as pips plus "draw / capacity", and a stock fit is
-  // never over it.
-  await expect(hangar.locator(".hangar-pip.filled")).not.toHaveCount(0);
-  await expect(hangar.locator(".hangar-pip.over")).toHaveCount(0);
-  await expect(hangar.locator(".hangar-power-text")).toHaveText(/^\d+ \/ \d+$/);
+  // Under the ship is what the fit is worth, and a stock fit never asks for more
+  // power than there is.
+  await expect(stage.locator(".hangar-spec")).not.toHaveCount(0);
+  await expect(stage.locator(".hangar-over")).toHaveCount(0);
 
   // ------------------------------------------------------- 4. back to lobby
   await hangar.locator(".hangar-close").click();
@@ -240,13 +238,13 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   // may well shoot this ship down mid-check; here there is another one coming.
   await play("team deathmatch", "gamemode.practice-bots");
 
-  // The loadout left in the Hangar is the one flown (owner 2026-07-31). Since
-  // the starter-only defaults (2026-08-04), priced auxiliary sockets ship
-  // empty, so the HUD shows a button per FITTED hardpoint module — fewer than
-  // the hangar's socket count but never zero and never more than the sockets.
-  const moduleButtons = page.locator(".hud-modules .hud-module-btn");
+  // The loadout left in the Hangar is the one flown (owner 2026-07-31): every gun
+  // is behind FIRE, and what is pressed on its own has its own button.
+  const fire = page.locator('[data-hud-control="fire"]');
+  const moduleButtons = page.locator('.hud-modules [data-hud-control="module"]');
+  await expect(fire).toHaveCount(1);
   await expect(moduleButtons).not.toHaveCount(0);
-  expect(await moduleButtons.count()).toBeLessThanOrEqual(hangarWeaponSlots);
+  expect(await moduleButtons.count()).toBeLessThan(hangarWeaponSlots);
   await expect(page.locator(".hud-fps")).toHaveCount(0);
 
   // The selected mode resolves its authored default arena, rather
@@ -258,14 +256,13 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
 
   // ----------------------------------------------------- 6. work the controls
   // Weapons spawn ONLINE (2026-07-31) and the support modules spawn retracted,
-  // so the button row shows both states from the first frame.
-  await expect(moduleButtons.first()).toHaveClass(/state-active/);
+  // so the buttons show both states from the first frame.
+  await expect(fire).toHaveClass(/state-active/);
 
   // What the controls below achieve is recorded from what the SERVER says, not
   // from what the page has drawn: a software-rendered frame can take over ten
   // seconds, in which the bots can shoot a raised shield back down unseen.
-  const shieldModule = moduleButtons.filter({ hasText: "Shield" }).first();
-  await expect(shieldModule).toHaveClass(/state-retracted/);
+  await expect(moduleButtons.and(page.locator(".family-shield"))).toHaveClass(/state-retracted/);
   await page.evaluate(() => {
     const w = window as unknown as { __debug: DebugApi; __seen: Seen };
     const session = w.__debug.session!;
@@ -291,8 +288,13 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   /**
    * Draw frames until `goal` is reached, the ship is lost, or time runs out.
    * `flying` waits for a ship that takes orders: alive, and off its launch pad.
+   * `waiting`, `underWay` and `flatOut` are what those orders say: engines idle, at the
+   * three quarters every life starts with, or full ahead with FASTER greyed out.
    */
-  const pumpUntil = (goal: "flying" | keyof Seen, budgetMs: number): Promise<"done" | "lost" | "timeout"> =>
+  const pumpUntil = (
+    goal: "flying" | "waiting" | "underWay" | "flatOut" | keyof Seen,
+    budgetMs: number,
+  ): Promise<"done" | "lost" | "timeout"> =>
     page.evaluate(
       async ({ goal: wanted, budget }) => {
         const w = window as unknown as { __debug: DebugApi; __seen: Seen };
@@ -301,7 +303,16 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
           const session = w.__debug.session;
           const me = session?.curSnapshot.ships.find((ship) => ship.id === session.playerId);
           const flying = me !== undefined && !me.launchLocked;
-          if (wanted === "flying" ? flying : w.__seen[wanted] > 0) return "done";
+          const reached =
+            wanted === "flying" ? flying
+            : wanted === "waiting" ? flying && me.throttle === 0
+            : wanted === "underWay" ? flying && Math.abs(me.throttle - 0.75) < 0.01
+            : wanted === "flatOut"
+              ? flying &&
+                me.throttle > 0.99 &&
+                document.querySelector('[data-hud-control="faster"]')?.getAttribute("aria-disabled") === "true"
+            : w.__seen[wanted] > 0;
+          if (reached) return "done";
           if (wanted !== "flying" && !flying) return "lost";
           // Checked last, so news that came in during a long frame still counts.
           if (Date.now() >= until) return "timeout";
@@ -316,7 +327,11 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
    * purpose, so an attempt the bots cut short is made again with the next ship.
    * An attempt the ship SURVIVED without the effect is a failure, not a retry.
    */
-  const work = async (goal: keyof Seen, press: () => Promise<void>, release?: () => Promise<void>): Promise<void> => {
+  const work = async (
+    goal: Parameters<typeof pumpUntil>[0],
+    press: () => Promise<void>,
+    release?: () => Promise<void>,
+  ): Promise<void> => {
     let outcome = "lost";
     for (let attempt = 0; attempt < 6 && outcome === "lost"; attempt++) {
       expect(await pumpUntil("flying", 60_000), "never got a ship to fly").toBe("done");
@@ -327,15 +342,24 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
     expect(outcome, `the control had no effect (${goal})`).toBe("done");
   };
 
-  // A real tap on the shield button issues a `moduleToggle` order, and the
-  // module goes deploying → active. Found by name, not index: which hardpoint carries the
-  // shield depends on the hull the Hangar left selected.
-  await work("shieldUp", () => shieldModule.click());
+  // Until the pilot has the controls the ship waits. One click on the view takes
+  // them, and from there she flies forward by herself, at the speed the pilot sets.
+  const canvas = page.locator("#renderCanvas");
+  const invite = page.locator(".hud-invite");
+  await expect(invite).toBeVisible();
+  await work("waiting", async () => {});
+  await canvas.click();
+  await expect(invite).toBeHidden();
+  await work("underWay", async () => {});
+  await work("flatOut", () => page.keyboard.press("KeyW"));
+
+  // The key printed on the shield's dial raises it, deploying → active.
+  await expect(moduleButtons.first().locator(".key")).toHaveText("1");
+  await work("shieldUp", () => page.keyboard.press("Digit1"));
 
   // A real LMB press must make the SERVER fire this ship's guns. Judged by the
   // shots the room announces, not by hurting a bot: guns fire along the nose
   // with or without a lock, while a hit depends on how the fight is going.
-  const canvas = page.locator("#renderCanvas");
   const pointer = { pointerId: 77, pointerType: "mouse", button: 0 };
   expect(
     await page.evaluate(() => (window as unknown as { __seen: Seen }).__seen.shots),
@@ -347,7 +371,10 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
     () => canvas.dispatchEvent("pointerup", { ...pointer, buttons: 0 }),
   );
 
-  // Leaving mid-match is a route of its own: the gear, then Quit.
+  // Leaving mid-match is a route of its own: Escape gives the cursor back, then the
+  // gear, then Quit.
+  await page.keyboard.press("Escape");
+  await expect(invite).toBeVisible();
   await page.locator("[data-hud-settings]").click();
   await page.locator("[data-settings-quit]").click();
   await expect(lobby).toBeVisible();

@@ -100,7 +100,8 @@ describe("EntityView fitted module integration", () => {
     expect(mounts[1]!.position.asArray()).toEqual([-3, -2, -1]);
     expect(mounts[1]!.rotation.asArray()).toEqual([-0.3, -0.2, -0.1]);
     expect(mounts[1]!.scaling.asArray()).toEqual([0.8, 0.8, 0.8]);
-    expect(scene.meshes.filter((mesh) => mesh.name.startsWith("hpmesh."))).toHaveLength(2);
+    // This hull has no module style: its weapons are part of its own model.
+    expect(scene.meshes.filter((mesh) => mesh.name.startsWith("hpmesh."))).toHaveLength(0);
 
     view.dispose();
     expect(mounts.every((mount) => mount.isDisposed())).toBe(true);

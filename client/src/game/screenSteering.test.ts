@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { flightStep, seedUp, wrapAngle, type FlightParams, type SteerState } from "@space-arena/shared";
-import { RelativeSteerInput } from "./hud/RelativeSteerInput.js";
+import { SteerStick } from "./hud/SteerStick.js";
 import { resolveFlightHudLayout } from "./hud/flightHudLayout.js";
 import { chaseOffsetForFrame } from "./chaseCamera.js";
 
@@ -18,10 +18,9 @@ import { chaseOffsetForFrame } from "./chaseCamera.js";
  * and whether those two compose into "left is left" is not obvious from either
  * one alone.
  *
- * The chain driven below is the real one — a real {@link RelativeSteerInput}
- * taking real pointer events, its real `setShipPitch`, the real
- * `mapRelativeSteer` mapping inside it, the real `flightStep` integrator over
- * the real persisted frame, and the real {@link chaseOffsetForFrame} rig math
+ * The chain driven below is the real one — a real {@link SteerStick} taking real
+ * pointer events, the real `steerFromStick` mapping inside it, the real
+ * `flightStep` integrator over the real persisted frame, and the real {@link chaseOffsetForFrame} rig math
  * fed the SHIP'S OWN up — so a break anywhere between the pointer and the
  * screen shows up here.
  *
@@ -95,25 +94,12 @@ function screenRight(ship: SteerState): Vec3 {
   return normalize(cross(ship.up, forward));
 }
 
-function pointer(
-  type: string,
-  init: { id: number; x: number; y: number; movementX?: number; movementY?: number; button?: number },
-): Event {
-  const ev = new Event(type, { bubbles: true, cancelable: true });
-  Object.assign(ev, {
-    pointerId: init.id,
-    pointerType: "mouse",
-    button: init.button ?? 0,
-    clientX: init.x,
-    clientY: init.y,
-    movementX: init.movementX ?? 0,
-    movementY: init.movementY ?? 0,
-  });
-  return ev;
+function touch(type: string, x: number, y: number): PointerEvent {
+  return new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "touch", clientX: x, clientY: y });
 }
 
 /**
- * Hold a left (or right) drag at a sustained pitch and report how far the nose
+ * Hold the stick left (or right) at a sustained pitch and report how far the nose
  * moved along screen-right, summed PER TICK against that tick's own screen frame.
  * Negative is LEFT.
  *
@@ -126,7 +112,8 @@ function lateralScreenDelta(pitchDeg: number, dragX: number): number {
   const root = document.createElement("div");
   const canvas = document.createElement("canvas");
   document.body.append(canvas, root);
-  const steer = new RelativeSteerInput(root, canvas, resolveFlightHudLayout(undefined, { width: 800, height: 600 }));
+  const steer = new SteerStick(root, canvas, resolveFlightHudLayout(undefined, { width: 800, height: 600 }));
+  steer.setEnabled(true);
 
   const pitch = (pitchDeg * Math.PI) / 180;
   const ship: SteerState = {
@@ -137,10 +124,8 @@ function lateralScreenDelta(pitchDeg: number, dragX: number): number {
     up: seedUp(0.7, pitch),
   };
 
-  canvas.dispatchEvent(pointer("pointerdown", { id: 1, x: 400, y: 300, button: 2 }));
-  document.dispatchEvent(
-    pointer("pointermove", { id: 1, x: 400 + dragX, y: 300, movementX: dragX, movementY: 0 }),
-  );
+  canvas.dispatchEvent(touch("pointerdown", 200, 300));
+  canvas.dispatchEvent(touch("pointermove", 200 + dragX, 300));
 
   // A few ticks of held input — the axes are level-triggered, so this is exactly
   // what the sim would be integrating between decisions.

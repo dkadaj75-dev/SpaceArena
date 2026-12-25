@@ -1,116 +1,91 @@
 import { describe, expect, it } from "vitest";
-import {
-  FULL_VIEWPORT,
-  framingRadius,
-  isLandscape,
-  stageAspect,
-  stageViewport,
-  STAGE_FRACTION,
-} from "./hangarLayout.js";
+import { frameShip, hangarSplit, type CoveredEdges, type SeenPoint } from "./hangarLayout.js";
 
-describe("stageViewport (owner 2026-07-31 split hangar)", () => {
-  it("puts the stage in the TOP half in portrait (Babylon's origin is bottom-left)", () => {
-    expect(stageViewport(390, 844)).toEqual({ x: 0, y: 0.5, width: 1, height: 0.5 });
+const SCREENS = [[390, 844], [844, 390], [832, 384], [1280, 720], [1920, 1080], [2560, 1080]] as const;
+
+describe("hangarSplit", () => {
+  it("puts the ship on the left of a wide screen and on top of a tall one", () => {
+    const wide = hangarSplit(1280, 720);
+    expect(wide.landscape).toBe(true);
+    expect(wide.stage).toMatchObject({ x: 0, y: 0, height: 1 });
+    // Babylon measures a viewport from the BOTTOM, so the top part starts at the panel's height.
+    const tall = hangarSplit(390, 844);
+    expect(tall.landscape).toBe(false);
+    expect(tall.stage).toMatchObject({ x: 0, width: 1 });
+    expect(tall.stage.y).toBeCloseTo(tall.panelPx / 844, 9);
+    expect(tall.stage.y + tall.stage.height).toBeCloseTo(1, 9);
   });
 
-  it("puts the stage in the LEFT half in landscape", () => {
-    expect(stageViewport(844, 390)).toEqual({ x: 0, y: 0, width: 0.5, height: 1 });
-  });
-
-  it("treats a square viewport as portrait — the stacked layout is the safe default", () => {
-    expect(isLandscape(500, 500)).toBe(false);
-    expect(stageViewport(500, 500).height).toBe(0.5);
-  });
-
-  it("honours a custom split fraction and clamps a nonsense one", () => {
-    expect(stageViewport(844, 390, 0.6).width).toBeCloseTo(0.6, 9);
-    expect(stageViewport(390, 844, 0.6)).toEqual({ x: 0, y: 0.4, width: 1, height: 0.6 });
-    expect(stageViewport(844, 390, 5).width).toBe(1);
-    expect(stageViewport(844, 390, Number.NaN).width).toBe(STAGE_FRACTION);
-  });
-
-  it("gives the docked stats band the BOTTOM of the stage half, in both orientations", () => {
-    // Landscape 800x400 with a 40px band: the stage keeps the left half above it.
-    expect(stageViewport(800, 400, 0.5, 40)).toEqual({ x: 0, y: 0.1, width: 0.5, height: 0.9 });
-    // Portrait 400x800: the stage is the TOP half, so the band eats its lower edge.
-    expect(stageViewport(400, 800, 0.5, 80)).toEqual({ x: 0, y: 0.6, width: 1, height: 0.4 });
-  });
-
-  it("caps a runaway band so the hull always keeps a stage to be framed in", () => {
-    // A band claiming the entire screen may still only take 60% of the half.
-    const landscape = stageViewport(800, 400, 0.5, 4000);
-    expect(landscape.y).toBeCloseTo(0.6, 9);
-    expect(landscape.height).toBeCloseTo(0.4, 9);
-    const portrait = stageViewport(400, 800, 0.5, 4000);
-    expect(portrait.height).toBeCloseTo(0.5 * 0.4, 9);
-  });
-
-  it("ignores a nonsense or absent band — the pre-band split is the default", () => {
-    expect(stageViewport(800, 400, 0.5, 0)).toEqual(stageViewport(800, 400));
-    expect(stageViewport(800, 400, 0.5, -20)).toEqual(stageViewport(800, 400));
-    expect(stageViewport(800, 400, 0.5, Number.NaN)).toEqual(stageViewport(800, 400));
-  });
-
-  it("never overlaps the panel half: stage + panel exactly tile the screen", () => {
-    for (const [w, h] of [
-      [390, 844],
-      [844, 390],
-      [1280, 800],
-    ] as const) {
-      const r = stageViewport(w, h);
-      const along = isLandscape(w, h) ? r.width : r.height;
-      expect(along).toBeCloseTo(STAGE_FRACTION, 9);
-      expect(r.x + r.width).toBeLessThanOrEqual(1 + 1e-9);
-      expect(r.y + r.height).toBeLessThanOrEqual(1 + 1e-9);
+  it("leaves no gap and no overlap between the ship's window and the panel", () => {
+    for (const [w, h] of SCREENS) {
+      const { landscape, panelPx, stage } = hangarSplit(w, h);
+      const window = landscape ? stage.width * w : stage.height * h;
+      expect(window + panelPx).toBeCloseTo(landscape ? w : h, 6);
     }
   });
-});
 
-describe("stageAspect", () => {
-  it("is the aspect of the HALF the stage occupies, not the whole screen", () => {
-    // Portrait 390x844: stage is 390 x 422.
-    expect(stageAspect(390, 844)).toBeCloseTo(390 / 422, 6);
-    // Landscape 844x390: stage is 422 x 390.
-    expect(stageAspect(844, 390)).toBeCloseTo(422 / 390, 6);
+  it("gives the ship the larger part of every wide screen", () => {
+    for (const [w, h] of SCREENS) {
+      const split = hangarSplit(w, h);
+      if (split.landscape) expect(split.stage.width).toBeGreaterThan(0.6);
+      else expect(split.stage.height).toBeGreaterThan(0.4);
+    }
   });
 
-  it("measures the stage the band left behind, so a tall band cannot crop the hull", () => {
-    // 800x400 landscape, 40px band: the viewer is 400 x 360, not 400 x 400.
-    expect(stageAspect(800, 400, 0.5, 40)).toBeCloseTo(400 / 360, 6);
-    expect(stageAspect(800, 400, 0.5, 40)).toBeGreaterThan(stageAspect(800, 400));
-  });
-});
-
-describe("framingRadius", () => {
-  const FOV = 0.8; // radians, the rig's default ballpark
-
-  it("fits the hull on the VERTICAL axis when the stage is wide", () => {
-    // aspect ≥ 1 ⇒ height is the binding constraint ⇒ min(1, aspect) = 1.
-    const r = framingRadius(3, FOV, 1.5, 1);
-    expect(r).toBeCloseTo(3 / Math.tan(FOV / 2), 6);
-  });
-
-  it("pulls back further on a NARROW stage so a wide hull is not cropped", () => {
-    const wide = framingRadius(3, FOV, 1.5);
-    const narrow = framingRadius(3, FOV, 0.6);
-    expect(narrow).toBeGreaterThan(wide);
-    expect(narrow).toBeCloseTo(wide / 0.6, 6);
-  });
-
-  it("scales linearly with hull size and leaves margin air around it", () => {
-    expect(framingRadius(6, FOV, 1)).toBeCloseTo(2 * framingRadius(3, FOV, 1), 9);
-    expect(framingRadius(3, FOV, 1)).toBeGreaterThan(framingRadius(3, FOV, 1, 1));
-  });
-
-  it("never returns a degenerate distance for a degenerate hull or fov", () => {
-    expect(framingRadius(0, FOV, 1)).toBeGreaterThan(0);
-    expect(Number.isFinite(framingRadius(3, 0, 1))).toBe(true);
-    expect(Number.isFinite(framingRadius(3, FOV, 0))).toBe(true);
+  it("treats a square screen as a tall one, and survives an absurd one", () => {
+    expect(hangarSplit(500, 500).landscape).toBe(false);
+    expect(hangarSplit(0, 0).stage.height).toBeGreaterThan(0);
+    expect(hangarSplit(200, 100).stage.width).toBeGreaterThan(0.3);
   });
 });
 
-describe("FULL_VIEWPORT", () => {
-  it("is the whole canvas — what the camera is restored to on leaving the Hangar", () => {
-    expect(FULL_VIEWPORT).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+describe("frameShip", () => {
+  const FOV = 0.8;
+  const OPEN: CoveredEdges = { top: 0, bottom: 0, sides: 0 };
+  const READOUT: CoveredEdges = { top: 0.1, bottom: 0.25, sides: 0.05 };
+
+  const box = (right: number, up: number, ahead: number): SeenPoint[] =>
+    [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].map((c) => ({ right: a * right, up: b * up, ahead: c * ahead }))));
+
+  /** Where the corners land in the window, 0..1 from its top left, for the camera the frame describes. */
+  function drawn(corners: readonly SeenPoint[], aspect: number, frame: ReturnType<typeof frameShip>) {
+    const half = Math.tan(FOV / 2);
+    const x = corners.map((c) => 0.5 + (c.right - frame.right) / ((frame.radius + c.ahead) * half * aspect) / 2);
+    const y = corners.map((c) => 0.5 - (c.up - frame.up) / ((frame.radius + c.ahead) * half) / 2);
+    return { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
+  }
+
+  it("keeps every corner clear of what is drawn over the edges, and fills the rest", () => {
+    // A long thin ship, a wide flat one and a squarish one, in the three shapes of window there are.
+    for (const corners of [box(1, 0.6, 4), box(3, 0.5, 1.5), box(2, 1, 2)]) {
+      for (const aspect of [0.8, 1.11, 1.33]) {
+        const at = drawn(corners, aspect, frameShip(corners, FOV, aspect, READOUT, 0));
+        expect(at.top).toBeGreaterThan(0.1 - 0.01);
+        expect(at.bottom).toBeLessThan(0.75 + 0.01);
+        expect(at.left).toBeGreaterThan(0.05 - 0.01);
+        expect(at.right).toBeLessThan(0.95 + 0.01);
+        expect(Math.max((at.right - at.left) / 0.9, (at.bottom - at.top) / 0.65)).toBeGreaterThan(0.95);
+      }
+    }
+  });
+
+  it("looks at the middle when nothing covers the window", () => {
+    const { right, up } = frameShip(box(2, 1, 2), FOV, 1, OPEN, 0);
+    expect(right).toBeCloseTo(0, 6);
+    expect(up).toBeCloseTo(0, 6);
+  });
+
+  it("puts a ship seen at an angle in the middle of the free part, with room to spare", () => {
+    // Nose near and to the right, tail far and to the left: the way the hangar shows one.
+    const corners = box(1, 0.5, 3).map((c) => ({ right: c.right - c.ahead * 0.5, up: c.up + c.ahead * 0.3, ahead: c.ahead }));
+    const at = drawn(corners, 1.11, frameShip(corners, FOV, 1.11, READOUT, 20));
+    expect((at.left + at.right) / 2).toBeCloseTo(0.5, 3);
+    expect((at.top + at.bottom) / 2).toBeCloseTo((0.1 + 0.75) / 2, 3);
+  });
+
+  it("stays back when told to, and never goes inside the box", () => {
+    expect(frameShip(box(1, 1, 1), FOV, 1, OPEN, 50).radius).toBe(50);
+    expect(frameShip(box(0.01, 0.01, 5), FOV, 1, OPEN, 0).radius).toBeGreaterThan(5);
+    expect(frameShip(box(0, 0, 0), FOV, 0, OPEN, 0).radius).toBeGreaterThan(0);
   });
 });

@@ -1,14 +1,18 @@
-import { TransformNode, Vector3, type InstancedMesh, type Mesh } from "@babylonjs/core";
-import { moduleSchema, type ModuleConfig } from "@space-arena/shared";
+import { TransformNode, Vector3 } from "@babylonjs/core";
+import { moduleModelPath, moduleSchema, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
 import type { EditorHost, EditorPanel } from "./EditorShell.js";
 import { SchemaFormGen } from "./SchemaFormGen.js";
 import { saveConfig } from "./saveConfig.js";
 import { applicationNotice } from "./applicationScope.js";
 import { moduleIconId, moduleIconSvg } from "../game/hud/moduleIcons.js";
-import { AssetRegistry, moduleRenderRecipe } from "../core/AssetRegistry.js";
+import { AssetRegistry } from "../core/AssetRegistry.js";
+import { headMotionOf, ModuleMount } from "../game/moduleMount.js";
 import { EditorStage } from "./EditorStage.js";
 import { FieldFilter, filterTree } from "./fieldFilter.js";
 import "./ModuleEditor.css";
+
+/** Room between two previewed modules, in world units (a large one is half as wide). */
+const PREVIEW_SPACING = 1;
 
 /** First free `module.custom-N` id shared by New and Duplicate. */
 export function nextModuleId(existing: readonly string[]): string {
@@ -29,7 +33,7 @@ export class ModuleEditor implements EditorPanel {
   private readonly previewRoot: TransformNode;
   private readonly assets: AssetRegistry;
   private readonly stage: EditorStage;
-  private previewMesh: InstancedMesh | null = null;
+  private readonly previews: ModuleMount[] = [];
   private previewRevision = 0;
   private pendingModelApply: Promise<void> | null = null;
   private readonly previewStatus = document.createElement("div");
@@ -136,33 +140,38 @@ export class ModuleEditor implements EditorPanel {
     this.iconPreview.innerHTML = moduleIconSvg(id);
   }
 
-  /**
-   * Swap the staged module immediately. The recipe stays visible while a GLB
-   * loads, and the revision guard prevents an older path from winning a race.
-   */
+  /** Stage the module on every kind of hull at once: one model per ship style, side by side. */
   private applyPreview(config: ModuleConfig): void {
     const revision = ++this.previewRevision;
-    const render = moduleRenderRecipe(config);
-    this.showPreviewMaster(
-      this.assets.getModuleMaster(config),
-      config,
-      render.model ? `loading ${render.model}` : `placeholder ${render.recipe}`,
-    );
-    if (!render.model) {
-      this.pendingModelApply = null;
-      return;
+    this.clearPreview();
+    const styles = new Map<string, ShipConfig>();
+    for (const ship of this.host.configService.getAll<ShipConfig>("ship")) {
+      const style = ship.render.moduleStyle;
+      if (style && !styles.has(style) && config.render) styles.set(style, ship);
     }
+    const hulls = [...styles.values()];
+    this.previewStatus.textContent = config.render
+      ? `3D preview: ${hulls.length ? `loading ${config.render.model}` : "no ship has a module style"}`
+      : "3D preview: none, this module sits inside the hull";
+    this.previewStatus.dataset.previewKind = config.render ? "loading" : "none";
+    this.focusCamera(hulls.length);
 
-    const pending = this.assets.ensureModel(render).then((master) => {
-      if (revision !== this.previewRevision || config.id !== this.selectedId) return;
-      if (!master) {
-        this.previewStatus.textContent = `3D preview: fallback ${render.recipe}`;
-        this.previewStatus.dataset.previewKind = "fallback";
-        this.report(`${config.id}: model "${render.model}" failed to load — check the path (content-relative).`);
-        return;
-      }
-      this.showPreviewMaster(master, config, `GLB ${render.model}`);
-      this.report(null);
+    const pending = Promise.all(hulls.map(async (ship, i) => {
+      const path = moduleModelPath(ship, "hardpoint", config)!;
+      await this.assets.ensureModel(ship.render);
+      if (revision !== this.previewRevision) return null;
+      const node = new TransformNode(`modulePreview.${ship.render.moduleStyle}`, this.host.scene);
+      node.parent = this.previewRoot;
+      node.position.x = (i - (hulls.length - 1) / 2) * PREVIEW_SPACING;
+      const mount = new ModuleMount(this.assets, node, this.assets.getShipMaster(ship.render), path, headMotionOf(config), node.name);
+      this.previews.push(mount);
+      return (await mount.ready) ? null : path;
+    })).then((results) => {
+      if (revision !== this.previewRevision || hulls.length === 0) return;
+      const missing = results.filter((path): path is string => path !== null);
+      this.previewStatus.textContent = missing.length ? `3D preview: missing ${missing.join(", ")}` : `3D preview: ${config.render!.model}`;
+      this.previewStatus.dataset.previewKind = missing.length ? "missing" : "model";
+      this.report(missing.length ? `${config.id}: "${missing[0]}" failed to load — check the path (content-relative).` : null);
     });
     this.pendingModelApply = pending;
     void pending.finally(() => {
@@ -170,22 +179,16 @@ export class ModuleEditor implements EditorPanel {
     });
   }
 
-  private showPreviewMaster(master: Mesh, config: ModuleConfig, label: string): void {
-    this.previewMesh?.dispose();
-    const mesh = master.createInstance(`modulePreview.${config.id}`);
-    mesh.parent = this.previewRoot;
-    mesh.position.setAll(0);
-    mesh.rotation.setAll(0);
-    mesh.scaling.setAll(1);
-    mesh.isPickable = false;
-    this.previewMesh = mesh;
-    this.previewStatus.textContent = `3D preview: ${label}`;
-    this.previewStatus.dataset.previewKind = label.startsWith("GLB ") ? "model" : "placeholder";
-    this.focusCamera(mesh);
+  private clearPreview(): void {
+    for (const mount of this.previews) {
+      mount.dispose();
+      mount.socket.dispose();
+    }
+    this.previews.length = 0;
   }
 
-  /** Frame the module itself in the shell's shared orbitable editor stage. */
-  private focusCamera(mesh: InstancedMesh): void {
+  /** Frame the row of modules in the shell's shared orbitable editor stage. */
+  private focusCamera(count: number): void {
     const camera = this.host.scene.activeCamera as unknown as {
       setTarget?: (target: Vector3) => void;
       radius?: number;
@@ -193,8 +196,7 @@ export class ModuleEditor implements EditorPanel {
     };
     camera?.setTarget?.(Vector3.Zero());
     if (camera && typeof camera.radius === "number") {
-      mesh.computeWorldMatrix(true);
-      camera.radius = Math.max(2.5, mesh.getBoundingInfo().boundingSphere.radiusWorld * 4);
+      camera.radius = Math.max(1.6, count * PREVIEW_SPACING);
       camera.beta = 1.1;
     }
   }
@@ -230,8 +232,7 @@ export class ModuleEditor implements EditorPanel {
   dispose(): void {
     this.search.dispose();
     this.previewRevision++;
-    this.previewMesh?.dispose();
-    this.previewMesh = null;
+    this.clearPreview();
     this.previewRoot.dispose(false, true);
     this.assets.dispose();
     this.stage.dispose();

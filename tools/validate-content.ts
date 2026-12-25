@@ -14,11 +14,14 @@ import path from "node:path";
 import {
   CONFIG_TYPES,
   ConfigService,
+  moduleModelPath,
+  modulePicturePath,
   rockTextureSet,
   shipEmissiveGap,
   type AnyConfig,
   type ConfigError,
   type CosmeticConfig,
+  type ModuleConfig,
   type ShipConfig,
   type ThemeConfig,
 } from "@space-arena/shared";
@@ -187,6 +190,8 @@ const ASSET_PATH_KEYS = new Set([
   "emissive",
   // A hull's legs, shown on the hangar's pedestal only (`ship.render.landingGear`).
   "landingGear",
+  // A module's picture on its hangar card (`module.render.picture`).
+  "picture",
 ]);
 
 /**
@@ -261,6 +266,24 @@ function rockTextureConventionRefs(): string[] {
   return refs;
 }
 
+/** Every module model and picture the ships can show: each `{style}` path once per style, plus the cover plates. */
+function moduleKitPaths(service: ConfigService): DeclaredPath[] {
+  const styles = new Set(service.getAll<ShipConfig>("ship").flatMap((ship) => ship.render.moduleStyle ?? []));
+  return [...styles].flatMap((moduleStyle) => {
+    const ship = { render: { recipe: "", moduleStyle } };
+    const paths: DeclaredPath[] = [
+      { configId: `moduleStyle "${moduleStyle}"`, jsonPath: "render.moduleStyle", relPath: moduleModelPath(ship, "hardpoint", null)! },
+    ];
+    for (const module of service.getAll<ModuleConfig>("module")) {
+      if (!module.render) continue;
+      const picture = modulePicturePath(ship, module);
+      paths.push({ configId: module.id, jsonPath: "render.model", relPath: moduleModelPath(ship, "hardpoint", module)! });
+      if (picture) paths.push({ configId: module.id, jsonPath: "render.picture", relPath: picture });
+    }
+    return paths;
+  });
+}
+
 /** Every file under `dir` whose extension is in {@link SWEEP_EXTENSIONS}, skipping {@link EXCLUDED_DIR_NAMES}. */
 async function walkBinaries(dir: string, out: string[]): Promise<void> {
   let entries;
@@ -303,6 +326,7 @@ async function sweepContentPack(service: ConfigService): Promise<SweepResult> {
   for (const type of CONFIG_TYPES) {
     for (const config of service.getAll<AnyConfig>(type)) collectModelTextureRefs(config, roots);
   }
+  for (const { relPath } of moduleKitPaths(service)) roots.add(relPath);
 
   // 2. Transitive closure: every GLB root pulls in its own `images[].uri`,
   // resolved relative to the GLB's OWN directory — a prop GLB and the
@@ -485,8 +509,8 @@ async function resolveExactCase(relPath: string): Promise<PathCheck> {
   return actual === segments.join("/") ? { kind: "ok" } : { kind: "case", onDisk: actual };
 }
 
-/** One content-relative image path a config writes down, and where it wrote it. */
-interface DeclaredTexturePath {
+/** One content-relative path a config writes down, and where it wrote it. */
+interface DeclaredPath {
   /** The config that declares it. */
   readonly configId: string;
   /** JSON path within that config, e.g. `textures.body`. */
@@ -500,8 +524,8 @@ interface DeclaredTexturePath {
  * `ship.skin.emissiveTexture`. All three are `contentImagePath` — relative to
  * content/, never prefixed — so one resolver serves all of them.
  */
-function declaredSkinTexturePaths(service: ConfigService): DeclaredTexturePath[] {
-  const declared: DeclaredTexturePath[] = [];
+function declaredSkinTexturePaths(service: ConfigService): DeclaredPath[] {
+  const declared: DeclaredPath[] = [];
   for (const cosmetic of service.getAll<CosmeticConfig>("cosmetic")) {
     for (const [element, relPath] of Object.entries(cosmetic.textures ?? {})) {
       if (typeof relPath === "string" && relPath.length > 0) {
@@ -524,9 +548,9 @@ function declaredSkinTexturePaths(service: ConfigService): DeclaredTexturePath[]
  * ConfigService indexes configs by id and never exposes which file each one
  * came from. The id is the honest answer, and it is one grep from the file.
  */
-async function skinTextureErrors(service: ConfigService): Promise<ConfigError[]> {
+async function declaredPathErrors(service: ConfigService): Promise<ConfigError[]> {
   const errors: ConfigError[] = [];
-  for (const { configId, jsonPath, relPath } of declaredSkinTexturePaths(service)) {
+  for (const { configId, jsonPath, relPath } of [...declaredSkinTexturePaths(service), ...moduleKitPaths(service)]) {
     const check = await resolveExactCase(relPath);
     if (check.kind === "ok") continue;
     errors.push({
@@ -536,8 +560,10 @@ async function skinTextureErrors(service: ConfigService): Promise<ConfigError[]>
         check.kind === "case"
           ? `case mismatch: declares "${relPath}", but the file on disk is "${check.onDisk}". ` +
             `Windows resolves both; the deployed pack is served from Linux and resolves only the second.`
-          : `missing file: content/${relPath} does not exist. Paint the image, or drop this entry ` +
-            `until it does — an element no config declares simply keeps the look the GLB shipped with.`,
+          : relPath.startsWith("modules/")
+            ? `missing file: content/${relPath} does not exist. Build it with tools/module-kit.`
+            : `missing file: content/${relPath} does not exist. Paint the image, or drop this entry ` +
+              `until it does — an element no config declares simply keeps the look the GLB shipped with.`,
     });
   }
   return errors;
@@ -569,12 +595,13 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Every skin-texture path a config WRITES DOWN has to name a real file, with
-  // exact case. Hard, for the same reason the tuning count is: a dangling path
-  // is not authoring traffic, it is a 404 in every match that equips the skin.
-  const textureErrors = await skinTextureErrors(service);
-  if (textureErrors.length > 0) {
-    printErrors(textureErrors);
+  // Every skin-texture and module path a config WRITES DOWN has to name a real
+  // file, with exact case. Hard, for the same reason the tuning count is: a
+  // dangling path is not authoring traffic, it is a 404 in every match that
+  // equips the skin or fits the module.
+  const pathErrors = await declaredPathErrors(service);
+  if (pathErrors.length > 0) {
+    printErrors(pathErrors);
     console.error("validate:content FAILED");
     process.exit(1);
   }

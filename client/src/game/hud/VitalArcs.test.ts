@@ -77,6 +77,22 @@ describe("centre vital arcs", () => {
     arcs.dispose();
   });
 
+  it("has no shield arc on a ship without a shield, rather than one stuck at 0%", () => {
+    const root = document.createElement("div");
+    const arcs = new VitalArcs(root, configs, 1);
+    const container = root.querySelector<HTMLElement>(".hud-vital-arcs")!;
+    arcs.update(snapshot);
+    expect(container.classList).not.toContain("no-shield");
+    // Shot down is still 0% of a shield.
+    const [ship] = snapshot.ships;
+    const down = { ...ship!.modules[0]!, shieldPool: 0, energy: 0 };
+    arcs.update({ ...snapshot, ships: [{ ...ship!, modules: [down] }] });
+    expect(container.classList).not.toContain("no-shield");
+    arcs.update({ ...snapshot, ships: [{ ...ship!, modules: [] }] });
+    expect(container.classList).toContain("no-shield");
+    arcs.dispose();
+  });
+
   /**
    * Owner 2026-08-22: the two arcs must sit FURTHER APART and stop being
    * semicircles ("more like a third or a fourth of a circle"). Both are theme

@@ -308,9 +308,9 @@ export function collectReferences(config: AnyConfig): ConfigRef[] {
     }
     case "theme": {
       for (const [path, blocked] of [
-        ["hud.flight.fire.blockedNotification", config.hud?.flight?.fire?.blockedNotification],
-        ["hud.portrait.flight.fire.blockedNotification", config.hud?.portrait?.flight?.fire?.blockedNotification],
-        ["hud.landscape.flight.fire.blockedNotification", config.hud?.landscape?.flight?.fire?.blockedNotification],
+        ["hud.flight.reticle.blockedNotification", config.hud?.flight?.reticle?.blockedNotification],
+        ["hud.portrait.flight.reticle.blockedNotification", config.hud?.portrait?.flight?.reticle?.blockedNotification],
+        ["hud.landscape.flight.reticle.blockedNotification", config.hud?.landscape?.flight?.reticle?.blockedNotification],
       ] as const) {
         if (blocked) refs.push({ path, id: blocked, expects: "notification" });
       }

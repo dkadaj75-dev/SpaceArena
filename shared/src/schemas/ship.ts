@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { baseShape } from "./base.js";
 import { collider, renderRecipe, resists, shipCombat } from "./common.js";
+import type { ModuleConfig } from "./module.js";
 import { shipSkinWiring } from "./skin.js";
 import {
   hardpointSocket,
@@ -198,6 +199,28 @@ export function shipPrice(ship: Pick<ShipConfig, "price">): number {
  */
 export function hardpointsOf(ship: ShipConfig): FittableSocket[] {
   return ship.sockets.filter((s): s is FittableSocket => s.kind === "hardpoint" || s.kind === "internal");
+}
+
+/**
+ * The 3D model on one of a ship's sockets: the fitted module in this hull's own
+ * style, or the style's cover plate when nothing is fitted. Null for whatever
+ * sits inside the hull, and on a hull whose weapons are part of its own model.
+ */
+export function moduleModelPath(
+  ship: Pick<ShipConfig, "render">,
+  socketKind: FittableSocket["kind"],
+  module: Pick<ModuleConfig, "render"> | null | undefined,
+): string | null {
+  const style = ship.render.moduleStyle;
+  if (!style || socketKind !== "hardpoint") return null;
+  if (!module) return `modules/models/${style}/empty.glb`;
+  return module.render?.model.replace("{style}", style) ?? null;
+}
+
+/** Picture of a module as this hull wears it, for its card in the hangar. Null when it has none. */
+export function modulePicturePath(ship: Pick<ShipConfig, "render">, module: Pick<ModuleConfig, "render">): string | null {
+  const style = ship.render.moduleStyle;
+  return (style && module.render?.picture?.replace("{style}", style)) || null;
 }
 
 /** Only the weapon/shield sockets, in fitted-slot order. */

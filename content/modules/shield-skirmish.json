@@ -35,6 +35,10 @@
     "shortName": "Skirmish",
     "label": "Skirmish Shield"
   },
+  "render": {
+    "model": "modules/models/{style}/shield-skirmish.glb",
+    "picture": "modules/pictures/{style}/shield-skirmish.webp"
+  },
   "price": 650,
   "requiresLevel": 2
 }

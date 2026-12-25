@@ -30,7 +30,7 @@ import { transition } from "./ModuleSystem.js";
  * charge-up, `retractTime` its cool-off animation, and the module's own
  * `cycleTimer` (unused by anything without a `fire` block, exactly as the
  * countermeasure pod's is) carries the cooldown, which is ALREADY replicated and
- * already drawn as a ring by `ModuleButtons`. Nothing new travels on the wire
+ * already drawn as a ring by `FlightButtons`. Nothing new travels on the wire
  * for the cooldown at all.
  *
  * The auto-retract at the end is what makes one tap one pulse: leaving the

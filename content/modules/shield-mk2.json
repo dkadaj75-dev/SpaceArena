@@ -35,6 +35,10 @@
     "shortName": "Shield Mk2",
     "label": "Shield II"
   },
+  "render": {
+    "model": "modules/models/{style}/shield-mk2.glb",
+    "picture": "modules/pictures/{style}/shield-mk2.webp"
+  },
   "price": 500,
   "requiresLevel": 3
 }

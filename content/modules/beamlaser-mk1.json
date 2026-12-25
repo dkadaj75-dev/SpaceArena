@@ -29,6 +29,10 @@
     "shortName": "Beam Mk1",
     "label": "Beam"
   },
+  "render": {
+    "model": "modules/models/{style}/beamlaser-mk1.glb",
+    "picture": "modules/pictures/{style}/beamlaser-mk1.webp"
+  },
   "price": 0,
   "requiresLevel": 1
 }

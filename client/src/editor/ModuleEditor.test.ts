@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InstancedMesh, MeshBuilder, NullEngine, Scene } from "@babylonjs/core";
-import type { ConfigService, ModuleConfig } from "@space-arena/shared";
+import { MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
+import type { ConfigService, ModuleConfig, ShipConfig } from "@space-arena/shared";
 import type { EditorHost } from "./EditorShell.js";
 import { ModuleEditor, nextModuleId } from "./ModuleEditor.js";
 import { AssetRegistry } from "../core/AssetRegistry.js";
@@ -33,7 +33,7 @@ function moduleConfig(over: Partial<ModuleConfig> = {}): ModuleConfig {
   };
 }
 
-function fakeHost(modules: ModuleConfig[]): {
+function fakeHost(modules: ModuleConfig[], ships: ShipConfig[] = []): {
   host: EditorHost;
   replace: ReturnType<typeof vi.fn>;
 } {
@@ -44,7 +44,7 @@ function fakeHost(modules: ModuleConfig[]): {
     return { ok: true as const, errors: [] };
   });
   const configService = {
-    getAll: vi.fn((type: string) => type === "module" ? modules : []),
+    getAll: vi.fn((type: string) => type === "module" ? modules : type === "ship" ? ships : []),
     replace,
   } as unknown as ConfigService;
   const engine = new NullEngine();
@@ -108,7 +108,7 @@ describe("ModuleEditor", () => {
     expect(panel.element.querySelector('[name="price"]')).not.toBeNull();
     expect(panel.element.querySelector('[name="requiresLevel"]')).not.toBeNull();
     expect(panel.element.querySelector<HTMLElement>(".ed-module-icon-preview")!.dataset.iconId).toBe("laser");
-    expect(panel.element.querySelector<HTMLElement>(".ed-module-preview-status")!.dataset.previewKind).toBe("placeholder");
+    expect(panel.element.querySelector<HTMLElement>(".ed-module-preview-status")!.dataset.previewKind).toBe("none");
     panel.dispose();
   });
 
@@ -158,29 +158,28 @@ describe("ModuleEditor", () => {
     panel.dispose();
   });
 
-  it("shows the recipe immediately, then swaps to the ensured GLB master", async () => {
-    const config = moduleConfig({
-      render: {
-        recipe: "procedural.module.laser",
-        model: "modules/laser.glb",
-        modelScale: 1.2,
-        modelRotationY: 0.4,
-      },
-    });
-    const { host } = fakeHost([config]);
-    const modelMaster = MeshBuilder.CreateBox("master.model.modules/laser.glb", { size: 1 }, host.scene);
-    modelMaster.setEnabled(false);
-    vi.spyOn(AssetRegistry.prototype, "ensureModel").mockResolvedValue(modelMaster);
+  it("stages a module once per ship style, and says which file is missing", async () => {
+    const ship = (id: string, moduleStyle?: string): ShipConfig => ({ id, render: { recipe: "procedural.arrowhead", moduleStyle } }) as unknown as ShipConfig;
+    const config = moduleConfig({ render: { model: "modules/{style}/laser.glb" } });
+    const { host } = fakeHost([config], [ship("ship.a", "sleek"), ship("ship.b", "sleek"), ship("ship.c", "spiky"), ship("ship.boss")]);
+    const hull = MeshBuilder.CreateBox("hull", { size: 1 }, host.scene);
+    hull.material = new StandardMaterial("SKIN", host.scene);
+    vi.spyOn(AssetRegistry.prototype, "ensureModel").mockResolvedValue(hull);
+    vi.spyOn(AssetRegistry.prototype, "getShipMaster").mockReturnValue(hull);
+    const mesh = MeshBuilder.CreateBox("base", { size: 1 }, host.scene);
+    const load = vi.spyOn(AssetRegistry.prototype, "ensureModule").mockImplementation(async (path) =>
+      path.includes("spiky") ? null : { parts: [{ group: "base", materialName: "SKIN", mesh }], pivot: Vector3.Zero(), muzzles: [] });
+    const report = vi.fn();
 
-    const panel = new ModuleEditor(host, vi.fn());
-    expect(panel.element.querySelector<HTMLElement>(".ed-module-preview-status")!.textContent).toContain("loading modules/laser.glb");
-    await vi.waitFor(() =>
-      expect(panel.element.querySelector<HTMLElement>(".ed-module-preview-status")!.dataset.previewKind).toBe("model"),
-    );
-    const preview = host.scene.getMeshByName(`modulePreview.${config.id}`);
-    expect(preview).toBeInstanceOf(InstancedMesh);
-    expect((preview as InstancedMesh).sourceMesh).toBe(modelMaster);
+    const panel = new ModuleEditor(host, report);
+    const status = panel.element.querySelector<HTMLElement>(".ed-module-preview-status")!;
+    expect(status.dataset.previewKind).toBe("loading");
+    await vi.waitFor(() => expect(status.dataset.previewKind).toBe("missing"));
+    expect(load.mock.calls.map(([path]) => path)).toEqual(["modules/sleek/laser.glb", "modules/spiky/laser.glb"]);
+    expect(report).toHaveBeenLastCalledWith(expect.stringContaining("modules/spiky/laser.glb"));
+    expect(host.scene.getMeshByName("modulePreview.sleek.base")).not.toBeNull();
     panel.dispose();
+    expect(host.scene.getMeshByName("modulePreview.sleek.base")).toBeNull();
   });
 });
 

@@ -50,12 +50,10 @@ export function deployProgressFor(
   );
 }
 
-/** Local-space pose of a hardpoint mesh for a given sweep position. */
+/** Pose of a module's turning head for a given sweep position. */
 export interface HardpointPose {
-  /** Uniform scale applied to the socket node (0 hides the module entirely). */
-  scale: number;
-  /** Offset along the socket's local +Y — the turret rising out of the hull. */
-  extend: number;
+  /** How far the head sits below its working height, along the socket's local Y. */
+  drop: number;
   /** Residual spin (radians) around the socket's local Y, unwound as it settles. */
   spinRad: number;
 }
@@ -65,19 +63,15 @@ const DEG_TO_RAD = Math.PI / 180;
 /**
  * Pose for a sweep position.
  *
- * `scale` uses a back-ease so a deploying turret punches slightly past full
- * size before settling (`overshoot`; 0 gives a plain ease-out cubic). Both
- * endpoints are exact — `pose(0).scale === 0` and `pose(1).scale === 1` — so a
- * stowed module is fully hidden and a live one is never left mid-tween.
+ * The rise uses a back-ease, so a deploying head lifts slightly past its working
+ * height before settling (`overshoot`; 0 gives a plain ease-out cubic). Both
+ * endpoints are exact: sunk by the whole `extendDistance`, then not at all.
  */
 export function hardpointPose(progress: number, settings: DeploySettings): HardpointPose {
   const p = clamp01(progress);
-  // Endpoints are snapped, not eased: floating-point dust at p=0 would leave a
-  // "hidden" module at a sliver of scale instead of gone.
-  const scale = p <= 0 ? 0 : p >= 1 ? 1 : Math.max(0, easeOutBack(p, settings.overshoot));
+  const risen = p <= 0 ? 0 : p >= 1 ? 1 : easeOutBack(p, settings.overshoot);
   return {
-    scale,
-    extend: settings.extendDistance * p,
+    drop: settings.extendDistance * (1 - risen),
     spinRad: settings.spinDegrees * DEG_TO_RAD * (1 - p),
   };
 }

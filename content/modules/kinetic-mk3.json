@@ -36,6 +36,10 @@
     "shortName": "Cannon Mk2",
     "label": "Autocannon II"
   },
+  "render": {
+    "model": "modules/models/{style}/kinetic-mk3.glb",
+    "picture": "modules/pictures/{style}/kinetic-mk3.webp"
+  },
   "price": 1050,
   "requiresLevel": 4
 }

@@ -34,7 +34,7 @@ interface ArrowSlot {
  * along the screen's left or right edge; in a bubble it can be above, below or
  * straight behind, and a pilot with no cue simply loses it.
  *
- * Same shape as {@link import("./ModuleButtons.js").ModuleButtons}: it owns its
+ * Same shape as {@link import("./LockReticle.js").LockReticle}: it owns its
  * DOM, is tagged {@link HUD_CONTROL_ATTR}, takes every dimension from the
  * resolved theme layout, and only touches the DOM when a value actually changed.
  *

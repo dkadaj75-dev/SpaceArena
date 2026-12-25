@@ -10,7 +10,6 @@ import type {
 import { createLogger } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
 import { findShip } from "../snapshotLookup.js";
-import { ModuleButtons } from "./ModuleButtons.js";
 import { VitalArcs } from "./VitalArcs.js";
 import { Minimap } from "./Minimap.js";
 import { NotificationCenter } from "./Notifications.js";
@@ -24,7 +23,7 @@ import { ResultsOverlay, type MatchRewards, type ResultsCallbacks } from "./Resu
 import { injectHudStyle } from "./hudStyle.js";
 import { Haptics } from "./Haptics.js";
 import { hudCssVars, resolveHudLayout, type HudLayout } from "./hudLayout.js";
-import { FlightControls, type FlightHudBinding } from "./FlightControls.js";
+import { FlightControls, type ControlSettings, type FlightHudBinding } from "./FlightControls.js";
 import { flightCssVars, resolveFlightHudLayout, type FlightHudLayout } from "./flightHudLayout.js";
 import { HUD_CONTROL_ATTR } from "../inputGuards.js";
 import { BoundaryWarningLatch } from "../../core/boundaryProximity.js";
@@ -79,9 +78,8 @@ export interface HudOptions {
   /** Offline Tutorial: the results screen shows no reward animation (5.8). */
   offline?: boolean;
   /**
-   * Flight controls (FLIGHT.md §4). Present ⇒ the HUD mounts the joystick,
-   * throttle lever, weapon triggers and lock reticle and starts emitting `flight`
-   * orders. Absent ⇒ no flight HUD at all, which is what tests and any non-match
+   * Flight controls (FLIGHT.md §4). Present ⇒ the HUD mounts the steering, the
+   * buttons and the lock reticle and starts emitting `flight` orders. Absent ⇒ no flight HUD at all, which is what tests and any non-match
    * mounting want — the 3D bindings (projection, camera geometry) are the only
    * thing the HUD cannot supply for itself.
    */
@@ -97,7 +95,6 @@ export interface HudOptions {
  * per-frame allocation or unconditional `textContent`/style writes.
  */
 export class Hud {
-  private readonly moduleButtons: ModuleButtons;
   private readonly vitalArcs: VitalArcs;
   private readonly minimap: Minimap;
   private readonly notifications: NotificationCenter;
@@ -160,9 +157,8 @@ export class Hud {
 
     this.minimap = new Minimap(this.root, configs, bus, session);
     this.vitalArcs = new VitalArcs(this.root, configs, playerId);
-    this.moduleButtons = new ModuleButtons(this.root, configs, bus, session, playerId);
     this.notifications = new NotificationCenter(this.root, configs);
-    this.damageFx = new DamageFeedback(this.root, playerId);
+    this.damageFx = new DamageFeedback(this.root, playerId, () => this.flight?.hit());
     this.floatingDamage = new FloatingDamageText(this.root, playerId, options.flight ?? null);
     this.matchStatus = new MatchStatus(this.root, session);
     this.countdown = new CountdownOverlay(this.root, options.playSound ?? null);
@@ -205,10 +201,7 @@ export class Hud {
           playerId,
           options.flight,
           this.flightLayout,
-          () => this.blockedPullFeedback.trigger(this.flightLayout.fire.blockedNotification),
-          // The weapon buttons live on the module rail (2026-08-21); flight
-          // reads their held mask each frame and puts it in the flight order.
-          () => this.moduleButtons.triggerMask(),
+          () => this.blockedPullFeedback.trigger(this.flightLayout.reticle.blockedNotification),
         )
       : null;
     this.applyTheme();
@@ -235,9 +228,9 @@ export class Hud {
 
   /**
    * Pushes the theme's colors and the resolved (orientation-aware, scaled)
-   * layout onto the HUD root as CSS custom properties, then hands the module
-   * cluster geometry to {@link ModuleButtons}. Re-run on theme hot-reload and
-   * on every viewport/orientation change.
+   * layout onto the HUD root as CSS custom properties, then hands the control
+   * geometry to {@link FlightControls}. Re-run on theme hot-reload and on every
+   * viewport/orientation change.
    */
   private applyTheme(): void {
     const theme = this.configs.get<ThemeConfig>("theme", THEME_ID);
@@ -266,11 +259,8 @@ export class Hud {
     this.minimap.applyLayout(this.layout);
 
     // Flight geometry resolves from the same theme + viewport, through its own
-    // portrait/landscape block (FLIGHT.md §4). Its CSS vars land on the same
-    // root. The retired lower-left gauges intentionally reserve no layout slot.
+    // portrait/landscape block (FLIGHT.md §4). Its CSS vars land on the same root.
     this.flightLayout = resolveFlightHudLayout(theme, viewportSize());
-    this.moduleButtons.applyLayout(this.layout);
-    this.moduleButtons.applyFlightLayout(this.flightLayout);
     if (this.flight) {
       for (const [prop, value] of Object.entries(flightCssVars(this.flightLayout))) {
         this.root.style.setProperty(prop, value);
@@ -305,20 +295,14 @@ export class Hud {
       this.root.dataset["presentation"] = "mvp";
       this.resultsOverlay.showMvp();
     }
-    const presenting = this.presentation.state !== "playing";
-    if (!presenting) this.flight?.update(cur, prev, alpha, dtMs, nowMs());
+    if (this.presentation.state === "playing") this.flight?.update(cur, prev, alpha, dtMs, nowMs());
+    else this.flight?.release();
     this.vitalArcs.update(cur);
-    // The rail carries the weapon triggers now (2026-08-21), so it needs the same
-    // live-and-alive gate the flight controls apply to themselves — a pilot who
-    // dies mid-burst must not respawn with a bit still held down.
-    const player = findShip(cur, this.playerId);
-    this.moduleButtons.setEnabled(!presenting && cur.phase === "live" && player !== undefined);
-    this.moduleButtons.update(cur);
     this.minimap.update(cur, dtMs);
     this.matchStatus.update(cur);
     // Flag calls are phrased from the viewer's side, so the announcer needs to
     // know which team that is; it can change across a match (respawn, rejoin).
-    this.killAnnouncements.setPlayerTeam(player?.team ?? null);
+    this.killAnnouncements.setPlayerTeam(findShip(cur, this.playerId)?.team ?? null);
     this.countdown.update(cur, dtMs, this.playerId);
     this.lobbyWaiting.update(cur);
     this.notifications.update(dtMs);
@@ -366,17 +350,14 @@ export class Hud {
     this.haptics.setUserEnabled(enabled);
   }
 
-  /**
-   * Player-level pitch-axis invert (5.8 settings, BUBBLE.md §C). A no-op when the
-   * HUD was mounted without flight controls.
-   */
-  setInvertPitch(invert: boolean): void {
-    this.flight?.setInvertPitch(invert);
+  /** The player's own control settings (5.8). */
+  setControls(settings: ControlSettings): void {
+    this.flight?.setSettings(settings);
   }
 
-  /** Player multipliers over the theme-owned relative-steer baselines. */
-  setSteerSensitivity(mouseMultiplier: number, touchMultiplier: number): void {
-    this.flight?.setSteerSensitivity(mouseMultiplier, touchMultiplier);
+  /** A scene begins: nobody is at the trigger while it plays. */
+  ceaseFire(): void {
+    this.flight?.ceaseFire();
   }
 
   /** Forwards a match's credit/xp/level-up summary to the results overlay. */
@@ -395,6 +376,7 @@ export class Hud {
       // lifecycle even if no outside-zone frame occurred to rearm the latch.
       this.boundaryWarning.reset();
     }
+    this.flight?.consumeEvents(events, nowMs());
     this.notifications.consumeEvents(events, this.configs);
     this.damageFx.consumeEvents(events);
     this.floatingDamage.consumeEvents(events);
@@ -411,7 +393,6 @@ export class Hud {
     window.removeEventListener("resize", this.onViewportChange);
     window.removeEventListener("orientationchange", this.onViewportChange);
     window.visualViewport?.removeEventListener("resize", this.onViewportChange);
-    this.moduleButtons.dispose();
     this.killAnnouncements.dispose();
     this.killFeed.dispose();
     this.scoreboard.dispose();

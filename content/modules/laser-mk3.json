@@ -29,6 +29,10 @@
     "shortName": "Laser Mk2",
     "label": "Laser II"
   },
+  "render": {
+    "model": "modules/models/{style}/laser-mk3.glb",
+    "picture": "modules/pictures/{style}/laser-mk3.webp"
+  },
   "price": 1000,
   "requiresLevel": 4
 }

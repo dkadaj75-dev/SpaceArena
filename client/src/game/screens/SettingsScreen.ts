@@ -4,7 +4,6 @@ import {
   type ConfigService,
   type QualityTier,
   type ThemeConfig,
-  type TuningConfig,
 } from "@space-arena/shared";
 import type { AudioManager } from "../../audio/AudioManager.js";
 import {
@@ -399,22 +398,34 @@ export class SettingsScreen {
     return group;
   }
 
-  /**
-   * Player-owned pitch direction and per-device steering multipliers, followed
-   * by the fixed bindings and a read-only view of designer-owned feel knobs.
-   * Geometry/response baselines stay in `theme.hud.flight`; lock timing stays
-   * in `tuning.json`.
-   */
+  /** How the ship is flown: what the player may change, then what does what. */
   private controlsGroup(): HTMLElement {
     const group = settingsGroup("Controls");
-    const flight = this.host.configs.get<ThemeConfig>("theme", THEME_ID)?.hud?.flight;
-    const tuning = this.host.configs.getAll<TuningConfig>("tuning")[0];
-
-    const invert = toggleButton("Invert pitch (mouse / touch)", (next) =>
-      this.host.settings.set({ invertPitch: next }),
-    );
-    invert.el.dataset["setting"] = "controls.invertPitch";
-    this.refreshers.push((values) => invert.set(values.invertPitch));
+    const toggle = (label: string, key: "aimHelp" | "keepLevel" | "invertPitch"): HTMLElement => {
+      const button = toggleButton(label, (next) => this.host.settings.set({ [key]: next }));
+      button.el.dataset["setting"] = `controls.${key}`;
+      this.refreshers.push((values) => button.set(values[key]));
+      return button.el;
+    };
+    /** Two ways to do it, side by side. */
+    const choice = <K extends "fireMode" | "speedControl">(
+      label: string,
+      key: K,
+      ways: ReadonlyArray<readonly [UserSettings[K], string]>,
+    ): HTMLElement => {
+      const row = settingsRow(label);
+      const seg = document.createElement("div");
+      seg.className = "sa-seg";
+      seg.dataset["setting"] = `controls.${key}`;
+      for (const [way, name] of ways) {
+        const button = segButton(name, () => this.host.settings.set({ [key]: way }));
+        button.dataset["way"] = way;
+        this.refreshers.push((values) => button.setAttribute("aria-pressed", String(values[key] === way)));
+        seg.append(button);
+      }
+      row.append(seg);
+      return row;
+    };
 
     const steerSlider = (
       label: string,
@@ -445,13 +456,13 @@ export class SettingsScreen {
       return row;
     };
     const mouseSensitivity = steerSlider(
-      "Mouse-look sensitivity",
+      "Mouse sensitivity",
       "controls.mouseSteerSens",
       (values) => values.mouseSteerSens,
       (value) => this.host.settings.set({ mouseSteerSens: value }),
     );
     const touchSensitivity = steerSlider(
-      "Touch-steer sensitivity",
+      "Thumb stick sensitivity",
       "controls.touchSteerSens",
       (values) => values.touchSteerSens,
       (value) => this.host.settings.set({ touchSteerSens: value }),
@@ -461,33 +472,35 @@ export class SettingsScreen {
     bindings.className = "sa-settings-readonly";
     bindings.dataset["setting"] = "bindings";
     bindings.append(
-      kv("Steer", "Hold right mouse + move  ·  touch and drag"),
-      kv("Throttle", "W / S  ·  wheel or drag on the strip"),
-      kv("Boost module", "Shift toggles the first fitted boost module"),
-    );
-
-    const list = document.createElement("div");
-    list.className = "sa-settings-readonly";
-    list.dataset["setting"] = "controls";
-    const deadzone = flight?.joystick?.deadzone;
-    const ramp = flight?.throttle?.keyRampPerSec;
-    const wheel = flight?.throttle?.wheelStepPerNotch;
-    list.append(
-      kv("Stick deadzone", deadzone === undefined ? "—" : `${Math.round(deadzone * 100)}%`),
-      kv("Throttle key ramp", ramp === undefined ? "—" : `${ramp}/s`),
-      kv("Throttle wheel step", wheel === undefined ? "—" : `${Math.round(wheel * 100)}%/notch`),
-      kv("Lock-break grace", tuning?.lockDecayMult ? `${tuning.lockDecayMult}× drain` : "—"),
+      kv("Fly", "Click the view  ·  Esc lets go, and she stops"),
+      kv("Steer", "Point with the mouse  ·  or the arrows, A and D"),
+      kv("Speed", "W faster, S slower  ·  or the mouse wheel"),
+      kv("Boost", "Hold Shift"),
+      kv("Guns", "Left button  ·  or Space"),
+      kv("Missiles", "Hold the right button  ·  or E"),
+      kv("Shield, abilities, decoy", "1, 2, 3… as printed under them"),
+      kv("On a touch screen", "Left thumb steers  ·  right thumb has the buttons"),
     );
 
     group.append(
-      invert.el,
-      note("Off means moving up raises the nose."),
+      choice("Guns", "fireMode", [
+        ["hold", "Hold to fire"],
+        ["toggle", "Press on / off"],
+      ]),
+      choice("Speed", "speedControl", [
+        ["buttons", "Two buttons"],
+        ["slider", "Slider"],
+      ]),
+      note("The slider takes the place of SLOWER and FASTER. The keys and the mouse wheel work with both."),
+      toggle("Aim help (thumb and keys)", "aimHelp"),
+      note("Near a target she turns more calmly and stays with it. Push hard the other way and she lets go."),
+      toggle("Keep the ship level", "keepLevel"),
+      note("She rolls back upright by herself. Off, she stays however you left her."),
+      toggle("Invert up and down", "invertPitch"),
       mouseSensitivity,
       touchSensitivity,
-      note("These multiply the current theme's steering feel; 1.00× is the designer baseline."),
       bindings,
-      list,
-      note("The bindings are fixed in the MVP. Deadzone, throttle response, and lock timing remain designer-owned theme/tuning knobs."),
+      note("Letters go by their place on the keyboard. On an AZERTY board, A is Q and W is Z."),
     );
     return group;
   }

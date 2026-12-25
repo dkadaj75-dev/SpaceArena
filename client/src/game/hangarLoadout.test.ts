@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ConfigService, hardpointsOf, type ShipConfig } from "@space-arena/shared";
 import { GameSession } from "./GameSession.js";
 import { STARTER_SHIP_ID } from "./offlineOwnership.js";
-import { loadHangarSelection } from "./screens/Hangar.js";
+import { loadHangarSelection } from "./hangarSelection.js";
 
 /** Same content loader as `hangarStats.test.ts` — see the note there. */
 function findContentDir(start: string): string {

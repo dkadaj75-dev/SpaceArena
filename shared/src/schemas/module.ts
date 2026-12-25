@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { baseShape } from "./base.js";
-import { damageType, isInternalFamily, moduleFamily, renderRecipe, statOp } from "./common.js";
+import { damageType, isInternalFamily, moduleFamily, statOp } from "./common.js";
 
 /** Projectile params. `null` = hitscan/beam; object = travelling ordnance. */
 const projectile = z.union([
@@ -26,7 +26,7 @@ const fireBlock = z.object({
    * Seconds between shots. **Ignored for `continuous`** — a channel has no shot
    * cadence and never sets `cycleTimer` — but still REQUIRED so the field stays a
    * plain `z.number()` for SchemaFormGen and so every consumer that reads it
-   * (`ModuleButtons`' cooldown ring, bot discipline, the Module editor) keeps a
+   * (`FlightButtons`' cooldown ring, bot discipline, the Module editor) keeps a
    * defined number. Author a small positive placeholder on continuous modules.
    */
   cycleTime: z.number().positive(),
@@ -216,16 +216,12 @@ const moduleObject = z.object({
   family: moduleFamily,
   level: z.number().int().positive(),
   /**
-   * Optional module visual. Omitted preserves the automatic
-   * `procedural.module.<family>` placeholder used by existing content.
-   *
-   * GLB convention matches ships: export forward as -Y in Blender (which
-   * imports as +Z in engine space), normalize the asset to one unit of forward
-   * extent, then use `modelScale` for its world size. `modelRotationY` is a
-   * radians yaw correction. Fully metallic PBR materials are clamped by the
-   * engine so they remain lit without an environment map.
+   * The module on a ship's hardpoint: its 3D model and the picture of it on a
+   * hangar card, both built by `tools/module-kit`. `{style}` in either path
+   * becomes the carrying ship's `render.moduleStyle`, so one module has one file
+   * per look. Absent = the module sits inside the hull and nothing is drawn.
    */
-  render: renderRecipe.optional(),
+  render: z.object({ model: z.string().min(1), picture: z.string().min(1).optional() }).optional(),
   activation: z.object({
     deployTime: z.number().nonnegative(),
     retractTime: z.number().nonnegative(),

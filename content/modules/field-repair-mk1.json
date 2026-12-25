@@ -25,6 +25,10 @@
     "shortName": "Repair Fld",
     "label": "Repair Field"
   },
+  "render": {
+    "model": "modules/models/{style}/field-repair-mk1.glb",
+    "picture": "modules/pictures/{style}/field-repair-mk1.webp"
+  },
   "price": 900,
   "requiresLevel": 3
 }

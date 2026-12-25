@@ -61,7 +61,7 @@ export class ThemeEditor implements EditorPanel {
    * the query survives the rebuild each commit causes.
    */
   private readonly search = new FieldFilter({
-    placeholder: "e.g. moduleCluster, --hud-glow",
+    placeholder: "e.g. flight.buttons, --hud-glow",
     onQuery: (query) => { if (this.form) filterTree(this.form.element, query, { openGroups: true }); },
   });
 
@@ -238,7 +238,7 @@ function hint(): HTMLElement {
   const note = document.createElement("div");
   note.className = "ed-note";
   note.textContent =
-    "hud.moduleCluster drives the in-match button ring; hud.portrait / hud.landscape override it per orientation. Edits apply to the live HUD as soon as the editor closes.";
+    "hud.flight.stick and hud.flight.buttons place the in-match controls; hud.portrait / hud.landscape override it per orientation. Edits apply to the live HUD as soon as the editor closes.";
   return note;
 }
 

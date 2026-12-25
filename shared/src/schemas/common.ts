@@ -230,6 +230,13 @@ export const renderRecipe = z.object({
    */
   landingGear: z.string().min(1).optional(),
   /**
+   * SHIPS ONLY: which of the module kit's looks this hull wears. It fills in
+   * `{style}` in every fitted module's `render.model`, and doubles as the folder
+   * of the hardpoint cover shown when nothing is fitted. Absent = the hull's
+   * weapons are part of its own model and fitted modules are not drawn.
+   */
+  moduleStyle: z.string().regex(/^[a-z0-9-]+$/).optional(),
+  /**
    * SHIPS ONLY (other config types share this recipe and ignore it): per-hull
    * multiplier on the in-match pursuit camera's follow distance, on top of
    * `camera.chase.radius` and the player's own distance setting. 1 = the

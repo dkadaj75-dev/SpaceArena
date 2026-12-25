@@ -3,8 +3,11 @@ import {
   type ConfigEvents,
   type ConfigService,
   type EventBus,
+  type ModuleConfig,
+  type ShipConfig,
   type ThemeConfig,
 } from "@space-arena/shared";
+import { loadHangarSelection } from "../hangarSelection.js";
 import type { OwnershipStore } from "../ownershipStore.js";
 import {
   equipHint,
@@ -19,6 +22,7 @@ import {
   type ShopEntry,
   type ShopTab,
 } from "../shopModel.js";
+import { modulePicture } from "./modulePicture.js";
 import { applyMenuTheme, createMenuBackdrop, injectScreenStyle } from "./screenStyle.js";
 import { injectShopStyle } from "./shopStyle.js";
 
@@ -210,12 +214,12 @@ export class ShopScreen {
     this.root.remove();
   }
 
-  /** Which tab is showing — the screenshot rig and tests drive this directly. */
-  selectTab(tab: ShopTab): void {
+  /** Show one tab, narrowed to what `filter` names when the player came for one thing. */
+  selectTab(tab: ShopTab, filter = ""): void {
     this.tab = tab;
     this.notice = "";
     // A filter typed against modules would silently hide most of the paints.
-    this.setFilter("");
+    this.setFilter(filter);
     this.render();
   }
 
@@ -305,7 +309,7 @@ export class ShopScreen {
     for (const group of matched) {
       grid.append(hint("shop-group-title", group.title));
       for (const entry of group.entries) {
-        const card = this.card(entry);
+        const card = this.card(entry, undefined, this.pictureOf(entry.id));
         card.append(this.actions(entry, "module", () => this.store.buyModule(entry.id), "Owned"));
         grid.append(card);
       }
@@ -353,8 +357,15 @@ export class ShopScreen {
     }
   }
 
-  /** The shared card shell: name, price chip, sub-line, stat chips. */
-  private card(entry: ShopEntry, lead?: HTMLElement): HTMLDivElement {
+  /** The module as it looks on the ship the pilot flies, the same picture the hangar shows. */
+  private pictureOf(moduleId: string): HTMLElement | undefined {
+    const ship = this.configs.get<ShipConfig>("ship", loadHangarSelection().shipId ?? "");
+    const module = this.configs.get<ModuleConfig>("module", moduleId);
+    return ship && module ? modulePicture(ship, module, "shop-pic") : undefined;
+  }
+
+  /** The shared card shell: name, price chip, sub-line, stat chips. `picture` goes beside the name, `lead` above it. */
+  private card(entry: ShopEntry, lead?: HTMLElement, picture?: HTMLElement): HTMLDivElement {
     const block = this.blockFor(entry);
     const card = document.createElement("div");
     card.className = "shop-card";
@@ -376,7 +387,15 @@ export class ShopScreen {
     price.dataset["afford"] = String(block !== "credits");
     price.textContent = priceLabel(entry.price);
     head.append(name, price);
-    card.append(head, hint("shop-card-sub", entry.sub));
+    const title = document.createElement("div");
+    title.className = "shop-card-title";
+    title.append(head, hint("shop-card-sub", entry.sub));
+    if (picture) {
+      const top = document.createElement("div");
+      top.className = "shop-card-top";
+      top.append(picture, title);
+      card.append(top);
+    } else card.append(title);
     if (block) card.append(hint("shop-card-blocked", this.blockReason(entry, block)));
 
     if (entry.chips.length > 0) {

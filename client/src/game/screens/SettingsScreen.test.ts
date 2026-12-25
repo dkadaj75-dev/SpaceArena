@@ -30,6 +30,32 @@ afterEach(() => {
   document.head.replaceChildren();
 });
 
+describe("SettingsScreen controls", () => {
+  it("offers both ways to fire and both ways to set the speed, and shows which is on", () => {
+    const store = new Map<string, string>();
+    const settings = new UserSettingsStore({
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => void store.set(key, value),
+      removeItem: (key) => void store.delete(key),
+    });
+    const screen = new SettingsScreen(document.body, { ...host(), settings });
+    screen.show({ context: "menu", onClose: vi.fn() });
+    const ways = (setting: string): HTMLButtonElement[] => [
+      ...document.querySelectorAll<HTMLButtonElement>(`[data-setting="controls.${setting}"] button`),
+    ];
+    const on = (setting: string): (string | undefined)[] =>
+      ways(setting).filter((way) => way.getAttribute("aria-pressed") === "true").map((way) => way.dataset["way"]);
+    expect([on("fireMode"), on("speedControl")]).toEqual([["hold"], ["buttons"]]);
+    ways("fireMode")[1]!.click();
+    ways("speedControl")[1]!.click();
+    expect(settings.current).toMatchObject({ fireMode: "toggle", speedControl: "slider" });
+    expect([on("fireMode"), on("speedControl")]).toEqual([["toggle"], ["slider"]]);
+    ways("fireMode")[0]!.click();
+    expect(on("fireMode")).toEqual(["hold"]);
+    screen.dispose();
+  });
+});
+
 describe("SettingsScreen exits", () => {
   it("leads the in-match sheet with Resume and Quit, not trails it", () => {
     const screen = new SettingsScreen(document.body, host());

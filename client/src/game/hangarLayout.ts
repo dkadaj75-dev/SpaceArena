@@ -1,20 +1,6 @@
-/**
- * Hangar split-screen geometry (owner 2026-07-31). The screen is halved: the
- * ship's 3D stage on one side, its info/module panel on the other — stacked in
- * PORTRAIT (stage on top) and side by side in LANDSCAPE (stage on the left).
- *
- * The stage is not a second canvas: the main Babylon camera is confined to the
- * stage half with a camera VIEWPORT, so the ship centres itself inside that
- * rectangle and the projection uses the rectangle's own aspect ratio. Keeping
- * that arithmetic here (rather than inline in {@link
- * import("./screens/Hangar.js").Hangar}) is what makes it testable without an
- * engine.
- */
+/** How the hangar shares the screen between the ship and the panel, and where the camera stands to show the ship. */
 
-/** Fraction of the screen the 3D stage occupies — "split in 2". */
-export const STAGE_FRACTION = 0.5;
-
-/** A Babylon viewport rectangle: normalised 0..1, origin at the BOTTOM-left. */
+/** A camera viewport: normalised, with the origin at the BOTTOM left. */
 export interface ViewportRect {
   x: number;
   y: number;
@@ -22,86 +8,92 @@ export interface ViewportRect {
   height: number;
 }
 
-/** The whole canvas — what the camera uses outside the Hangar. */
-export const FULL_VIEWPORT: ViewportRect = { x: 0, y: 0, width: 1, height: 1 };
-
-/**
- * The most of its half the stats band may ever eat. The band is measured from
- * the DOM, so a pathological one (a huge font, a wrapped warning) could
- * otherwise squeeze the hull out of its own stage entirely.
- */
-const MAX_STATS_SHARE = 0.6;
-
-/**
- * Where the 3D stage sits for a viewport of `width` x `height`.
- *
- * Portrait keeps the stage in the TOP half, which in Babylon's bottom-left
- * origin means `y = 1 - fraction`; landscape keeps it in the LEFT half, which
- * starts at x = 0. Both mirror the CSS in `Hangar.ts` — the panel takes the
- * remainder, and the two must agree or the ship renders behind the panel.
- *
- * `statsPx` is the height of the characteristics band DOCKED ALONG THE BOTTOM
- * of that half (owner 2026-08-14). The band used to float over the stage as a
- * corner card, which put opaque gauges on top of the hull they describe; it now
- * sits under the hull, and the viewer gives up exactly the height it takes.
- * Babylon measures y from the BOTTOM, so the band is what the stage rect starts
- * above — in both orientations.
- */
-export function stageViewport(
-  width: number,
-  height: number,
-  fraction = STAGE_FRACTION,
-  statsPx = 0,
-): ViewportRect {
-  const f = clamp01(fraction);
-  // Landscape gives the stage the full column height; portrait only its half.
-  const band = statsBand(statsPx, height, isLandscape(width, height) ? 1 : f);
-  return isLandscape(width, height)
-    ? { x: 0, y: band, width: f, height: 1 - band }
-    : { x: 0, y: 1 - f + band, width: 1, height: f - band };
+export interface HangarSplit {
+  /** Ship on the left and panel on the right; otherwise ship on top and panel underneath. */
+  landscape: boolean;
+  /** How much of the split side the panel takes, in CSS pixels. */
+  panelPx: number;
+  /** The rest of the screen, which is what the camera draws into. */
+  stage: ViewportRect;
 }
 
-/** The stats band as a fraction of the CANVAS, capped so the hull keeps a stage. */
-function statsBand(statsPx: number, height: number, stageShare: number): number {
-  if (!Number.isFinite(statsPx) || statsPx <= 0) return 0;
-  const share = statsPx / Math.max(1, height);
-  return Math.min(share, stageShare * MAX_STATS_SHARE);
+const PANEL_SHARE = 0.385;
+const PANEL_MIN_PX = 300;
+const PANEL_MAX_PX = 480;
+/** Never more than this, however small the screen: the ship is what the hangar is for. */
+const PANEL_MAX_SHARE = 0.6;
+const PANEL_SHARE_STACKED = 0.54;
+
+export function hangarSplit(width: number, height: number): HangarSplit {
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  if (w > h) {
+    const panelPx = Math.min(w * PANEL_MAX_SHARE, Math.max(PANEL_MIN_PX, Math.min(PANEL_MAX_PX, w * PANEL_SHARE)));
+    return { landscape: true, panelPx, stage: { x: 0, y: 0, width: 1 - panelPx / w, height: 1 } };
+  }
+  const panelPx = h * PANEL_SHARE_STACKED;
+  return { landscape: false, panelPx, stage: { x: 0, y: panelPx / h, width: 1, height: 1 - panelPx / h } };
 }
 
-/** Landscape when it is wider than it is tall — the CSS media query's rule. */
-export function isLandscape(width: number, height: number): boolean {
-  return width > height;
+/** What is drawn over the edges of the ship's window, as shares of its height and width. */
+export interface CoveredEdges {
+  top: number;
+  bottom: number;
+  sides: number;
+}
+
+/** A point of the ship as the camera sees it: along its right, its up and its line of sight, from the ship's middle. */
+export interface SeenPoint {
+  right: number;
+  up: number;
+  ahead: number;
 }
 
 /**
- * Pixel aspect ratio of the stage the hull is framed in, for the camera's
- * projection fit. `statsPx` is the docked band the viewer gives up (see
- * {@link stageViewport}) — framing has to use the rectangle that is actually
- * visible, or a tall band would crop the hull it pushed upward.
+ * How far back the camera stands for the ship to fill the free part of its window,
+ * and what it looks at: that many units right of and above the ship's middle.
+ * Never nearer than `nearest`.
  */
-export function stageAspect(width: number, height: number, fraction = STAGE_FRACTION, statsPx = 0): number {
-  const rect = stageViewport(width, height, fraction, statsPx);
-  const w = Math.max(1, width * rect.width);
-  const h = Math.max(1, height * rect.height);
-  return w / h;
+export function frameShip(
+  points: readonly SeenPoint[],
+  fov: number,
+  aspect: number,
+  covered: CoveredEdges,
+  nearest: number,
+): { radius: number; right: number; up: number } {
+  // How far the free part of the window reaches from its middle, for each unit of distance.
+  const half = Math.tan(Math.min(Math.max(fov, 0.1), 3) / 2);
+  const side = half * Math.max(0.1, aspect * (1 - 2 * covered.sides));
+  const above = half * Math.max(0.1, 1 - 2 * covered.top);
+  const below = half * Math.max(0.1, 1 - 2 * covered.bottom);
+  // A point is inside while it lies less than that times its distance off the middle:
+  // for each edge, the point that asks for the most is the one that counts.
+  const most = (reach: (point: SeenPoint) => number): number => Math.max(...points.map(reach));
+  const radius = Math.max(
+    nearest,
+    0.5,
+    // From inside the ship there is nothing to see of it.
+    1.1 * most((point) => -point.ahead),
+    (most((point) => point.right - side * point.ahead) + most((point) => -point.right - side * point.ahead)) / (2 * side),
+    (most((point) => point.up - above * point.ahead) + most((point) => -point.up - below * point.ahead)) / (above + below),
+  );
+  return {
+    radius,
+    right: centreOf(points, radius, (point) => point.right, 0),
+    up: centreOf(points, radius, (point) => point.up, (above - below) / 2),
+  };
 }
 
-/**
- * Orbit distance that frames a ship of bounding radius `boundingRadius` inside
- * the stage, for a camera of vertical field of view `fovRad`.
- *
- * A sphere of radius R fits vertically at `R / tan(fov/2)` and horizontally at
- * `R / (tan(fov/2) * aspect)`; the binding constraint is whichever is larger,
- * hence `min(1, aspect)`. `margin` leaves air around the hull (1.0 = the hull
- * exactly touches the shorter edge) — a portrait stage is the narrow case, so
- * this is what stops a wide hull from being cropped on a phone.
- */
-export function framingRadius(boundingRadius: number, fovRad: number, aspect: number, margin = 1.35): number {
-  const halfFov = Math.max(1e-3, fovRad / 2);
-  const fit = Math.tan(halfFov) * Math.min(1, Math.max(1e-3, aspect));
-  return (Math.max(1e-3, boundingRadius) / fit) * margin;
-}
-
-function clamp01(v: number): number {
-  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : STAGE_FRACTION;
+/** Where to look along one axis for the outermost points to end up equally far from `middle` of the window. */
+function centreOf(points: readonly SeenPoint[], radius: number, at: (point: SeenPoint) => number, middle: number): number {
+  let look = 0;
+  // Which points are outermost can change with where one looks: a few rounds settle it.
+  for (let round = 0; round < 8; round++) {
+    const seen = points.map((point) => (at(point) - look) / (radius + point.ahead));
+    const first = points[seen.indexOf(Math.min(...seen))]!;
+    const last = points[seen.indexOf(Math.max(...seen))]!;
+    const [a, b] = [1 / (radius + first.ahead), 1 / (radius + last.ahead)];
+    look = (at(first) * a + at(last) * b - 2 * middle) / (a + b);
+  }
+  return look;
 }

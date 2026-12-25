@@ -98,7 +98,7 @@ export function decodeCosmeticId(raw: unknown): string | undefined {
  * `defaultFitting`. The modules array is sparse-safe (see `spawn.ts`): a
  * fitting like `{0: laser, 2: shield}` replicates two entries whose own
  * `hardpointIndex` fields are 0 and 2, NOT array positions 0 and 1, so every
- * consumer (ShipSocketRig, ModuleButtons, pending-toggle overlay) must look
+ * consumer (ShipSocketRig, FlightButtons, pending-toggle overlay) must look
  * modules up by `hardpointIndex`, never by index into this array.
  */
 export function decodeModules(raw: any): ModuleSnapshot[] {

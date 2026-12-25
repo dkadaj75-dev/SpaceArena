@@ -133,6 +133,8 @@ export class VitalArcs {
       pool += fitted.shieldPool;
       capacity += fitted.energyCapacity;
     }
+    // A hull without a shield generator has no shield to be at 0%.
+    this.container.classList.toggle("no-shield", capacity <= 0);
     this.set(this.shield, capacity > 0 ? pool / capacity : 0);
   }
 

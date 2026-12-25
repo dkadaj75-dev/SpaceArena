@@ -1,7 +1,7 @@
 import { clamp, len3 } from "./math.js";
-import { advanceFrame, type FrameAttitude } from "./frame.js";
+import { advanceFrame, levelFrame, toShipAxes, type FrameAttitude, type ShipAxes } from "./frame.js";
 
-/** Scratch frame — the predictor runs per frame, so no per-call allocation. */
+/** Scratch frame — every ship runs this every tick, so no per-call allocation. */
 const scratchFrame: FrameAttitude = { heading: 0, pitch: 0, up: { x: 0, y: 1, z: 0 } };
 
 /** Minimal kinematic state advanced by {@link flightStep}. Mutated in place. */
@@ -30,52 +30,73 @@ export interface FlightParams {
   maxPitchRad: number | null;
 }
 
-/** One tick of pilot input: stick/throttle plus the resolved boost multiplier. */
+/** One tick of pilot input: where to turn, how fast to go, plus the resolved speed multiplier. */
 export interface FlightInput {
-  /** 0..1 (clamped here, exactly like the order-apply clamp in NavigationSystem). */
+  /** 0..1 */
   throttle: number;
-  /** -1..1 (clamped here). */
+  /** -1..1 */
   turn: number;
-  /** -1..1 (clamped here). Positive raises the nose. */
+  /** -1..1. Positive raises the nose. */
   pitchStick: number;
-  /** 1 when not boosting; `boost.speedMult` of the active boost module otherwise. */
+  /** World direction to turn the nose to. Given one, the two sticks are ignored. */
+  aim?: { x: number; y: number; z: number } | undefined;
+  /** Roll the ship back upright as it flies. */
+  level?: boolean | undefined;
+  /** 1 normally; `boost.speedMult` of the active boost module, times any slow. */
   boostMult: number;
 }
 
 /**
- * One fixed-step of continuous flight (FLIGHT.md §1, extended to 3D by
- * BUBBLE.md §A) — the exact integration NavigationSystem runs for a ship with a
- * FlightState: turn-rate-limited heading and pitch from the sticks, accel-limited
- * approach to `throttle * nominalSpeed * boostMult`, velocity always aligned with
- * the 3D facing direction `(cos p cos h, sin p, cos p sin h)`. No arrival, no
- * avoidance, no auto-level.
+ * Seconds in which the nose closes most of what is left of the way to its aim.
+ * Far off it turns as fast as the hull can; near, it eases in without overshooting.
+ */
+const AIM_SETTLE_SEC = 0.1;
+
+/** This tick's body rotations toward the aim (see {@link turnToward}). */
+const toward = { yaw: 0, pitch: 0 };
+const axes: ShipAxes = { across: 0, above: 0, ahead: 0 };
+
+/** Fill {@link toward} with the rotations that bring the nose onto `aim`, within the hull's limits. */
+function turnToward(s: SteerState, aim: { x: number; y: number; z: number }, maxYaw: number, maxPitch: number, dt: number): void {
+  const { across, above, ahead } = toShipAxes(s, aim, axes);
+  const off = Math.sqrt(across * across + above * above);
+  if (off < 1e-9) {
+    // Dead ahead, or exactly behind: any way round is as short, so turn on the spot.
+    toward.yaw = ahead < 0 ? maxYaw : 0;
+    toward.pitch = 0;
+    return;
+  }
+  const step = Math.atan2(off, ahead) * Math.min(1, dt / AIM_SETTLE_SEC);
+  toward.yaw = clamp((step * across) / off, -maxYaw, maxYaw);
+  toward.pitch = clamp((step * above) / off, -maxPitch, maxPitch);
+}
+
+/**
+ * One fixed step of continuous flight (FLIGHT.md §1, extended to 3D by
+ * BUBBLE.md §A): turn-rate-limited attitude, accel-limited approach to
+ * `throttle * nominalSpeed * boostMult`, velocity always along the nose
+ * `(cos p cos h, sin p, cos p sin h)`. No arrival, no avoidance.
  *
- * BOTH attitude axes wrap by default: heading always did, and pitch does too
- * unless a pack authors the legacy `maxPitchRad` clamp. The facing formula above
- * needs no special case for that — past vertical `cos p` simply goes negative and
- * the nose swings through the pole — so a held pitch stick flies a full loop.
+ * Both attitude axes wrap unless a pack authors the legacy `maxPitchRad` clamp, so
+ * a held pitch stick flies a full loop. Yaw is BODY-FRAME ({@link advanceFrame}):
+ * it rotates the nose about the ship's persisted up, not world Y, which is what
+ * makes steering read the same way at every attitude.
  *
- * Yaw is BODY-FRAME ({@link advanceFrame}): `turn` rotates the nose about the
- * ship's PERSISTED up, not world Y and not an up reconstructed from
- * heading/pitch. At level flight the two are the same thing; the difference
- * grows with pitch and is what makes steering read the same way at every
- * attitude — and persisting the up is what lets a full-deflection diagonal
- * input cross the poles instead of spinning in a near-vertical attractor.
- *
- * This is the client-prediction mirror of the sim path; the two are asserted
- * trajectory-identical in `steering.test.ts`. Keep them edited together — the
- * operation order below is load-bearing for bit-identity.
+ * The sim (`NavigationSystem`) and the client's online prediction both run THIS,
+ * so they cannot drift apart.
  */
 export function flightStep(s: SteerState, input: FlightInput, p: FlightParams, dt: number): void {
-  advanceFrame(
-    s.heading,
-    s.pitch,
-    s.up,
-    clamp(input.turn, -1, 1) * p.turnRate * dt,
-    clamp(input.pitchStick, -1, 1) * p.turnRate * p.pitchRateMult * dt,
-    p.maxPitchRad,
-    scratchFrame,
-  );
+  const { aim } = input;
+  let yaw = clamp(input.turn, -1, 1) * p.turnRate * dt;
+  let pitch = clamp(input.pitchStick, -1, 1) * p.turnRate * p.pitchRateMult * dt;
+  const maxPitch = p.turnRate * p.pitchRateMult * dt;
+  if (aim && (aim.x !== 0 || aim.y !== 0 || aim.z !== 0)) {
+    turnToward(s, aim, p.turnRate * dt, maxPitch, dt);
+    ({ yaw, pitch } = toward);
+  }
+  advanceFrame(s.heading, s.pitch, s.up, yaw, pitch, p.maxPitchRad, scratchFrame);
+  // Pulling hard up or down is a loop, and a loop goes over the top on its back.
+  if (input.level && Math.abs(pitch) < maxPitch) levelFrame(scratchFrame, (1 - Math.abs(pitch) / maxPitch) * dt);
   s.heading = scratchFrame.heading;
   s.pitch = scratchFrame.pitch;
   s.up.x = scratchFrame.up.x;

@@ -8,6 +8,7 @@ const POLICY: FlightOrderPolicy = {
   throttleEpsilon: 0.02,
   turnEpsilon: 0.05,
   pitchEpsilon: 0.05,
+  aimEpsilon: 0.01,
   heartbeatMs: 250,
   minIntervalMs: 120,
   maxOrdersPerSec: 20,
@@ -15,7 +16,9 @@ const POLICY: FlightOrderPolicy = {
 };
 
 /** A centred-stick flight order — the payload every assertion below starts from. */
-const NEUTRAL = { kind: "flight", throttle: 0, turn: 0, pitchStick: 0, boost: false, fire: false, triggers: 0 } as const;
+const NEUTRAL = {
+  kind: "flight", throttle: 0, turn: 0, pitchStick: 0, level: false, boost: false, fire: false, triggers: 0,
+} as const;
 
 interface Harness {
   sender: FlightOrderSender;
@@ -29,7 +32,9 @@ interface Harness {
 function harness(policy: FlightOrderPolicy = POLICY): Harness {
   const orders: Order[] = [];
   const sender = new FlightOrderSender((o) => orders.push(o), policy);
-  const state: FlightInputState = { throttle: 0, turn: 0, pitchStick: 0, boost: false, fire: false, triggers: 0 };
+  const state: FlightInputState = {
+    throttle: 0, turn: 0, pitchStick: 0, aim: null, level: false, boost: false, triggers: 0,
+  };
   return {
     sender,
     orders,
@@ -176,23 +181,53 @@ describe("FlightOrderSender", () => {
     expect(h.orders[2]).toMatchObject({ boost: false });
   });
 
-  it("uses a sub-tick budget floor for fire edges instead of the ordinary floor", () => {
+  it("carries the aim in place of the stick, and only when there is one", () => {
+    const h = harness();
+    h.feed({});
+    expect(h.orders[0]).not.toHaveProperty("aim");
+    h.tick(200);
+    h.feed({ aim: { x: 1, y: 0, z: 0 }, level: true });
+    expect(h.orders).toHaveLength(2);
+    expect(h.orders[1]).toEqual({ ...NEUTRAL, aim: { x: 1, y: 0, z: 0 }, level: true });
+    h.tick(200);
+    h.feed({ aim: null });
+    expect(h.orders).toHaveLength(3); // the mouse let go: she must stop turning
+    expect(h.orders[2]).not.toHaveProperty("aim");
+  });
+
+  it("sends an aim that moved past its epsilon, and copies the one it is given", () => {
+    const h = harness();
+    // The controls move one object about; the sender must not compare it with itself.
+    const aim = { x: 1, y: 0, z: 0 };
+    h.feed({ aim });
+    h.tick(200);
+    aim.z = 0.005;
+    h.feed({ aim });
+    expect(h.orders).toHaveLength(1);
+    h.tick(200);
+    aim.z = 0.2;
+    h.feed({ aim });
+    expect(h.orders).toHaveLength(2);
+    expect(h.orders[1]).toMatchObject({ aim: { z: 0.2 } });
+  });
+
+  it("uses a sub-tick budget floor for trigger edges instead of the ordinary floor", () => {
     const h = harness();
     h.feed({});
     h.tick(1);
-    h.feed({ fire: true });
+    h.feed({ triggers: 1 });
     expect(h.orders).toHaveLength(1);
     h.tick(fireMinIntervalMs(POLICY) - 1);
-    h.feed({ fire: true });
+    h.feed({ triggers: 1 });
     expect(h.orders).toHaveLength(2);
-    expect(h.orders[1]).toMatchObject({ fire: true });
+    expect(h.orders[1]).toMatchObject({ triggers: 1 });
     h.tick(1);
-    h.feed({ fire: false });
+    h.feed({ triggers: 0 });
     expect(h.orders).toHaveLength(2);
     h.tick(fireMinIntervalMs(POLICY) - 1);
-    h.feed({ fire: false });
+    h.feed({ triggers: 0 });
     expect(h.orders).toHaveLength(3);
-    expect(h.orders[2]).toMatchObject({ fire: false });
+    expect(h.orders[2]).toMatchObject({ triggers: 0 });
   });
 
   it("keeps 15 press/release pairs per second under the effective server cap", () => {
@@ -202,12 +237,12 @@ describe("FlightOrderSender", () => {
     const edgeIntervalMs = 1000 / (pairsPerSecond * 2);
     for (let edge = 0; edge < pairsPerSecond * 2; edge++) {
       h.tick(edgeIntervalMs);
-      h.feed({ fire: edge % 2 === 0 });
+      h.feed({ triggers: edge % 2 === 0 ? 1 : 0 });
     }
     // Exclude the free initial state: sustained outbound traffic stays within
     // the cap even though the input source produces 30 edges per second.
     expect(h.orders.length - 1).toBeLessThanOrEqual(POLICY.maxOrdersPerSec);
-    expect(h.orders.some((order) => order.kind === "flight" && order.fire)).toBe(true);
+    expect(h.orders.some((order) => order.kind === "flight" && order.triggers === 1)).toBe(true);
   });
 
   it("lands a trailing send: sub-epsilon drift still reaches the sim after the heartbeat", () => {
@@ -278,8 +313,9 @@ describe("FlightOrderSender", () => {
       throttle: 0.7,
       turn: -0.3,
       pitchStick: 0.45,
+      aim: null,
+      level: false,
       boost: true,
-      fire: false,
       triggers: 0,
     });
   });

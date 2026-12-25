@@ -36,6 +36,10 @@
     "shortName": "Long Cannon",
     "label": "Long Cannon"
   },
+  "render": {
+    "model": "modules/models/{style}/kinetic-longbarrel.glb",
+    "picture": "modules/pictures/{style}/kinetic-longbarrel.webp"
+  },
   "price": 1250,
   "requiresLevel": 4
 }

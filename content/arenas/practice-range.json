@@ -1,0 +1,706 @@
+{
+  "id": "arena.practice-range",
+  "type": "arena",
+  "version": 1,
+  "name": "Practice Range",
+  "bounds": {
+    "shape": "sphere",
+    "radius": 600
+  },
+  "asteroidPlacements": [
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": 34.0,
+        "z": -76.0,
+        "y": 18.0
+      },
+      "rotation": 5.05,
+      "scale": 0.54
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": 64.8,
+        "z": -41.8,
+        "y": 61.8
+      },
+      "rotation": 1.22,
+      "scale": 1.201
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": -107.9,
+        "z": -2.3,
+        "y": 20.6
+      },
+      "rotation": 2.83,
+      "scale": 2.086
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 111.0,
+        "z": -41.1,
+        "y": -10.4
+      },
+      "rotation": 5.17,
+      "scale": 0.851
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": -120.3,
+        "z": 2.9,
+        "y": -38.6
+      },
+      "rotation": 1.54,
+      "scale": 1.063
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": -114.7,
+        "z": 57.4,
+        "y": 52.2
+      },
+      "rotation": 3.78,
+      "scale": 2.053
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": -62.5,
+        "z": -135.9,
+        "y": 13.4
+      },
+      "rotation": 5.47,
+      "scale": 0.402
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": -20.8,
+        "z": 94.6,
+        "y": 116.2
+      },
+      "rotation": 5.86,
+      "scale": 1.277
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": 109.3,
+        "z": 106.9,
+        "y": 66.7
+      },
+      "rotation": 2.2,
+      "scale": 1.438
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 157.9,
+        "z": 6.3,
+        "y": -61.7
+      },
+      "rotation": 0.75,
+      "scale": 0.755
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": 69.3,
+        "z": 161.4,
+        "y": -30.2
+      },
+      "rotation": 0.19,
+      "scale": 1.155
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": -2.4,
+        "z": -147.7,
+        "y": 109.8
+      },
+      "rotation": 1.99,
+      "scale": 1.802
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": 116.4,
+        "z": 108.8,
+        "y": -108.2
+      },
+      "rotation": 3.44,
+      "scale": 0.574
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": 54.4,
+        "z": 178.3,
+        "y": -71.8
+      },
+      "rotation": 1.76,
+      "scale": 1.289
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": -208.4,
+        "z": 35.1,
+        "y": -14.3
+      },
+      "rotation": 5.17,
+      "scale": 1.555
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": -69.3,
+        "z": 181.6,
+        "y": 99.6
+      },
+      "rotation": 4.08,
+      "scale": 0.361
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": 42.1,
+        "z": -217.0,
+        "y": -43.6
+      },
+      "rotation": 3.9,
+      "scale": 1.178
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": -143.2,
+        "z": -38.9,
+        "y": -182.7
+      },
+      "rotation": 5.19,
+      "scale": 1.731
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": -55.4,
+        "z": -178.4,
+        "y": 148.4
+      },
+      "rotation": 2.06,
+      "scale": 0.441
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": 237.6,
+        "z": 50.8,
+        "y": 44.4
+      },
+      "rotation": 4.08,
+      "scale": 1.148
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": -230.4,
+        "z": 55.0,
+        "y": 93.5
+      },
+      "rotation": 2.2,
+      "scale": 1.729
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 172.1,
+        "z": -168.9,
+        "y": -100.0
+      },
+      "rotation": 1.82,
+      "scale": 1.134
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": -137.1,
+        "z": 103.4,
+        "y": -205.4
+      },
+      "rotation": 0.72,
+      "scale": 2.431
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": 83.9,
+        "z": 194.8,
+        "y": -172.6
+      },
+      "rotation": 4.95,
+      "scale": 2.285
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": -189.2,
+        "z": -185.8,
+        "y": -96.6
+      },
+      "rotation": 5.65,
+      "scale": 0.959
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": -226.0,
+        "z": 99.5,
+        "y": 154.4
+      },
+      "rotation": 0.2,
+      "scale": 2.522
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": 0.7,
+        "z": -240.2,
+        "y": 175.7
+      },
+      "rotation": 4.5,
+      "scale": 2.119
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": -176.5,
+        "z": -176.6,
+        "y": 169.0
+      },
+      "rotation": 0.39,
+      "scale": 0.925
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": -29.6,
+        "z": 230.1,
+        "y": -199.8
+      },
+      "rotation": 2.62,
+      "scale": 2.133
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": 103.8,
+        "z": 255.6,
+        "y": -151.9
+      },
+      "rotation": 1.99,
+      "scale": 2.88
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": 32.1,
+        "z": -230.4,
+        "y": 217.1
+      },
+      "rotation": 5.67,
+      "scale": 0.797
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": 316.3,
+        "z": 13.5,
+        "y": 95.1
+      },
+      "rotation": 2.72,
+      "scale": 2.92
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": 97.0,
+        "z": -228.7,
+        "y": 222.1
+      },
+      "rotation": 3.21,
+      "scale": 1.284
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 41.4,
+        "z": -212.5,
+        "y": -258.5
+      },
+      "rotation": 2.24,
+      "scale": 0.986
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": -180.8,
+        "z": 201.3,
+        "y": -213.6
+      },
+      "rotation": 1.6,
+      "scale": 2.681
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": 280.9,
+        "z": -57.2,
+        "y": 208.0
+      },
+      "rotation": 1.53,
+      "scale": 2.617
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": 228.5,
+        "z": 9.3,
+        "y": -279.4
+      },
+      "rotation": 0.39,
+      "scale": 1.047
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": 243.5,
+        "z": 253.6,
+        "y": -101.4
+      },
+      "rotation": 0.09,
+      "scale": 1.729
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": -352.1,
+        "z": 114.8,
+        "y": -2.5
+      },
+      "rotation": 3.45,
+      "scale": 1.447
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 228.5,
+        "z": 238.0,
+        "y": -178.1
+      },
+      "rotation": 4.64,
+      "scale": 0.387
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": 95.5,
+        "z": -293.7,
+        "y": -226.7
+      },
+      "rotation": 4.21,
+      "scale": 2.233
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": 36.0,
+        "z": 377.9,
+        "y": 86.7
+      },
+      "rotation": 1.63,
+      "scale": 1.054
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": -244.2,
+        "z": 290.6,
+        "y": -102.4
+      },
+      "rotation": 6.21,
+      "scale": 0.519
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": 338.2,
+        "z": 18.4,
+        "y": 213.9
+      },
+      "rotation": 0.49,
+      "scale": 2.049
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": -60.1,
+        "z": -376.7,
+        "y": -141.9
+      },
+      "rotation": 2.71,
+      "scale": 1.53
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 341.4,
+        "z": -46.8,
+        "y": -223.9
+      },
+      "rotation": 2.1,
+      "scale": 0.6
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": -168.2,
+        "z": -216.9,
+        "y": 314.4
+      },
+      "rotation": 1.13,
+      "scale": 3.301
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": 356.3,
+        "z": 94.8,
+        "y": 210.6
+      },
+      "rotation": 6.04,
+      "scale": 1.579
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": 106.1,
+        "z": -419.8,
+        "y": 11.1
+      },
+      "rotation": 4.49,
+      "scale": 0.634
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": -231.2,
+        "z": -226.9,
+        "y": -297.1
+      },
+      "rotation": 0.83,
+      "scale": 1.471
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": -315.6,
+        "z": 148.4,
+        "y": 270.6
+      },
+      "rotation": 1.11,
+      "scale": 3.036
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 347.9,
+        "z": -228.6,
+        "y": 164.9
+      },
+      "rotation": 5.09,
+      "scale": 0.843
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": 415.9,
+        "z": -132.7,
+        "y": 122.0
+      },
+      "rotation": 2.34,
+      "scale": 3.047
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": 369.8,
+        "z": 263.7,
+        "y": -74.1
+      },
+      "rotation": 1.89,
+      "scale": 2.986
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": 405.6,
+        "z": 85.6,
+        "y": -209.2
+      },
+      "rotation": 1.86,
+      "scale": 0.442
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": 213.2,
+        "z": 420.0,
+        "y": -17.6
+      },
+      "rotation": 2.04,
+      "scale": 2.117
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": 241.5,
+        "z": 275.3,
+        "y": -309.1
+      },
+      "rotation": 3.7,
+      "scale": 2.391
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": -327.8,
+        "z": -152.1,
+        "y": 324.6
+      },
+      "rotation": 1.96,
+      "scale": 0.379
+    },
+    {
+      "asteroidId": "asteroid.rock-e",
+      "position": {
+        "x": 243.7,
+        "z": -178.7,
+        "y": 387.3
+      },
+      "rotation": 3.72,
+      "scale": 2.441
+    },
+    {
+      "asteroidId": "asteroid.rock-f",
+      "position": {
+        "x": 123.1,
+        "z": -473.6,
+        "y": 68.7
+      },
+      "rotation": 0.4,
+      "scale": 3.71
+    },
+    {
+      "asteroidId": "asteroid.rock-a",
+      "position": {
+        "x": -185.8,
+        "z": 464.6,
+        "y": 5.3
+      },
+      "rotation": 3.36,
+      "scale": 0.768
+    },
+    {
+      "asteroidId": "asteroid.rock-b",
+      "position": {
+        "x": -458.6,
+        "z": 123.1,
+        "y": -175.7
+      },
+      "rotation": 3.67,
+      "scale": 3.542
+    },
+    {
+      "asteroidId": "asteroid.rock-c",
+      "position": {
+        "x": -157.7,
+        "z": 441.6,
+        "y": -200.9
+      },
+      "rotation": 2.01,
+      "scale": 3.397
+    },
+    {
+      "asteroidId": "asteroid.rock-d",
+      "position": {
+        "x": 396.7,
+        "z": -190.1,
+        "y": 270.0
+      },
+      "rotation": 5.45,
+      "scale": 1.059
+    }
+  ],
+  "spawnPoints": [
+    {
+      "id": "sp-pilot",
+      "team": 0,
+      "position": {
+        "x": 0,
+        "z": 0,
+        "y": 0
+      },
+      "heading": 0.305
+    },
+    {
+      "id": "sp-target",
+      "team": 1,
+      "position": {
+        "x": 114.5,
+        "z": 36.0,
+        "y": 0
+      },
+      "heading": 3.447
+    }
+  ],
+  "lighting": {
+    "ambientColor": "#243047",
+    "ambientIntensity": 0.62,
+    "directionalIntensity": 1.35
+  },
+  "render": {
+    "skybox": {
+      "texture": "skyboxes/ring-nebula.webp",
+      "intensity": 1.12,
+      "tint": "#e4e7ff",
+      "sun": {
+        "dir": [
+          -0.677,
+          -0.208,
+          -0.706
+        ],
+        "color": "#dce4ff",
+        "intensity": 1.5
+      }
+    },
+    "boundaryShield": {
+      "baseOpacity": 1,
+      "glowStartDistance": 45,
+      "redTransitionDistance": 18,
+      "warnDistance": 30,
+      "blueColor": "#45c8ff",
+      "redColor": "#ff405c",
+      "hexDensity": 128,
+      "hexLineWidth": 0.012,
+      "warningNotification": "notification.boundary-warning"
+    }
+  }
+}

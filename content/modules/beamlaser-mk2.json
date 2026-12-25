@@ -29,6 +29,10 @@
     "shortName": "Beam Mk2",
     "label": "Beam II"
   },
+  "render": {
+    "model": "modules/models/{style}/beamlaser-mk2.glb",
+    "picture": "modules/pictures/{style}/beamlaser-mk2.webp"
+  },
   "price": 850,
   "requiresLevel": 3
 }

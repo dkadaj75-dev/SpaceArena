@@ -35,6 +35,10 @@
     "shortName": "Shield Mk3",
     "label": "Shield III"
   },
+  "render": {
+    "model": "modules/models/{style}/shield-mk3.glb",
+    "picture": "modules/pictures/{style}/shield-mk3.webp"
+  },
   "price": 1500,
   "requiresLevel": 5
 }
