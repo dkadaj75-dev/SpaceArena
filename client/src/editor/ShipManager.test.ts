@@ -73,7 +73,6 @@ describe("ShipManager accordions", () => {
       power: { capacity: 14 }, efficiency: { energyDraw: 1 },
       sensors: { lockRange: 125, lockTimeSec: 1.5, coneDeg: 120 },
     },
-    upgradeTracks: { hull: "upgrade.hull-std", engine: "upgrade.engine-std", energy: "upgrade.energy-std" },
     defaultFitting: ["module.laser"],
     render: { recipe: "procedural.brawler", palette: { primary: "#b8542f", accent: "#ffb257" } },
     collider: { shape: "circle", radius: 2.1 },

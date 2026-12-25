@@ -47,11 +47,6 @@
       "coneDeg": 90
     }
   },
-  "upgradeTracks": {
-    "hull": "upgrade.hull-std",
-    "engine": "upgrade.engine-std",
-    "energy": "upgrade.energy-std"
-  },
   "sockets": [
     {
       "id": "hp-wing-l",

@@ -34,6 +34,15 @@
     "shortName": "E-Engine IV",
     "label": "Engine"
   },
+  "render": {
+    "model": "modules/models/{style}/engine-earth-eng4.glb",
+    "picture": "modules/pictures/{style}/engine-earth-eng4.webp",
+    "flame": {
+      "length": 1.55,
+      "brightness": 1.4,
+      "shock": 1.7
+    }
+  },
   "price": 2250,
   "requiresLevel": 5
 }

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigService } from "../core/ConfigService.js";
-import { shipSchema, type ShipConfig } from "../schemas/index.js";
+import type { ShipConfig } from "../schemas/index.js";
 import { loadTestConfigs } from "./testutil.js";
 import { resolveShipStats } from "./resolveStats.js";
 
@@ -13,7 +13,7 @@ beforeAll(async () => {
 });
 
 describe("resolveShipStats (4.1)", () => {
-  it("returns ship-class base stats with no upgrades or passives", () => {
+  it("returns ship-class base stats with no passives", () => {
     const core = resolveShipStats(interceptor, configs);
     expect(core.hullMax).toBe(interceptor.core.hull.base);
     expect(core.engine.nominalSpeed).toBe(interceptor.core.engine.nominalSpeed);
@@ -25,22 +25,6 @@ describe("resolveShipStats (4.1)", () => {
     expect(core.sensors).toEqual(interceptor.core.sensors);
   });
 
-  it("applies upgrade levels as DB purchase counts (levels[count-1])", () => {
-    // hull count 5 → levels[4] add hull.base 90; engine count 2 → levels[1] mul 1.08.
-    const core = resolveShipStats(interceptor, configs, {
-      upgradeLevels: { hull: 5, engine: 2, energy: 0 },
-    });
-    expect(core.hullMax).toBe(interceptor.core.hull.base + 90); // base + 90
-    expect(core.engine.nominalSpeed).toBeCloseTo(interceptor.core.engine.nominalSpeed * 1.08, 6);
-  });
-
-  it("count 0 and count 1 both resolve to base (level 1 is the free base line)", () => {
-    const zero = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 0, engine: 0, energy: 0 } });
-    const one = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 1, engine: 1, energy: 1 } });
-    expect(one.hullMax).toBe(zero.hullMax);
-    expect(one.energyStore.multiplier).toBe(zero.energyStore.multiplier);
-  });
-
   it("applies fitted module passives (capacitor battery)", () => {
     const core = resolveShipStats(interceptor, configs, {
       fittedModuleIds: ["module.utility-capacitor-battery"],
@@ -49,19 +33,29 @@ describe("resolveShipStats (4.1)", () => {
     expect(core.energyStore.multiplier).toBeCloseTo(1.3, 6);
   });
 
-  it("stacks multiplicative ops from a track and a passive on the same stat", () => {
-    // energy count 3 -> levels[2] mul tanks 1.16; battery -> mul 1.3.
+  it("stacks multiplicative ops from two modules on the same stat", () => {
+    // generator II -> mul tanks 1.1; battery -> mul 1.3.
     const core = resolveShipStats(interceptor, configs, {
-      upgradeLevels: { hull: 0, engine: 0, energy: 3 },
-      fittedModuleIds: ["module.utility-capacitor-battery"],
+      fittedModuleIds: ["module.generator-earth-eng2", "module.utility-capacitor-battery"],
     });
-    expect(core.energyStore.multiplier).toBeCloseTo(1.16 * 1.3, 6);
+    expect(core.energyStore.multiplier).toBeCloseTo(1.1 * 1.3, 6);
+  });
+
+  it("makes the engine, power and hull lines of modules the way a ship grows", () => {
+    const base = interceptor.core;
+    const core = resolveShipStats(interceptor, configs, {
+      fittedModuleIds: ["module.engine-earth-eng4", "module.generator-earth-eng4", "module.alloy-earth-p1"],
+    });
+    expect(core.engine.nominalSpeed).toBeCloseTo(base.engine.nominalSpeed * 1.5, 6);
+    expect(core.energyStore.multiplier).toBeCloseTo(1.5, 6);
+    expect(core.hullMax).toBe(base.hull.base);
+    const armoured = resolveShipStats(interceptor, configs, { fittedModuleIds: ["module.alloy-martian-p4"] });
+    expect(armoured.hullMax).toBeCloseTo(base.hull.base * 1.5, 6);
   });
 
   it("is deterministic: identical inputs ⇒ identical output", () => {
     const opts = {
-      upgradeLevels: { hull: 3, engine: 4, energy: 2 },
-      fittedModuleIds: ["module.utility-capacitor-battery"],
+      fittedModuleIds: ["module.engine-earth-eng3", "module.alloy-lunar-p2", "module.utility-capacitor-battery"],
     } as const;
     const a = resolveShipStats(interceptor, configs, opts);
     const b = resolveShipStats(interceptor, configs, opts);
@@ -79,38 +73,10 @@ describe("resolveShipStats (4.1)", () => {
 
 /**
  * ROADMAP §11 6.1 — the rest of the "stat resolver" stack: the pipeline's edges
- * (clamping, missing configs, path normalisation, op stacking) rather than the
+ * (clamping, missing modules, path normalisation, op stacking) rather than the
  * happy path already covered above.
  */
 describe("resolveShipStats — pipeline edges", () => {
-  it("clamps an upgrade purchase count to the last defined level", () => {
-    // hull-std has 5 levels; buying "99" cannot exceed levels[4] (+90).
-    const max = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 5, engine: 0, energy: 0 } });
-    const overflow = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 99, engine: 0, energy: 0 } });
-    expect(overflow.hullMax).toBe(max.hullMax);
-    expect(overflow.hullMax).toBe(interceptor.core.hull.base + 90);
-  });
-
-  it("applies all three tracks together without cross-talk", () => {
-    const core = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 5, engine: 5, energy: 5 } });
-    expect(core.hullMax).toBe(interceptor.core.hull.base + 90); // base + 90
-    expect(core.engine.nominalSpeed).toBeCloseTo(interceptor.core.engine.nominalSpeed * 1.45, 6);
-    expect(core.engine.accel).toBeCloseTo(interceptor.core.engine.accel * 1.3, 6);
-    expect(core.energyStore.multiplier).toBeCloseTo(1.35, 6);
-    expect(core.recharge.multiplier).toBeCloseTo(1.3, 6);
-  });
-
-  it("ignores a track whose upgrade config does not exist (content gap ⇒ base stats, not a crash)", () => {
-    const ghostTracks = shipSchema.parse({
-      ...structuredClone(interceptor),
-      id: "ship.ghosttracks",
-      upgradeTracks: { hull: "upgrade.ghost", engine: "upgrade.ghost", energy: "upgrade.ghost" },
-    });
-    const core = resolveShipStats(ghostTracks, configs, { upgradeLevels: { hull: 5, engine: 5, energy: 5 } });
-    expect(core.hullMax).toBe(interceptor.core.hull.base);
-    expect(core.energyStore.multiplier).toBe(1);
-  });
-
   it("skips empty hardpoints and unknown module ids in the fitting", () => {
     const base = resolveShipStats(interceptor, configs);
     const sparse = resolveShipStats(interceptor, configs, {
@@ -119,16 +85,15 @@ describe("resolveShipStats — pipeline edges", () => {
     expect(sparse).toEqual(base);
   });
 
-  it("leaves hull resists to the ship config — no upgrade or passive touches them", () => {
+  it("leaves hull resists to the ship config when no fitted module touches them", () => {
     const core = resolveShipStats(interceptor, configs, {
-      upgradeLevels: { hull: 5, engine: 5, energy: 5 },
-      fittedModuleIds: ["module.utility-capacitor-battery"],
+      fittedModuleIds: ["module.engine-earth-eng4", "module.utility-capacitor-battery"],
     });
     expect(core.resists).toEqual(interceptor.core.hull.resists);
   });
 
   it("returns a fresh, full core: hull = hullMax and no innate shield", () => {
-    const core = resolveShipStats(interceptor, configs, { upgradeLevels: { hull: 3, engine: 0, energy: 2 } });
+    const core = resolveShipStats(interceptor, configs, { fittedModuleIds: ["module.alloy-martian-p3"] });
     expect(core.hull).toBe(core.hullMax);
     expect(core.shield).toBe(0);
     expect(core.shieldMax).toBe(0);
@@ -212,14 +177,5 @@ describe("resolveShipStats — module passive ops", () => {
     // …and nothing else moved with them.
     expect(boosted.engine).toEqual(base.engine);
     expect(boosted.hullMax).toBe(base.hullMax);
-  });
-
-  it("stacks upgrade ops and passive ops on the same stat in one add→mul pass", () => {
-    // energy count 5 → ×1.35; battery → ×1.3; half-cap → ×0.5.
-    const core = resolveShipStats(interceptor, ops, {
-      upgradeLevels: { hull: 0, engine: 0, energy: 5 },
-      fittedModuleIds: ["module.utility-capacitor-battery", "module.test-halfcap"],
-    });
-    expect(core.energyStore.multiplier).toBeCloseTo(1.35 * 1.3 * 0.5, 6);
   });
 });

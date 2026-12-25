@@ -245,7 +245,7 @@ export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {
   fadeInSec: 1,
   fadeOutSec: 1,
   tracks: {},
-  screens: { boot: null, menu: null, hangar: null, shop: null, match: null },
+  screens: { boot: null, menu: null, hangar: null, shop: null, opening: null, match: null },
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
@@ -301,6 +301,7 @@ export function audioSettingsOf(theme: ThemeConfig | undefined): AudioSettings {
         menu: music?.screens?.menu ?? null,
         hangar: music?.screens?.hangar ?? null,
         shop: music?.screens?.shop ?? null,
+        opening: music?.screens?.opening ?? null,
         match: music?.screens?.match ?? null,
       },
     },

@@ -20,7 +20,6 @@ import { textureSchema, type TextureConfig } from "./texture.js";
 import { themeSchema, type ThemeConfig } from "./theme.js";
 import { tutorialSchema, type TutorialConfig } from "./tutorial.js";
 import { tuningSchema, type TuningConfig } from "./tuning.js";
-import { upgradeSchema, type UpgradeConfig } from "./upgrade.js";
 
 export * from "./base.js";
 export * from "./collisionMesh.js";
@@ -29,7 +28,6 @@ export * from "./socket.js";
 export * from "./ship.js";
 export * from "./module.js";
 export * from "./effect.js";
-export * from "./upgrade.js";
 export * from "./arena.js";
 export * from "./asteroid.js";
 export * from "./gamemode.js";
@@ -59,7 +57,6 @@ export const CONFIG_SCHEMAS = {
   ship: shipSchema,
   module: moduleSchema,
   effect: effectSchema,
-  upgrade: upgradeSchema,
   arena: arenaSchema,
   asteroid: asteroidSchema,
   gamemode: gamemodeSchema,
@@ -85,7 +82,6 @@ export type AnyConfig =
   | ShipConfig
   | ModuleConfig
   | EffectConfig
-  | UpgradeConfig
   | ArenaConfig
   | AsteroidConfig
   | GamemodeConfig
@@ -148,8 +144,8 @@ export interface ConfigRef {
   id: string;
   /**
    * The config type this slot must point at. Resolution checks both existence
-   * AND type, so `upgradeTracks.hull: "module.laser-mk1"` is a load error, not
-   * a silent runtime `undefined` in resolveShipStats.
+   * AND type, so `defaultFitting[0]: "fx.engine-trail"` is a load error, not a
+   * silent runtime `undefined` in resolveShipStats.
    */
   expects: ConfigType;
 }
@@ -209,10 +205,6 @@ export function collectReferences(config: AnyConfig): ConfigRef[] {
   const refs: ConfigRef[] = [];
   switch (config.type) {
     case "ship": {
-      const t = config.upgradeTracks;
-      refs.push({ path: "upgradeTracks.hull", id: t.hull, expects: "upgrade" });
-      refs.push({ path: "upgradeTracks.engine", id: t.engine, expects: "upgrade" });
-      refs.push({ path: "upgradeTracks.energy", id: t.energy, expects: "upgrade" });
       config.defaultFitting.forEach((id, i) =>
         refs.push({ path: `defaultFitting[${i}]`, id, expects: "module" }),
       );

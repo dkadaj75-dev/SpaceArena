@@ -3,7 +3,7 @@ import { APPLICATION_POLICY, applicationNotice } from "./applicationScope.js";
 
 describe("editor application scope", () => {
   it("marks match-structural configs as next-match instead of implying hot reload", () => {
-    for (const type of ["ship", "arena", "asteroid", "gamemode", "upgrade"] as const) {
+    for (const type of ["ship", "arena", "asteroid", "gamemode"] as const) {
       expect(APPLICATION_POLICY[type].scope).toBe("next-match");
       expect(applicationNotice(type).textContent).toMatch(/next match/i);
     }

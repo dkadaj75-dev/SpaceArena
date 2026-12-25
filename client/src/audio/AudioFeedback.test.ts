@@ -41,7 +41,7 @@ function configService(): ConfigService {
 }
 
 function fire(ownerId: EntityId): SimEvent {
-  return { type: "projectileFired", ownerId, moduleId: "module.laser", kind: "beam", targetId: PLAYER };
+  return { type: "projectileFired", ownerId, hardpointIndex: 0, moduleId: "module.laser", kind: "beam", targetId: PLAYER };
 }
 
 /** Positions on the x axis: the player at the origin, everyone else out along it. */

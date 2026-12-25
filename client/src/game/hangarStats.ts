@@ -1,13 +1,13 @@
 import {
   fittingPowerDraw,
   moduleTankCapacity,
+  railAdmitted,
   rateOfFireFor,
   resolveShipStats,
   type ConfigService,
   type ModuleConfig,
   type ShipCore,
   type ShipConfig,
-  type UpgradeLevels,
 } from "@space-arena/shared";
 
 /** What a fit is worth, in the figures the hangar shows. They come out of the resolver the sim uses. */
@@ -21,12 +21,14 @@ export interface HangarStatPanel {
   /** What the hull supplies, and what the fit asks for with everything switched on. */
   powerCapacity: number;
   powerDrawTotal: number;
-  /** Not an error: the fit can be saved and flown, but the sim shuts one module down when another comes up. */
-  powerOverSubscribed: boolean;
+  /**
+   * Slots whose module the hull has no power left for. Not an error: the fit can be
+   * saved and flown, but these start switched off, and a gun among them stays off.
+   */
+  unpowered: number[];
 }
 
 export interface ComputeStatPanelOptions {
-  upgradeLevels?: UpgradeLevels;
   fittedModuleIds: readonly (string | null | undefined)[];
 }
 
@@ -44,10 +46,7 @@ function shotDamage(fire: NonNullable<ModuleConfig["fire"]>, core: ShipCore): nu
 }
 
 export function computeStatPanel(ship: ShipConfig, configs: ConfigService, opts: ComputeStatPanelOptions): HangarStatPanel {
-  const core = resolveShipStats(ship, configs, {
-    upgradeLevels: opts.upgradeLevels,
-    fittedModuleIds: opts.fittedModuleIds,
-  });
+  const core = resolveShipStats(ship, configs, { fittedModuleIds: opts.fittedModuleIds });
 
   let shield = 0;
   let dps = 0;
@@ -63,14 +62,15 @@ export function computeStatPanel(ship: ShipConfig, configs: ConfigService, opts:
     }
   }
 
-  const powerDrawTotal = fittingPowerDraw(configs, opts.fittedModuleIds);
+  const fitted = opts.fittedModuleIds.flatMap((moduleId, hardpointIndex) => (moduleId ? [{ moduleId, hardpointIndex }] : []));
+  const powered = railAdmitted(configs, fitted, core.power.capacity);
   return {
     hullMax: core.hullMax,
     shield,
     nominalSpeed: core.engine.nominalSpeed,
     dps,
     powerCapacity: core.power.capacity,
-    powerDrawTotal,
-    powerOverSubscribed: powerDrawTotal > core.power.capacity,
+    powerDrawTotal: fittingPowerDraw(configs, opts.fittedModuleIds),
+    unpowered: fitted.filter((module) => !powered.has(module)).map((module) => module.hardpointIndex),
   };
 }

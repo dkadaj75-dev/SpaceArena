@@ -24,6 +24,7 @@ import {
   type ModuleConfig,
   type ShipConfig,
   type ThemeConfig,
+  type TutorialConfig,
 } from "@space-arena/shared";
 
 const CONTENT_DIR = fileURLToPath(new URL("../content/", import.meta.url));
@@ -258,6 +259,14 @@ function cubemapConventionRefs(service: ConfigService): string[] {
   return refs;
 }
 
+/** What `MoonView` loads for a mission that opens in orbit; the mission only names the side. */
+function moonConventionRefs(service: ConfigService): string[] {
+  const sides = new Set(service.getAll<TutorialConfig>("tutorial").flatMap(({ steps }) => steps.flatMap((step) => step.orbit?.side ?? [])));
+  if (sides.size === 0) return [];
+  const maps = ["day", "day-small", "lights", "relief", "tint"];
+  return ["textures/moon/earth.webp", ...[...sides].flatMap((side) => maps.map((map) => `textures/moon/${side}-${map}.webp`))];
+}
+
 function rockTextureConventionRefs(): string[] {
   const refs: string[] = [];
   for (const set of rockTextureSet.options) {
@@ -322,7 +331,7 @@ interface SweepResult {
 async function sweepContentPack(service: ConfigService): Promise<SweepResult> {
   // 1. Roots: every model/texture string any loaded config carries, plus the
   // rock-texture naming convention (which no config spells out literally).
-  const roots = new Set<string>([...rockTextureConventionRefs(), ...cubemapConventionRefs(service)]);
+  const roots = new Set<string>([...rockTextureConventionRefs(), ...cubemapConventionRefs(service), ...moonConventionRefs(service)]);
   for (const type of CONFIG_TYPES) {
     for (const config of service.getAll<AnyConfig>(type)) collectModelTextureRefs(config, roots);
   }

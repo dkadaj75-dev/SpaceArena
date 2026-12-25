@@ -16,7 +16,7 @@ import { moduleStats, type ModuleStat } from "./moduleSummary.js";
 const BAY_NAMES: Readonly<Record<string, string>> = {
   engine: "Engine",
   generator: "Power",
-  hull: "Armour",
+  hull: "Hull",
   countermeasure: "Decoys",
   sensors: "Sensors",
   auxiliary: "Extra",
@@ -135,7 +135,7 @@ export function fitFigures(before: HangarStatPanel, after: HangarStatPanel | nul
     after: uses === used ? null : `${uses} / ${supply}`,
     // Drawing more power is the price of every module, not a loss by itself.
     trend: "none",
-    warn: now.powerOverSubscribed,
+    warn: now.unpowered.length > 0,
     fraction: share(used, supply),
     afterFraction: share(uses, supply),
   }];

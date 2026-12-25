@@ -15,7 +15,7 @@ const panel = (over: Partial<HangarStatPanel> = {}): HangarStatPanel => ({
   dps: 12,
   powerCapacity: 12,
   powerDrawTotal: 6,
-  powerOverSubscribed: false,
+  unpowered: [],
   ...over,
 });
 
@@ -112,7 +112,7 @@ describe("before / after", () => {
 
   it("keeps POWER neutral until the fit asks for more than the ship has", () => {
     expect(byKey(panel(), panel({ powerDrawTotal: 9 })).power).toMatchObject({ value: "6", after: "9 / 12", trend: "none", warn: false });
-    const over = panel({ powerDrawTotal: 15, powerOverSubscribed: true });
+    const over = panel({ powerDrawTotal: 15, unpowered: [1] });
     expect(byKey(panel(), over).power).toMatchObject({ after: "15 / 12", warn: true });
     // …and it keeps saying so once that fit is simply the fit.
     expect(byKey(over, null).power).toMatchObject({ value: "15 / 12", warn: true });

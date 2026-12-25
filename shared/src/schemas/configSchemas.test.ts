@@ -56,11 +56,6 @@ const ship = {
     engine: { nominalSpeed: 34, accel: 22, turnRate: 3 },
     sensors: { lockRange: 60, lockTimeSec: 1.5, coneDeg: 70 },
   },
-  upgradeTracks: {
-    hull: "upgrade.hull-std",
-    engine: "upgrade.engine-std",
-    energy: "upgrade.energy-std",
-  },
   sockets: [
     { id: "hp-nose", kind: "hardpoint", transform: { pos: [0, 0, 1.8] }, accepts: ["laser", "kinetic"] },
     { id: "hp-core", kind: "hardpoint", transform: { pos: [0, 0.3, 0] }, accepts: ["shield"] },
@@ -117,18 +112,6 @@ const effect = {
     color2: "#000000",
   },
   params: ["emitRate", "sizeMax"],
-};
-
-const upgrade = {
-  id: "upgrade.fixture",
-  type: "upgrade",
-  version: 1,
-  track: "hull",
-  levels: [
-    { level: 1, price: 0 },
-    { level: 2, price: 100, add: { "hull.base": 15 } },
-    { level: 3, price: 250, add: { "hull.base": 35 }, mul: { "hull.base": 1.05 } },
-  ],
 };
 
 const arena = {
@@ -328,7 +311,6 @@ const VALID: Record<ConfigType, Record<string, unknown>> = {
   ship,
   module: module_,
   effect,
-  upgrade,
   arena,
   asteroid,
   gamemode,
@@ -495,12 +477,6 @@ describe("ship schema", () => {
     expect(mutated("ship", (d) => (d["skin"] = { body: ["HULL"] }))).toBe(true);
     // ...but a typo'd element still fails, as it always has.
     expect(mutated("ship", (d) => (d["skin"] = { fuselage: ["HULL"] }))).toBe(false);
-  });
-
-  it("requires all three upgrade tracks", () => {
-    for (const track of ["hull", "engine", "energy"]) {
-      expect(mutated("ship", (d) => delete (d["upgradeTracks"] as Record<string, unknown>)[track])).toBe(false);
-    }
   });
 
   it("refuses a hull with more fittable sockets than the trigger mask can address", () => {
@@ -760,26 +736,6 @@ describe("effect schema", () => {
     ).toBe(true);
     expect(mutated("effect", (d) => (d["sound"] = ""))).toBe(false);
     expect(mutated("effect", (d) => ((d["base"] as Record<string, unknown>)["direction"] = [0, 1]))).toBe(false);
-  });
-});
-
-describe("upgrade schema", () => {
-  it("rejects an unknown track and an empty level list", () => {
-    expect(mutated("upgrade", (d) => (d["track"] = "shields"))).toBe(false);
-    expect(mutated("upgrade", (d) => (d["levels"] = []))).toBe(false);
-  });
-
-  it("rejects non-positive level numbers and negative/fractional prices", () => {
-    expect(mutated("upgrade", (d) => (d["levels"] = [{ level: 0, price: 0 }]))).toBe(false);
-    expect(mutated("upgrade", (d) => (d["levels"] = [{ level: 1, price: -1 }]))).toBe(false);
-    expect(mutated("upgrade", (d) => (d["levels"] = [{ level: 1, price: 1.5 }]))).toBe(false);
-  });
-
-  it("accepts add-only, mul-only and combined level ops (edge)", () => {
-    expect(mutated("upgrade", (d) => (d["levels"] = [{ level: 1, price: 0, add: { "hull.base": 10 } }]))).toBe(true);
-    expect(mutated("upgrade", (d) => (d["levels"] = [{ level: 1, price: 0, mul: { "hull.base": 1.1 } }]))).toBe(true);
-    expect(mutated("upgrade", (d) => (d["levels"] = [{ level: 1, price: 0, add: {}, mul: {} }]))).toBe(true);
-    expect(mutated("upgrade", (d) => (d["levels"] = [{ level: 1, price: 0, add: { "hull.base": "x" } }]))).toBe(false);
   });
 });
 
@@ -1508,11 +1464,8 @@ function refsOf(type: ConfigType, fixture: unknown): Record<string, string> {
 }
 
 describe("collectReferences", () => {
-  it("extracts every outgoing id from a ship (tracks, fitting, emitter effects)", () => {
+  it("extracts every outgoing id from a ship (fitting, emitter effects)", () => {
     expect(refsOf("ship", clone(ship))).toEqual({
-      "upgradeTracks.hull": "upgrade.hull-std",
-      "upgradeTracks.engine": "upgrade.engine-std",
-      "upgradeTracks.energy": "upgrade.energy-std",
       "defaultFitting[0]": "module.fixture-laser",
       "defaultFitting[1]": "module.fixture-shield",
       "sockets[2].effect": "fx.engine-trail",
@@ -1578,7 +1531,7 @@ describe("collectReferences", () => {
   });
 
   it("returns no references for leaf config types", () => {
-    for (const type of ["asteroid", "camera", "tuning", "theme", "progression", "botprofile", "quality", "effect", "upgrade"] as const) {
+    for (const type of ["asteroid", "camera", "tuning", "theme", "progression", "botprofile", "quality", "effect"] as const) {
       expect(refsOf(type, clone(VALID[type]))).toEqual({});
     }
   });

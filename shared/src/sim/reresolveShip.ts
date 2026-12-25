@@ -18,7 +18,7 @@ import type { World } from "./World.js";
  * re-reads its config by id on every access for precisely this reason.
  *
  * A {@link import("./components.js").ShipCore} cannot work that way: it is a
- * one-way PROJECTION of ship config × upgrade levels × fitted module passives,
+ * one-way PROJECTION of ship config × fitted module passives,
  * computed once at spawn, and several of its outputs (module tank sizes) are
  * baked further into per-module runtime state. So a live edit to hull, engine,
  * sensors or the combat role profile stayed invisible until the ship respawned
@@ -62,10 +62,7 @@ export function reresolveShipCore(world: World, configs: ConfigService, id: Enti
   const ship = configs.get<ShipConfig>("ship", loadout.shipId);
   if (!ship) return false;
 
-  const next = resolveShipStats(ship, configs, {
-    upgradeLevels: loadout.upgradeLevels,
-    fittedModuleIds: loadout.fittingModuleIds,
-  });
+  const next = resolveShipStats(ship, configs, { fittedModuleIds: loadout.fittingModuleIds });
 
   // Capture everything the carry-overs below need BEFORE the core is
   // overwritten — the old rate of fire in particular lives nowhere else.

@@ -195,6 +195,8 @@ describe("ship model preloading", () => {
     } as unknown as ShipConfig;
     expect(stockModulePaths(configs, ship)).toEqual(["modules/models/sleek/gun.glb", "modules/models/sleek/empty.glb"]);
     expect(stockModulePaths(configs, { ...ship, render: { recipe: "ship" } })).toEqual([]);
+    const withEngine = { ...ship, render: { ...ship.render, exhaust: { nozzles: [] } }, defaultFitting: [null, null, null, "module.gun", null] } as unknown as ShipConfig;
+    expect(stockModulePaths(configs, withEngine)).toEqual(["modules/models/sleek/empty.glb", "modules/models/sleek/gun.glb"]);
   });
 
   it("preloads match hulls with their stock modules, asteroids, and arena prop LODs", async () => {

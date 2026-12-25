@@ -2,8 +2,8 @@
 import math
 
 import shapes
-from human import lens, ring
-from shapes import blade, pod, shell
+from human import lens, ring, ring_z, spoke
+from shapes import blade, petals, pod, shell
 
 
 def polar(r, deg, y):
@@ -243,3 +243,39 @@ def empty(m, mark):
     for i in range(3):
         a = 120 * i
         m.add(blade([polar(0.42, a, top + 0.05), polar(0.22, a, top + 0.105), polar(0.03, a, top + 0.12)], [0.05, 0.035, 0.012], [0.02, 0.02, 0.01]), "white", fine=True, soft=52)
+
+
+def engine(m, mark):
+    """Round the hull's own nozzle, whose rim is 1 unit in radius: a gill of bone, then claws that close over the
+    flame, more and longer ones with every mark, and in the last a second jaw inside the first."""
+    m.group, m.round = "base", True
+    m.lathe([(1.16, -0.02), (1.24, -0.06), (1.30, 0.02), (1.31, 0.16), (1.27, 0.30), (1.16, 0.36)], "carbon", 32, "z", soft=60)
+    scales = 5 + mark
+    for shape in petals(scales, [(0.46, 1.27, 0.05, 0.5), (0.28, 1.38, 0.06, 1), (0.02, 1.39, 0.06, 1), (-0.16, 1.27, 0.05, 0.7)], 0.88, 4):
+        m.add(shape, "white", 0.014, soft=52)
+    if mark == 1:
+        m.lathe([(1.01, 0.02), (1.03, -0.10), (1.10, -0.15), (1.19, -0.12), (1.24, -0.02)], "ribs", 32, "z")
+        return
+    ring_z(m, 1.215, -0.115, 0.045, 1.2)
+    m.lathe([(1.02, 0.02), (1.00, -0.26), (1.05, -0.33), (1.12, -0.30), (1.19, -0.14), (1.19, -0.06)], "ribs", 32, "z")
+    claws = {2: 5, 3: 7, 4: 8}[mark]
+    reach = {2: 0.80, 3: 1.25, 4: 1.45}[mark]
+    for i in range(claws):
+        a = 360 * (i + 0.5) / claws
+        out = spoke(1, a, 0)
+        path = [spoke(1.30, a, 0.34), spoke(1.44, a, 0.04), spoke(1.44, a, -0.30 * reach), spoke(1.29, a, -0.68 * reach), spoke(1.05, a, -reach)]
+        m.add(blade(path, [0.10, 0.19, 0.20, 0.13, 0.015], [0.03, 0.055, 0.055, 0.045, 0.012], out), "black" if mark < 4 or i % 2 else "white", soft=52)
+        if mark >= 3:                               # light along the inside of the claw
+            vein = [spoke(1.385, a, -0.10), spoke(1.375, a, -0.32 * reach), spoke(1.24, a, -0.64 * reach)]
+            m.add(blade(vein, [0.035, 0.05, 0.02], [0.02, 0.02, 0.015], out), "GLOW_BLUE", fine=True, colours=[1.3])
+    if mark < 3:
+        return
+    inner = claws if mark == 4 else 0
+    for i in range(inner):
+        a = 360 * i / inner
+        path = [spoke(1.20, a, -0.10), spoke(1.24, a, -0.42), spoke(1.16, a, -0.86), spoke(1.00, a, -1.22)]
+        m.add(blade(path, [0.14, 0.17, 0.12, 0.012], [0.035, 0.04, 0.035, 0.010], spoke(1, a, 0)), "grey", soft=52)
+    for i in range(3 if mark == 3 else 4):          # spines standing off it, swept back
+        a = 45 + 90 * i if mark == 4 else 120 * i
+        path = [spoke(1.34, a, 0.30), spoke(1.52, a, -0.02), spoke(1.74, a, -0.46)]
+        m.add(blade(path, [0.10, 0.08, 0.01], [0.05, 0.04, 0.008], (math.cos(math.radians(a)), -math.sin(math.radians(a)), 0)), "white", fine=True, soft=50)

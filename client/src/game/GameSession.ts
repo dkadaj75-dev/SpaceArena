@@ -238,7 +238,7 @@ export class GameSession {
     const fitting = resolvePlayerFitting(configs, ship, options.playerFitting);
 
     // Player: team 0 at its spawn point.
-    this.playerId = this.sim.spawnPlayer(shipId, fitting, 0, undefined, options.playerCosmeticId ?? null, options.playerSpawnPoint);
+    this.playerId = this.sim.spawnPlayer(shipId, fitting, 0, options.playerCosmeticId ?? null, options.playerSpawnPoint);
     this.shipConfigIds.set(this.playerId, shipId);
 
     // Bots are spawned from the gamemode config's `bots.roster` unless the
@@ -439,7 +439,6 @@ export class GameSession {
       team,
       pos,
       scriptedAttitude.heading,
-      undefined,
       scriptedAttitude.pitch,
       null,
     );

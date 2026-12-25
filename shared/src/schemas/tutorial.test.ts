@@ -229,6 +229,22 @@ describe("mission fields", () => {
     expect(parse({ shot, condition: dwell, stage: "hangar" })).toBe(false);
   });
 
+  it("films from orbit on the same terms, and only there goes without a title", () => {
+    const orbit = { side: "near-side", from: { lon: 0, lat: 0, km: 3000 }, lookAt: { lon: 10, lat: 0 }, fov: 30 };
+    expect(parse({ orbit, condition: dwell, title: "" })).toBe(true);
+    expect(parse({ orbit })).toBe(false);
+    expect(parse({ orbit, shot, condition: dwell })).toBe(false);
+    expect(parse({ title: "" })).toBe(false);
+  });
+
+  it("puts later lines and facts only over a film", () => {
+    const more = [{ atSec: 2, text: "And then." }];
+    const cards = [{ atSec: 1, title: "Mars", lines: ["First city 2068"] }];
+    expect(parse({ shot, condition: dwell, more, cards })).toBe(true);
+    expect(parse({ more })).toBe(false);
+    expect(parse({ cards })).toBe(false);
+  });
+
   it("wants a rift before anything can come out of one", () => {
     const raider = { role: "raider", ship: "ship.talon" };
     expect(parse({ rift: "open" })).toBe(false);
@@ -280,6 +296,19 @@ describe("shipped mission — Station 33", () => {
     const total = waves.reduce((sum, step) => sum + step.wave!.length, 0);
     expect(mode.winCondition).toMatchObject({ type: "destroyTargets" });
     expect((mode.winCondition as { count: number }).count).toBeGreaterThan(total);
+  });
+
+  it("opens above the Moon: the colonies, then the signs, then the station", () => {
+    const opening = mission.steps.filter((step) => step.orbit);
+    expect(mission.steps.slice(0, opening.length)).toEqual(opening);
+    expect(mission.steps[opening.length]!.shot).toBeDefined();
+    expect(opening.flatMap((step) => step.cards?.map((card) => card.title) ?? [])).toEqual(["The Moon", "Mars", "Europa"]);
+    for (const step of opening) {
+      const length = step.condition.kind === "dwell" ? step.condition.seconds : 0;
+      // Every line stays up long enough to be read, at an unhurried 15 characters a second.
+      const lines = [{ atSec: 0, text: step.text }, ...(step.more ?? [])];
+      lines.forEach((line, i) => expect((lines[i + 1]?.atSec ?? length) - line.atSec, line.text).toBeGreaterThan(line.text.length / 15));
+    }
   });
 
   it("opens the rift before it sends anything through, and shuts it at the end", () => {

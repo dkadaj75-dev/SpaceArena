@@ -19,7 +19,7 @@ describe("floored-arena bot avoidance", () => {
   it("never contacts terrain during a long scripted dive", () => {
     const sim = new ArenaSimulation(configs, "arena.lunar-rift", "gamemode.practice-bots-1v1", 19);
     const ship = configs.get<ShipConfig>("ship", "ship.interceptor")!;
-    const id = sim.spawnPlayerAt("ship.interceptor", ship.defaultFitting, 0, { x: -50, y: 12, z: -55 }, 0, undefined, -0.8);
+    const id = sim.spawnPlayerAt("ship.interceptor", ship.defaultFitting, 0, { x: -50, y: 12, z: -55 }, 0, -0.8);
     const dive: BotBehavior = {
       score: () => 1,
       plan: (ctx) => ({ aim: { x: ctx.self.pos.x + 1, y: -80, z: ctx.self.pos.z }, throttle: 1, boost: true, engaged: false }),
@@ -68,7 +68,7 @@ describe("floored-arena bot avoidance", () => {
     const sim = new ArenaSimulation(configs, "arena.lunar-rift", "gamemode.practice-bots-1v1", 21);
     const ship = configs.get<ShipConfig>("ship", "ship.interceptor")!;
     const radius = 1.4;
-    const id = sim.spawnPlayerAt(ship.id, ship.defaultFitting, 0, { x: 0, y: radius, z: 0 }, 0, undefined, 0);
+    const id = sim.spawnPlayerAt(ship.id, ship.defaultFitting, 0, { x: 0, y: radius, z: 0 }, 0, 0);
     const profile = configs.get<BotprofileConfig>("botprofile", "bot.rookie")!;
     const driver = new BotDriver({ entityId: id, profile, configs, rng: deriveRng(21, id), floorY: 0 });
     let nowMs = 0;
@@ -128,7 +128,7 @@ describe("floored-arena bot avoidance", () => {
           return Math.hypot(pos.x - at.x, pos.y - at.y, pos.z - at.z) - surfaceToward(pos) - radius;
         };
       }
-      id = sim.spawnPlayerAt(ship.id, ship.defaultFitting, 0, position, heading, undefined, pitch);
+      id = sim.spawnPlayerAt(ship.id, ship.defaultFitting, 0, position, heading, pitch);
       const idle: BotBehavior = {
         score: () => 1,
         plan: (ctx) => clearance() >= 4

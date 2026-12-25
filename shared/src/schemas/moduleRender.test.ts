@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { moduleSchema } from "./module.js";
-import { moduleModelPath, modulePicturePath, type ShipConfig } from "./ship.js";
+import { isEngineBay, moduleModelPath, modulePicturePath, type ShipConfig } from "./ship.js";
 
 const MODULE = {
   id: "module.render-test",
@@ -38,5 +38,17 @@ describe("module render schema", () => {
     expect(moduleModelPath(ship, "hardpoint", {})).toBeNull();
     expect(moduleModelPath(bare, "hardpoint", module)).toBeNull();
     expect(modulePicturePath(bare, module)).toBeNull();
+  });
+
+  it("shows an engine on a hull whose nozzles are known, and no cover where there is none", () => {
+    const exhaust = { preset: "ion" as const, nozzles: [{ pos: [0, 0, -1] as [number, number, number], radius: 0.2, length: 2 }] };
+    const flying = { render: { ...ship.render, exhaust } };
+    expect(moduleModelPath(flying, "internal", module)).toBe("modules/models/sleek/test.glb");
+    expect(moduleModelPath(flying, "internal", null)).toBeNull();
+    expect(moduleModelPath(flying, "internal", {})).toBeNull();
+    const bay = { id: "in-engine", kind: "internal" as const, accepts: ["engine" as const], transform: { pos: [0, 0, 0] as [number, number, number] } };
+    expect(isEngineBay(flying, bay)).toBe(true);
+    expect(isEngineBay(flying, { ...bay, accepts: ["generator"] })).toBe(false);
+    expect(isEngineBay(ship, bay)).toBe(false);
   });
 });

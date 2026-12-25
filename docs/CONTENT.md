@@ -5,7 +5,7 @@
 > an honest account of what it does and does not do to a running match.
 
 A **content pack** is the entire game as data: arenas, ships, modules,
-gamemodes, bot profiles, upgrades, effects, themes, tuning. The server holds
+gamemodes, bot profiles, effects, themes, tuning. The server holds
 exactly one live pack, in the directory `CONTENT_DIR` points at. That directory
 is what `express.static` serves at `/content/*`, what `ConfigService` loads at
 boot, and what every room reads its rules from.
@@ -103,6 +103,13 @@ loaded, and the first symptom is a gamemode falling back to a different arena.
 > never past max hull. Neither authors an `energy` block: a pulse is limited by
 > its own cooldown, exactly as a weapon is limited by its cycle time.
 
+> **Upgrade tracks deleted (2026-12-25) — supersedes every `upgrade.*` config and
+> `upgradeTracks` field named in these notes.** Hull, engine, power and sensors
+> improve by the MODULE in their bay and by nothing else, so the hangar has one
+> place to make a ship better. `resolveStats` folds ship class and module
+> `passives`; there is no `upgrade` config type, and a pack that still authors one
+> fails to load. Migration `008` pays back the credits spent on the old levels.
+
 > **Internal-family rework (2026-08-22) — supersedes every engine, generator,
 > transformer and sensor module named above.** The HARDPOINT families (weapons,
 > shields, the two support pulses) and the countermeasure pods are untouched.
@@ -120,6 +127,9 @@ loaded, and the first symptom is a gamemode falling back to a different arena.
 > | `hull` | Earth Alloy | Purity I–IV | Hull +0/5/10/20%, Shields `combat.shieldEfficiency` +0/5/10/20%, Speed −0/2.5/5/7.5% |
 > | `sensors` | Sharpshooter | Mark I–IV | Lock distance +5/10/15/25%, Lock time −5/5/10/10% (below 1 = a FASTER lock) |
 > | `sensors` | Common Sensors | Mark I–IV | Lock distance +0/5/10/15% |
+>
+> The engine is the one internal that shows: each mark is its own exhaust, drawn on every nozzle of the hull
+> (`render.model`), and it stretches the hull's flame (`render.flame`). See `tools/module-kit/README.md`.
 >
 > **The `transformer` family is gone from the enum, and the `in-transformer`
 > socket on every hull is now `in-hull`, accepting the new `hull` (alloy)

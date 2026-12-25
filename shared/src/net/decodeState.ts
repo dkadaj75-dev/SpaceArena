@@ -192,9 +192,9 @@ export function decodeShip(p: any): ShipSnapshot {
     // harmless: the fallbacks agree with zero for a stationary hull.
     velocity: decodeVelocity(p.vx, p.vy, p.vz),
     hull: p.hull,
-    // Server-resolved maxima (upgrade + passive-resolved), replicated verbatim —
+    // Server-resolved maxima (passive-resolved), replicated verbatim —
     // never reconstructed from the base ship config, which would ignore
-    // upgrade tracks and utility-module passives (capacitor battery).
+    // module passives (an alloy, a capacitor battery).
     hullMax: p.hullMax,
     // Flight + sensor state, quantized server-side by `encodeUnit`
     // (FLIGHT.md §5). `targetId` travels as -1 for "none" because the

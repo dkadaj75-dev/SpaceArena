@@ -24,6 +24,7 @@ import importlib
 from shapes import GLOW, UNIT, Model, lit
 from styles import STYLES
 
+CYCLES = False      # `cycles=1`: pictures on a machine without a graphics card
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 CATALOGUE = {
     "kinetic-mk1": ("kinetic", 1), "kinetic-mk2": ("kinetic", 2), "kinetic-mk3": ("kinetic", 3), "kinetic-longbarrel": ("kinetic", 4),
@@ -32,6 +33,7 @@ CATALOGUE = {
     "missile-mk1": ("missile", 1), "missile-mk2": ("missile", 2), "missile-mk3": ("missile", 3), "missile-heavy": ("missile", 4),
     "shield-mk1": ("shield", 1), "shield-mk2": ("shield", 2), "shield-mk3": ("shield", 3), "shield-skirmish": ("shield", 4),
     "ray-slow-mk1": ("slow", 1), "field-repair-mk1": ("repair", 1), "empty": ("empty", 1),
+    "engine-earth-eng1": ("engine", 1), "engine-earth-eng2": ("engine", 2), "engine-earth-eng3": ("engine", 3), "engine-earth-eng4": ("engine", 4),
 }
 
 
@@ -131,7 +133,10 @@ class Studio:
                 break
             except TypeError:
                 pass
-        sc.eevee.taa_render_samples = 16
+        if CYCLES:
+            sc.render.engine, sc.cycles.samples, sc.cycles.use_denoising = "CYCLES", 48, True
+        else:
+            sc.eevee.taa_render_samples = 16
         sc.render.resolution_x, sc.render.resolution_y = size
         sc.render.film_transparent = True
         sc.view_settings.view_transform = "Standard"
@@ -223,7 +228,7 @@ class Studio:
             mine = [(p, s) for p, s in zip(m.parts, shades) if p[1] == kind]
             pos = np.vstack([p[2] + (m.pivot if p[0] == "head" else 0) for p, _ in mine])
             nrm, uv, tone = np.vstack([p[3] for p, _ in mine]), np.vstack([p[4] for p, _ in mine]), np.concatenate([s for _, s in mine])
-            if not self.style.get("tip"):
+            if not self.style.get("tip") and not m.round:
                 pos[:, 1] = np.maximum(pos[:, 1], -0.14)                    # the hull hides the rest
             swap = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)      # glTF to Blender
             mesh = bpy.data.meshes.new(kind)
@@ -243,6 +248,8 @@ class Studio:
 
     def shoot(self, m, path, view=(0.78, 0.56, 1.0), pad=1.06):
         from mathutils import Vector
+        if m.round:                                          # an engine is known by its exhaust end
+            view = (view[0], view[1], -view[2])
         made = self.build(m)
         pts = np.vstack([p for _, p in made])
         mid = (pts.min(0) + pts.max(0)) / 2
@@ -290,8 +297,10 @@ def sheet(paths, out, cell, cols):
 
 
 def main():
+    global CYCLES
     args = sys.argv[sys.argv.index("--") + 1:]
     options = dict(a.split("=", 1) for a in args if "=" in a)
+    CYCLES = "cycles" in options
     only = options.get("only", "").split(",") if "only" in options else list(CATALOGUE)
     names = [n for n in CATALOGUE if any(n.startswith(o) for o in only)]
     for style in [a for a in args if "=" not in a] or list(STYLES):

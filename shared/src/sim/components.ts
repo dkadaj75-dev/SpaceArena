@@ -3,9 +3,6 @@ import type { ResolvedRockMesh } from "../collision/rockCollider.js";
 import type { ResolvedRockShape, RockQuat } from "../collision/rockShape.js";
 import type { DamageType } from "../schemas/common.js";
 import type { RepairGateConfig } from "../schemas/arena.js";
-// Type-only, and therefore erased: `resolveStats` imports `ShipCore` back from
-// here, so a VALUE import would be a genuine cycle.
-import type { UpgradeLevels } from "./resolveStats.js";
 
 /** Entity handle. Plain integer allocated by the World. */
 export type EntityId = number;
@@ -95,7 +92,7 @@ export interface FlightState {
   triggers: number;
 }
 
-/** Resolved ship stats (ship class + upgrade tracks at level 0 for now). */
+/** Resolved ship stats: ship class + module passives. */
 export interface ShipCore {
   hull: number;
   hullMax: number;
@@ -153,8 +150,8 @@ export interface ShipCore {
  * Kept because a resolved core is a one-way projection: given only the core you
  * cannot re-run `resolveShipStats` when the ship's config changes under a live
  * match (the F10 ship tool editing hull, engine or the combat role profile).
- * With these three the re-resolve is exact — same config id, same fitting, same
- * upgrade counts — so a hot edit lands on the ship the pilot is flying instead
+ * With these the re-resolve is exact — same config id, same fitting — so a hot
+ * edit lands on the ship the pilot is flying instead
  * of waiting for a respawn. See `reresolveShipCore`.
  */
 export interface ShipLoadout {
@@ -162,8 +159,6 @@ export interface ShipLoadout {
   shipId: string;
   /** Positional fitting: array index is the hardpoint index (see spawn). */
   fittingModuleIds: readonly (string | null)[];
-  /** The player's DB upgrade purchase counts; absent ⇒ base stats. */
-  upgradeLevels?: UpgradeLevels;
 }
 
 export type ModuleState =
@@ -221,15 +216,15 @@ export interface ModuleRuntime {
   /** Weapon cooldown countdown (seconds). Always 0 for `fire.mode: "continuous"`. */
   cycleTimer: number;
   /**
-   * True on every tick a `continuous` weapon is CHANNELLING (trigger held and
-   * every gate passing). Replicated — it is the only thing that tells a client to
+   * True on every tick a `continuous` weapon is burning: module up and trigger
+   * held, whether or not anything is in the way. Replicated — it is the only thing that tells a client to
    * draw a persistent beam, since a channel emits no per-tick fire events. Always
    * false for discrete modules.
    */
   channeling: boolean;
   /**
-   * Sim-internal channel accumulator; `null` until the module first channels and
-   * cleared when it stops. NEVER replicated — the wire carries only
+   * Sim-internal accumulator for the ship the beam is ON; `null` while it burns
+   * into empty space or not at all. NEVER replicated — the wire carries only
    * {@link ModuleRuntime.channeling}.
    */
   channel: ChannelRuntime | null;

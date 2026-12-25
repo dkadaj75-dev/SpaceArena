@@ -212,10 +212,10 @@ export class Hud {
       }
     });
     // The reticle sizes itself from the player's RESOLVED sensor cone, so a
-    // ship/module/upgrade edit has to invalidate that cache the same way a theme
+    // ship/module edit has to invalidate that cache the same way a theme
     // edit re-lays out the widgets.
     this.unsubscribeShipConfig = this.bus.on("config:changed", (evt) => {
-      if (evt.type === "ship" || evt.type === "module" || evt.type === "upgrade") this.flight?.refresh();
+      if (evt.type === "ship" || evt.type === "module") this.flight?.refresh();
     });
 
     // Rotating the device swaps the theme's portrait/landscape block; the

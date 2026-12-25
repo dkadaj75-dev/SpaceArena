@@ -73,7 +73,7 @@ describe("spawn-point selection (owner 2026-08-16)", () => {
     // explicit placements: the test is about the selector's clearance decision,
     // not the initial-placement rotation that supplied the fixtures.
     for (const pad of pads.slice(0, -1)) {
-      sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 1, pad.position, pad.heading, undefined, pad.pitch ?? 0);
+      sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 1, pad.position, pad.heading, pad.pitch ?? 0);
     }
     destroy(sim, victim);
     waitForRespawn(sim, victim);
@@ -98,7 +98,7 @@ describe("spawn-point selection (owner 2026-08-16)", () => {
       // 2.8 is inside two interceptor radii plus the selector's safety factor,
       // but gives this one pad more room than the exact-on-pad occupants.
       const position = pad === leastCrowded ? { ...pad.position, x: pad.position.x + 2.8 } : pad.position;
-      sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 1, position, pad.heading, undefined, pad.pitch ?? 0);
+      sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 1, position, pad.heading, pad.pitch ?? 0);
     }
 
     destroy(sim, victim);

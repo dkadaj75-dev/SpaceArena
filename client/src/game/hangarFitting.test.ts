@@ -23,7 +23,6 @@ const ship: ShipConfig = {
     energyStore: { multiplier: 1 },
     sensors: { lockRange: 60, lockTimeSec: 1.5, coneDeg: 70 },
   },
-  upgradeTracks: { hull: "upgrade.hull-std", engine: "upgrade.engine-std", energy: "upgrade.energy-std" },
   sockets: [
     { id: "hp-nose", kind: "hardpoint", transform: { pos: [0, 0, 1] }, accepts: ["laser", "kinetic"] },
     { id: "hp-core", kind: "hardpoint", transform: { pos: [0, 0, 0] }, accepts: ["shield"] },

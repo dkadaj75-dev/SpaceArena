@@ -733,7 +733,7 @@ export class ShipManager implements EditorPanel {
       knob("shield efficiency", combat?.shieldEfficiency, (c, v) => {
         c.shieldEfficiency = v;
       }),
-      hint(`All knobs ${COMBAT_MULT_MIN}–${COMBAT_MULT_MAX}×, 1× = the hull as authored. Upgrade tracks and module passives can move them further (targets: core.combat.damageOutput.kinetic, core.combat.rateOfFire.hybrid, …), but the resolved value is held inside this same band.`),
+      hint(`All knobs ${COMBAT_MULT_MIN}–${COMBAT_MULT_MAX}×, 1× = the hull as authored. Module passives can move them further (targets: core.combat.damageOutput.kinetic, core.combat.rateOfFire.hybrid, …), but the resolved value is held inside this same band.`),
     );
     return box;
   }

@@ -122,8 +122,16 @@ const PULSE_COLOR = Color3.FromHexString("#ff9a3d");
 /** Kept under 1, where a material stops blending and turns solid. */
 const BEAM_ALPHA = 0.5;
 
-/** How long a round takes to ease from its muzzle onto the path the sim flies it along, from the ship's middle. */
+/** How long a round takes to ease from its muzzle toward the path the sim flies it along, from the ship's middle. */
 const LAUNCH_EASE_MS = 260;
+/**
+ * How much of that distance a cannon round never gives up. The sim flies every
+ * round of a ship along one line, so guns that fire together would otherwise
+ * merge into one stream a few metres out. A missile steers onto its target.
+ */
+const LAUNCH_KEPT = 0.45;
+/** Sweep radius of a beam down the nose, as the sim measures it (`raycastNose`). */
+const NOSE_RAY_RADIUS = 0.4;
 
 /** Resolves a sim ship entity to its ship-config id (owned by GameSession). */
 export type ShipConfigResolver = (id: EntityId) => string | undefined;
@@ -703,9 +711,9 @@ export class ViewManager {
     for (let i = 0; i < events.length; i++) {
       const ev = events[i]!;
       if (ev.type === "projectileFired" && ev.kind === "beam") {
-        this.spawnBeam(ev.ownerId, ev.targetId, ev.moduleId, cur);
+        this.spawnBeam(ev.ownerId, ev.targetId, ev.hardpointIndex, ev.moduleId, cur);
       } else if (ev.type === "projectileFired" && ev.projectileId !== undefined) {
-        this.launchFrom(ev.projectileId, ev.ownerId, ev.moduleId, cur);
+        this.launchFrom(ev.projectileId, ev.ownerId, ev.hardpointIndex);
       } else if (ev.type === "damage") {
         const drawn = this.drawHitFeedback(ev.targetId, ev.isAsteroid, ev.sourceId, ev.damageType, ev.weapon, ev.pos, cur);
         this.markHit(ev.targetId, ev.damageType, drawn);
@@ -894,7 +902,7 @@ export class ViewManager {
     return configId ? this.configs.get<ShipConfig>("ship", configId) : undefined;
   }
 
-  private spawnBeam(ownerId: EntityId, targetId: EntityId | null, moduleId: string, cur: Snapshot): void {
+  private spawnBeam(ownerId: EntityId, targetId: EntityId | null, hardpointIndex: number, moduleId: string, cur: Snapshot): void {
     const from = findShip(cur, ownerId);
     if (!from) return;
     // Radius of whatever this beam landed on, so the spark sits on its skin
@@ -917,7 +925,7 @@ export class ViewManager {
         from.pos.z + cosPitch * Math.sin(from.heading) * range,
       );
     }
-    const colour = this.muzzleOf(from, moduleId);
+    const colour = this.muzzleOf(from, hardpointIndex, moduleId, true);
     // A hit sparks whether or not a beam mesh was free to draw it: the spray is
     // the part that says "this shot landed on YOU".
     if (targetId !== null) this.sparkOnBeam(hitRadius, moduleId);
@@ -934,19 +942,18 @@ export class ViewManager {
    * Put `sFrom` on the muzzle this shot leaves from, or on the middle of the hull
    * when its weapon is not drawn. Returns the colour of the weapon's own lens.
    */
-  private muzzleOf(from: ShipSnapshot, moduleId: string, hardpointIndex?: number): Color3 {
-    if (!this.ships.get(from.id)?.rig?.fireFrom(from.modules, moduleId, this.sFrom, hardpointIndex)) {
+  private muzzleOf(from: ShipSnapshot, hardpointIndex: number, moduleId: string, shot: boolean): Color3 {
+    if (!this.ships.get(from.id)?.rig?.muzzleTo(hardpointIndex, this.sFrom, shot)) {
       this.sFrom.set(from.pos.x, from.pos.y, from.pos.z);
     }
     return this.configs.get<ModuleConfig>("module", moduleId)?.fire?.mode === "continuous" ? BEAM_COLOR : PULSE_COLOR;
   }
 
   /** Remember which muzzle a round left, so it is not seen to come out of the middle of the ship. */
-  private launchFrom(projectileId: EntityId, ownerId: EntityId, moduleId: string, cur: Snapshot): void {
-    const from = findShip(cur, ownerId);
-    const node = this.ships.get(ownerId)?.node;
-    if (!from || !node || !this.ships.get(ownerId)?.rig?.fireFrom(from.modules, moduleId, this.sFrom)) return;
-    const { x, y, z } = this.sFrom.subtractInPlace(node.position);
+  private launchFrom(projectileId: EntityId, ownerId: EntityId, hardpointIndex: number): void {
+    const ship = this.ships.get(ownerId);
+    if (!ship?.rig?.muzzleTo(hardpointIndex, this.sFrom, true)) return;
+    const { x, y, z } = this.sFrom.subtractInPlace(ship.node.position);
     this.launches.set(projectileId, { x, y, z, ageMs: 0 });
   }
 
@@ -1393,9 +1400,10 @@ export class ViewManager {
       mesh.position.set(x, y, z);
       const launch = this.launches.get(pr.id);
       if (launch) {
-        const left = 1 - launch.ageMs / LAUNCH_EASE_MS;
-        if (left > 0) mesh.position.addInPlaceFromFloats(launch.x * left * left, launch.y * left * left, launch.z * left * left);
-        else this.launches.delete(pr.id);
+        const left = Math.max(0, 1 - launch.ageMs / LAUNCH_EASE_MS);
+        const kept = pr.kind === "missile" ? 0 : LAUNCH_KEPT;
+        const share = kept + (1 - kept) * left * left;
+        mesh.position.addInPlaceFromFloats(launch.x * share, launch.y * share, launch.z * share);
         launch.ageMs += frameDtMs;
       }
       // Oriented along the 3D VELOCITY, not the replicated heading (BUBBLE.md
@@ -1758,24 +1766,10 @@ export class ViewManager {
     this.liveChannels.clear();
     for (let s = 0; s < cur.ships.length; s++) {
       const ship = cur.ships[s]!;
-      // The channel's endpoint: the ship's target when it has one, else (a
-      // no-lock straight channel) a point down the nose at the module's range.
-      const to =
-        ship.targetId !== null ? (findShip(cur, ship.targetId) ?? findAsteroid(cur, ship.targetId) ?? null) : null;
       for (let i = 0; i < ship.modules.length; i++) {
         const m = ship.modules[i]!;
         if (!m.channeling) continue;
-        if (to !== null) {
-          this.sTo.set(to.pos.x, to.pos.y, to.pos.z);
-        } else {
-          const range = this.configs.get<ModuleConfig>("module", m.moduleId)?.fire?.range ?? 60;
-          const cosPitch = Math.cos(ship.pitch);
-          this.sTo.set(
-            ship.pos.x + cosPitch * Math.cos(ship.heading) * range,
-            ship.pos.y + Math.sin(ship.pitch) * range,
-            ship.pos.z + cosPitch * Math.sin(ship.heading) * range,
-          );
-        }
+        const hitId = this.aimChannel(ship, this.configs.get<ModuleConfig>("module", m.moduleId)?.fire?.range ?? 60, cur);
         const key = ship.id * CHANNEL_KEY_STRIDE + m.hardpointIndex;
         let slot = this.channelBeams.get(key);
         if (!slot) {
@@ -1786,18 +1780,18 @@ export class ViewManager {
           // governs the beats after that.
           slot.sparkMs = 0;
         }
-        (slot.mesh.material as StandardMaterial).emissiveColor.copyFrom(this.muzzleOf(ship, m.moduleId, m.hardpointIndex));
+        (slot.mesh.material as StandardMaterial).emissiveColor.copyFrom(this.muzzleOf(ship, m.hardpointIndex, m.moduleId, false));
         this.orientBeam(slot.mesh, this.sFrom, this.sTo);
         slot.life = slot.maxLife;
         slot.mesh.setEnabled(true);
         (slot.mesh.material as StandardMaterial).alpha = BEAM_ALPHA;
         this.liveChannels.add(key);
-        // Only a channel that is actually ON something sparks: a burn into
-        // empty space has no hit point to throw anything off.
+        // Only a channel that is actually ON a ship sparks: a burn into empty
+        // space has no hit point to throw anything off.
         slot.sparkMs -= Math.max(0, frameDtMs);
-        if (to !== null && slot.sparkMs <= 0) {
+        if (hitId !== null && slot.sparkMs <= 0) {
           slot.sparkMs = this.juice.sparks.channelIntervalMs;
-          this.sparkOnBeam(this.targetRadiusOf(ship.targetId!, cur), m.moduleId);
+          this.sparkOnBeam(this.targetRadiusOf(hitId, cur), m.moduleId);
         }
       }
     }
@@ -1806,6 +1800,48 @@ export class ViewManager {
       // Unpin only: the slot keeps its remaining life and fades out normally.
       if (!this.liveChannels.has(key)) this.channelBeams.delete(key);
     }
+  }
+
+  /**
+   * Put `sTo` where a burning beam ends and return the ship it is on, by the
+   * sim's own rules: the locked target while it is in range, otherwise straight
+   * down the nose to the first thing in the way, or to the end of its range.
+   */
+  private aimChannel(ship: ShipSnapshot, range: number, cur: Snapshot): EntityId | null {
+    const { x, y, z } = ship.pos;
+    const target = ship.locked && ship.targetId !== null ? findShip(cur, ship.targetId) : undefined;
+    if (target && Math.hypot(target.pos.x - x, target.pos.y - y, target.pos.z - z) <= range) {
+      this.sTo.set(target.pos.x, target.pos.y, target.pos.z);
+      return target.id;
+    }
+    const cosPitch = Math.cos(ship.pitch);
+    const dx = cosPitch * Math.cos(ship.heading);
+    const dy = Math.sin(ship.pitch);
+    const dz = cosPitch * Math.sin(ship.heading);
+    let reach = range;
+    let hit: ShipSnapshot | null = null;
+    /** How far down the nose this ball is met, or Infinity. */
+    const entry = (pos: { x: number; y: number; z: number }, radius: number): number => {
+      const along = (pos.x - x) * dx + (pos.y - y) * dy + (pos.z - z) * dz;
+      const offSq = (pos.x - x) ** 2 + (pos.y - y) ** 2 + (pos.z - z) ** 2 - along * along;
+      const inside = (radius + NOSE_RAY_RADIUS) ** 2 - offSq;
+      return along > 0 && inside >= 0 ? Math.max(0, along - Math.sqrt(inside)) : Infinity;
+    };
+    if (!target) {
+      for (const other of cur.ships) {
+        if (other.id === ship.id || other.team === ship.team || other.hull <= 0) continue;
+        const at = entry(other.pos, this.targetRadiusOf(other.id, cur));
+        if (at < reach) [reach, hit] = [at, other];
+      }
+      for (const rock of cur.asteroids) {
+        if (rock.state === "destroyed") continue;
+        const at = entry(rock.pos, rock.colliderRadius ?? rock.radius);
+        if (at < reach) [reach, hit] = [at, null];
+      }
+    }
+    if (hit) this.sTo.set(hit.pos.x, hit.pos.y, hit.pos.z);
+    else this.sTo.set(x + dx * reach, y + dy * reach, z + dz * reach);
+    return hit?.id ?? null;
   }
 
   private updateBeams(frameDtMs: number): void {

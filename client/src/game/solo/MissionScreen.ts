@@ -1,5 +1,13 @@
 import type { TutorialOutcome } from "../tutorial/TutorialDirector.js";
 
+/** A few facts set beside the picture. */
+export interface MissionCard {
+  /** Seconds into the shot at which it appears. */
+  atSec: number;
+  title: string;
+  lines: readonly string[];
+}
+
 /** What the end card reports. */
 export interface MissionScore {
   kills: number;
@@ -35,6 +43,7 @@ export class MissionScreen {
   private readonly slate = element("div", "sa-mission-slate");
   private readonly speaker = element("span", "sa-mission-speaker");
   private readonly line = element("span", "sa-mission-line");
+  private readonly cards = element("div", "sa-mission-cards");
   private readonly gauge = element("div", "sa-mission-gauge");
   private readonly gaugeFill = element("div", "sa-mission-gauge-fill");
   private readonly gaugeText = element("span", "sa-mission-gauge-text");
@@ -77,6 +86,7 @@ export class MissionScreen {
       element("div", "sa-mission-bar top"),
       element("div", "sa-mission-bar bottom"),
       this.slate,
+      this.cards,
       this.caption,
       skip,
       this.gauge,
@@ -91,15 +101,33 @@ export class MissionScreen {
     document.body.classList.add(CINEMA_CLASS);
     this.root.dataset["shot"] = "";
     this.speaker.textContent = speaker;
-    this.line.textContent = text;
     this.slate.textContent = title;
-    for (const el of [this.caption, this.slate]) replay(el);
+    this.cards.replaceChildren();
+    replay(this.slate);
+    this.say(text);
+  }
+
+  /** The next subtitle of the same shot. */
+  say(text: string): void {
+    this.line.textContent = text;
+    replay(this.caption);
+  }
+
+  /** Facts for the shot that has just begun. They stay until the next one. */
+  showCards(cards: readonly MissionCard[]): void {
+    this.cards.replaceChildren(...cards.map(({ atSec, title, lines }) => {
+      const card = element("div", "sa-mission-fact");
+      card.style.animationDelay = `${atSec}s`;
+      card.append(element("span", "sa-mission-fact-title", title), ...lines.map((line) => element("span", "sa-mission-fact-line", line)));
+      return card;
+    }));
   }
 
   /** The pilot has the ship. */
   endShot(): void {
     document.body.classList.remove(CINEMA_CLASS);
     delete this.root.dataset["shot"];
+    this.cards.replaceChildren();
     const radar = document.querySelector(".hud-minimap")?.getBoundingClientRect().right;
     if (radar) document.body.style.setProperty(RADAR_VAR, `${Math.round(radar)}px`);
   }
@@ -150,7 +178,7 @@ export class MissionScreen {
     const seconds = Math.floor(score.seconds % 60).toString().padStart(2, "0");
     for (const [name, value] of [
       ["Hostiles down", String(score.kills)],
-      ["Plant integrity", `${Math.ceil(Math.max(0, score.integrity) * 100)}%`],
+      ["Reactor integrity", `${Math.ceil(Math.max(0, score.integrity) * 100)}%`],
       ["Time in flight", `${minutes}:${seconds}`],
     ] as const) {
       stats.append(element("dt", "", name), element("dd", "", value));
@@ -242,21 +270,54 @@ body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications 
   }
 }
 @keyframes sa-mission-fold { from { max-height: 120px; } to { max-height: 0; margin-top: 0; opacity: 0; } }
-.sa-mission-veil { position: absolute; inset: 0; background: var(--sa-n-900); opacity: 0; }
+.sa-mission-veil { position: absolute; inset: 0; background: #000; opacity: 0; }
 .sa-mission-bar {
   position: absolute;
   left: 0;
   right: 0;
   height: var(--bar);
-  background: var(--sa-n-900);
+  background: #000;
   transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .sa-mission-bar.top { top: 0; transform: translateY(-101%); }
 .sa-mission-bar.bottom { bottom: 0; transform: translateY(101%); }
 .sa-mission[data-shot] .sa-mission-bar { transform: none; }
-.sa-mission-slate, .sa-mission-caption, .sa-mission-skip { visibility: hidden; }
-.sa-mission[data-shot] :is(.sa-mission-slate, .sa-mission-caption, .sa-mission-skip) { visibility: visible; }
-.sa-mission[data-result] :is(.sa-mission-slate, .sa-mission-caption, .sa-mission-skip, .sa-mission-gauge) { visibility: hidden; }
+/* Something dark for white words to stand on, whatever the picture has there. */
+.sa-mission-bar.bottom::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: clamp(90px, 24vh, 240px);
+  background: linear-gradient(to top, color-mix(in srgb, #000 62%, transparent), color-mix(in srgb, #000 34%, transparent) 45%, transparent);
+}
+.sa-mission-slate, .sa-mission-caption, .sa-mission-skip, .sa-mission-cards { visibility: hidden; }
+.sa-mission[data-shot] :is(.sa-mission-slate, .sa-mission-caption, .sa-mission-skip, .sa-mission-cards) { visibility: visible; }
+.sa-mission[data-result] :is(.sa-mission-slate, .sa-mission-caption, .sa-mission-skip, .sa-mission-gauge, .sa-mission-cards) { visibility: hidden; }
+/* Down the left side, over the dark half of the picture. */
+.sa-mission-cards {
+  position: absolute;
+  left: max(env(safe-area-inset-left, 0px), clamp(24px, 6vw, 96px));
+  top: 50%;
+  display: grid;
+  gap: clamp(12px, 3.2vh, 30px);
+  transform: translateY(-58%);
+  text-shadow: 0 1px 3px var(--sa-n-900), 0 0 14px var(--sa-n-900);
+}
+.sa-mission-fact {
+  display: grid;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--sa-white) 45%, transparent);
+  animation: sa-mission-fact 1400ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes sa-mission-fact { from { opacity: 0; transform: translateX(-10px); } }
+.sa-mission-fact-title { font-size: clamp(15px, 2.6vh, 24px); font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; }
+.sa-mission-fact-line { font: var(--sa-type-caption); letter-spacing: 0.08em; opacity: 0.8; font-variant-numeric: tabular-nums; }
+/* A tall screen has room above the subtitle, and none beside the Moon. */
+@media (max-aspect-ratio: 1/1) {
+  .sa-mission-cards { top: calc(var(--bar) + 56px); transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { @keyframes sa-mission-fact { from { opacity: 0; } } }
 .sa-mission-slate {
   position: absolute;
   left: max(env(safe-area-inset-left, 0px), 24px);
@@ -272,7 +333,7 @@ body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications 
   position: absolute;
   left: 50%;
   bottom: calc(var(--bar) + 20px);
-  width: min(680px, calc(100vw - 48px));
+  width: min(max(680px, 60vw), calc(100vw - 48px));
   transform: translateX(-50%);
   text-align: center;
   text-wrap: balance;
@@ -287,7 +348,7 @@ body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications 
   color: var(--sa-blue-400);
 }
 .sa-mission-speaker:empty { display: none; }
-.sa-mission-line { font-size: 1.15em; line-height: 1.4; }
+.sa-mission-line { font-size: clamp(16px, 2.7vh, 28px); line-height: 1.4; }
 .sa-mission-caption.enter, .sa-mission-slate.enter { animation: sa-mission-in 900ms ease-out both; }
 @keyframes sa-mission-in { from { opacity: 0; } }
 .sa-mission-skip {

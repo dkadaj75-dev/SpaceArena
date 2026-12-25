@@ -168,6 +168,8 @@ retracting (retractTime s) ◄──(tap: deactivate)── ACTIVE
 
 ### 2.4 Ship Core Systems (Upgradeable)
 
+> **Superseded 2026-12-25:** the separate upgrade tracks below are gone. Hull, engine, power and sensors are module categories, and a ship improves by what is fitted in those bays.
+
 Independent of modules, each ship has four upgrade tracks (levels bought with credits, values per level in config):
 
 | Track | Governs |

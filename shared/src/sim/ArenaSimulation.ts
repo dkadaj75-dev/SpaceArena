@@ -8,7 +8,6 @@ import { clamp } from "./math.js";
 import { deriveRng } from "./rng.js";
 import { matchCountdownSecOf } from "./tuningDefaults.js";
 import { reresolveShipsUsingConfig } from "./reresolveShip.js";
-import type { UpgradeLevels } from "./resolveStats.js";
 import { spawnAsteroid, spawnShipFromConfig } from "./spawn.js";
 import { abilitySystem } from "./systems/AbilitySystem.js";
 import { collisionSystem } from "./systems/CollisionSystem.js";
@@ -396,7 +395,7 @@ export class ArenaSimulation {
   private destroyedShips = 0;
   /**
    * What each live ship was spawned AS, kept so `gamemode.respawn` can rebuild
-   * it after a death — same ship, same fitting, same upgrades, same entity id.
+   * it after a death — same ship, same fitting, same entity id.
    */
   private readonly spawnRecords = new Map<
     EntityId,
@@ -404,7 +403,6 @@ export class ArenaSimulation {
       shipId: string;
       fitting: readonly (string | null)[];
       team: number;
-      upgradeLevels?: UpgradeLevels;
       /** Equipped paint, kept with the record so a respawn comes back wearing it. */
       cosmeticId?: string;
       /** The pad this ship was given by name; it comes back to the same one. */
@@ -496,15 +494,12 @@ export class ArenaSimulation {
 
   /**
    * Spawn a ship for `team` at the next free spawn point for that team.
-   * `upgradeLevels` (optional, additive) are the player's DB upgrade purchase
-   * counts, applied by the stat resolver; omitted ⇒ base stats.
    * `spawnPointId` pins the ship to one authored pad, now and on every respawn.
    */
   spawnPlayer(
     shipId: string,
     fitting: readonly (string | null)[],
     team: number,
-    upgradeLevels?: UpgradeLevels,
     cosmeticId?: string | null,
     spawnPointId?: string,
   ): EntityId {
@@ -519,10 +514,9 @@ export class ArenaSimulation {
       team,
       sp.position,
       sp.heading,
-      upgradeLevels,
       sp.pitch ?? 0,
     );
-    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId), pad });
+    this.spawnRecords.set(id, { shipId, fitting, team, cosmeticId: this.paintFor(shipId, cosmeticId), pad });
     // The pre-match wave's hold is the match countdown itself; a mid-match
     // joiner sits out the full pad hold like any respawn.
     this.enrollLaunch(id, sp.position, sp.heading, this.phase === "live" ? SPAWN_HOLD_SEC : 0);
@@ -650,13 +644,12 @@ export class ArenaSimulation {
     team: number,
     pos: { x: number; y?: number; z: number },
     heading = 0,
-    upgradeLevels?: UpgradeLevels,
     pitch = 0,
     cosmeticId?: string | null,
   ): EntityId {
     this.teamsEverPresent.add(team);
-    const id = spawnShipFromConfig(this.world, this.configs, shipId, fitting, team, pos, heading, upgradeLevels, pitch);
-    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId) });
+    const id = spawnShipFromConfig(this.world, this.configs, shipId, fitting, team, pos, heading, pitch);
+    this.spawnRecords.set(id, { shipId, fitting, team, cosmeticId: this.paintFor(shipId, cosmeticId) });
     return id;
   }
 
@@ -1004,7 +997,6 @@ export class ArenaSimulation {
         record.team,
         sp.position,
         sp.heading,
-        record.upgradeLevels,
         sp.pitch ?? 0,
         pending.entityId,
       );

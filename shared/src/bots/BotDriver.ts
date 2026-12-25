@@ -219,7 +219,7 @@ const calibrationNextNose = { x: 0, y: 0, z: 0 };
  * does not carry. The driver therefore *measures* both (see
  * {@link BotDriver.calibrate}): each axis integrates as exactly
  * `axis * rate * dt`, so one tick of a known non-zero stick reveals the rate
- * exactly, and it then tracks modules/upgrades that change it for free.
+ * exactly, and it then tracks modules that change it for free.
  *
  * Cadence, jitter, ranges, weights, stick feel and thresholds all come from the
  * profile. Nothing bot-specific and nothing per-ship is hardcoded here.
@@ -435,7 +435,7 @@ export class BotDriver {
    * `pitch = clamp(pitch + pitchStick * turnRate * pitchRateMult * dt)`, and
    * nothing else rotates a ship, so each quotient is that axis's rate exactly —
    * no estimator, no smoothing, and it re-measures every tick, which is what keeps
-   * a module/upgrade that changes `turnRate` mid-match working with zero extra
+   * a module that changes `turnRate` mid-match working with zero extra
    * code. The two axes are measured INDEPENDENTLY rather than deriving pitch as
    * `turnRate × tuning.pitchRateMult`: measuring what the hull did is the same
    * trick that already makes the yaw axis free of ship stats, and it survives a

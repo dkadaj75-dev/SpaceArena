@@ -51,6 +51,7 @@ import {
   type ArenaConfig,
   interpolateFrame,
   teamSizeOf,
+  qualityTierRank,
   BASICS_TUTORIAL_ID,
   isMission,
   arenaSchema,
@@ -1348,7 +1349,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   }
 
   /** Launch flight school from the menu button, or the mission named by `id`. */
-  function startTutorial(id = BASICS_TUTORIAL_ID): void {
+  function startTutorial(id = BASICS_TUTORIAL_ID, again = false): void {
     const config =
       configService.get<TutorialConfig>("tutorial", id) ??
       configService.getAll<TutorialConfig>("tutorial")[0];
@@ -1364,7 +1365,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       mission: isMission(config),
     });
     tutorial = new TutorialDirector(config, configService, tutorialHost);
-    tutorial.begin();
+    // Trying again should not mean hearing the whole story again.
+    tutorial.begin(again);
   }
 
   /**
@@ -1379,10 +1381,16 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     lobby.hide();
     closeHangar();
     shop.hide();
-    music.setScreen("match");
+    const orbits = tutorial?.currentStep?.orbit ? config.steps.flatMap((step) => (step.orbit ? [step.orbit.side] : [])) : [];
+    if (orbits.length === 0) music.setScreen("match");
     matchLoading.showPending(isMission(config) ? "Waking the station" : "Building flight school");
     try {
       const stageModule = isMission(config) ? import("./game/solo/MissionStage.js") : null;
+      const scoreLoading = orbits.length > 0 ? music.preload("opening") : null;
+      const moonLoading = orbits.length > 0
+        ? import("./game/solo/MoonView.js").then(({ MoonView }) =>
+            MoonView.load(scene, [...new Set(orbits)], qualityTierRank(quality.currentTier) >= qualityTierRank("high")))
+        : null;
       const authState = authService.getState();
       const session = new GameSession(
         configService,
@@ -1401,8 +1409,15 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       AssetRegistry.forgetFailedModels(scene);
       await prepareSessionArena(session, undefined, new Set([config.pilot.ship, ...cast.filter((id) => id !== undefined)]));
       const { MissionStage } = (await stageModule) ?? {};
+      const moon = await moonLoading;
+      // Worth a moment's wait, not a long one: the film works without its music.
+      await Promise.race([scoreLoading, new Promise((resolve) => setTimeout(resolve, 4000))]);
       await matchLoading.dismiss();
-      if (tutorial?.config !== config) return; // left while it was loading
+      if (tutorial?.config !== config) {
+        moon?.dispose();
+        return; // left while it was loading
+      }
+      if (!moon) tutorial.dropOpening();
       activateSession(session, { kind: "tutorial", id: config.id });
       if (MissionStage) {
         mission = new MissionStage(config, {
@@ -1412,11 +1427,13 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           audio,
           arena: session.sim.world.arena,
           particles: quality.current.particles,
+          moon,
+          onOpening: (playing) => music.setScreen(playing ? "opening" : "match"),
           screen: {
             onSkip: () => tutorial?.skipShot(),
             onAgain: () => {
               endMatch();
-              startTutorial(config.id);
+              startTutorial(config.id, true);
             },
             onMenu: () => returnToLobby(endMatch),
           },
@@ -1696,7 +1713,6 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           ...hangarJoinOptions(),
           token: authService.getAccessToken() ?? undefined,
         },
-        { upgradeLevels: loadHangarSelection().upgradeLevels ?? undefined },
       );
       if (cancelled) {
         session.dispose();

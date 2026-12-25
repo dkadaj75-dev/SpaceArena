@@ -34,6 +34,15 @@
     "shortName": "E-Engine II",
     "label": "Engine"
   },
+  "render": {
+    "model": "modules/models/{style}/engine-earth-eng2.glb",
+    "picture": "modules/pictures/{style}/engine-earth-eng2.webp",
+    "flame": {
+      "length": 1.15,
+      "brightness": 1.1,
+      "shock": 1.15
+    }
+  },
   "price": 700,
   "requiresLevel": 2
 }

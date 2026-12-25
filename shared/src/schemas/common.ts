@@ -259,7 +259,7 @@ export type Collider = z.infer<typeof collider>;
  * Legal band for a resist, shared by the schema below and by the stat resolver
  * that clamps the post-passive value. One constant for both because they bound
  * the same quantity from two directions: the schema bounds what an AUTHOR may
- * write on a hull, the resolver bounds what a stack of alloys and upgrades may
+ * write on a hull, the resolver bounds what a stack of alloys may
  * add on top. 0.95 rather than 1 so no legal combination of content produces a
  * hull that is immune to a damage channel.
  */
@@ -276,7 +276,7 @@ export type Resists = z.infer<typeof resists>;
 /**
  * Legal band for every hull COMBAT multiplier ({@link shipCombat}), shared by
  * the schema, the F10 ship tool's sliders and the resolver that clamps the
- * post-upgrade value. One band for all of them on purpose: they are the same
+ * post-passive value. One band for all of them on purpose: they are the same
  * kind of knob and a designer should not have to remember three ranges.
  *
  * 4× is where a "specialist" stops being a specialist and starts being a
@@ -297,7 +297,7 @@ const combatMultiplier = z.number().min(COMBAT_MULT_MIN).max(COMBAT_MULT_MAX);
  *
  * Every field is optional and every absent field is exactly 1, so a hull that
  * authors none of this is bit-identical to the pre-feature sim. All of them
- * feed the stat resolver as ordinary core stats, which means upgrade tracks and
+ * feed the stat resolver as ordinary core stats, which means
  * module passives can move them too (`combat.damageOutput.kinetic`, …).
  */
 export const shipCombat = z.object({

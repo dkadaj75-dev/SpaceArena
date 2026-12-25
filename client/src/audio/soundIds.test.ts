@@ -71,7 +71,7 @@ describe("soundRequestFromAction", () => {
 
 describe("moduleHookFor", () => {
   it("maps module-driven events to their action hook", () => {
-    expect(moduleHookFor({ type: "projectileFired", ownerId: 1, moduleId: "m", kind: "beam", targetId: null })).toBe("onFire");
+    expect(moduleHookFor({ type: "projectileFired", ownerId: 1, hardpointIndex: 0, moduleId: "m", kind: "beam", targetId: null })).toBe("onFire");
     expect(
       moduleHookFor({ type: "moduleStateChanged", entityId: 1, hardpointIndex: 0, moduleId: "m", from: "retracted", to: "deploying" }),
     ).toBe("onActivate");
@@ -97,6 +97,7 @@ describe("actionIdsForEvent", () => {
     const event: SimEvent = {
       type: "projectileFired",
       ownerId: PLAYER,
+      hardpointIndex: 0,
       moduleId: "module.laser-mk1",
       kind: "beam",
       targetId: ENEMY,
@@ -109,6 +110,7 @@ describe("actionIdsForEvent", () => {
     const event: SimEvent = {
       type: "projectileFired",
       ownerId: PLAYER,
+      hardpointIndex: 0,
       moduleId: "module.laser-mk1",
       kind: "beam",
       targetId: ENEMY,
@@ -117,7 +119,7 @@ describe("actionIdsForEvent", () => {
   });
 
   it("is empty for unknown modules and non-module events", () => {
-    const unknownModule: SimEvent = { type: "projectileFired", ownerId: PLAYER, moduleId: "module.nope", kind: "beam", targetId: null };
+    const unknownModule: SimEvent = { type: "projectileFired", ownerId: PLAYER, hardpointIndex: 0, moduleId: "module.nope", kind: "beam", targetId: null };
     expect(actionIdsForEvent(unknownModule, lookup)).toEqual([]);
     const damage: SimEvent = { type: "damage", targetId: PLAYER, sourceId: ENEMY, amount: 5, damageType: "energy", isAsteroid: false };
     expect(actionIdsForEvent(damage, lookup)).toEqual([]);
@@ -147,7 +149,7 @@ describe("distanceGain", () => {
 describe("soundSourceEntity", () => {
   it("names the ship a module sound should be heard from", () => {
     expect(
-      soundSourceEntity({ type: "projectileFired", ownerId: ENEMY, moduleId: "m", kind: "beam", targetId: PLAYER }),
+      soundSourceEntity({ type: "projectileFired", ownerId: ENEMY, hardpointIndex: 0, moduleId: "m", kind: "beam", targetId: PLAYER }),
     ).toBe(ENEMY);
     expect(
       soundSourceEntity({
@@ -208,7 +210,7 @@ describe("audioSettingsOf", () => {
     expect(music.fadeInSec).toBe(0.25);
     expect(music.fadeOutSec).toBe(1);
     expect(music.tracks.menu).toEqual({ src: "custom/menu.wav", volume: 1, loop: true, license: "internal" });
-    expect(music.screens).toEqual({ boot: "menu", menu: "menu", hangar: null, shop: null, match: null });
+    expect(music.screens).toEqual({ boot: "menu", menu: "menu", hangar: null, shop: null, opening: null, match: null });
   });
 });
 

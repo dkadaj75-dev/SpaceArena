@@ -12,9 +12,11 @@ import {
 } from "@babylonjs/core";
 import {
   createLogger,
+  isFilmed,
   type ArenaConfig,
   type ConfigService,
   type MissionArrivals,
+  type MissionOrbit,
   type MissionShot,
   type ShipConfig,
   type ShipSnapshot,
@@ -32,6 +34,7 @@ import { ShipSocketRig, type ParticleQuality } from "../ShipSocketRig.js";
 import { findShip } from "../snapshotLookup.js";
 import type { TacticalCamera } from "../TacticalCamera.js";
 import type { TutorialOutcome, TutorialStepView } from "../tutorial/TutorialDirector.js";
+import type { MoonView } from "./MoonView.js";
 import { ContainmentField } from "./ContainmentField.js";
 import { MissionScreen, type MissionScreenCallbacks } from "./MissionScreen.js";
 import { Wormhole } from "./Wormhole.js";
@@ -55,6 +58,10 @@ const FADE_IN_SEC = 1.4;
 const FADE_OUT_SEC = 0.5;
 /** And the pilot's own view comes back over. */
 const RETURN_SEC = 0.7;
+
+/** The opening is slower about it, and goes through black between its own shots too. */
+const ORBIT_FADE_IN_SEC = 2.2;
+const ORBIT_FADE_OUT_SEC = 1.3;
 
 /** The world slows as the boss breaks up. */
 const LAST_BLOW = { sec: 2.2, pace: 0.3 } as const;
@@ -87,6 +94,10 @@ export interface MissionStageDeps {
   arena: ArenaConfig;
   particles: ParticleQuality;
   screen: MissionScreenCallbacks;
+  /** What the opening is drawn with. Without it the mission must not be given a step in orbit. */
+  moon?: MoonView | null;
+  /** The opening begins, with its own music, or is over. */
+  onOpening?: (playing: boolean) => void;
 }
 
 interface Arrival {
@@ -129,7 +140,18 @@ export class MissionStage {
   private readonly juice: JuiceSettings;
   private readonly lights: { light: Light; intensity: number }[];
   private readonly raiderLight: HemisphericLight;
-  private shot: { move: MissionShot; length: number; sec: number; fadeIn: boolean; fadeOut: boolean; closing: boolean } | null = null;
+  private shot: {
+    move: MissionShot | null;
+    orbit: MissionOrbit | null;
+    /** What is still to be said. */
+    lines: { atSec: number; text: string }[];
+    length: number;
+    sec: number;
+    fadeIn: boolean;
+    fadeOut: boolean;
+    closing: boolean;
+  } | null = null;
+  private opening = false;
   private arrivals: Arrival[] = [];
   private aftermathSec = -1;
   private integrity = 1;
@@ -153,7 +175,7 @@ export class MissionStage {
     this.assets = new AssetRegistry(scene);
     this.juice = juiceSettingsOf(configs.get<ThemeConfig>("theme", "theme.default"));
     this.screen = new MissionScreen(document.body, config.defend?.name, deps.screen);
-    this.fade = config.steps[0]?.shot ? 1 : 0;
+    this.fade = config.steps[0] && isFilmed(config.steps[0]) ? 1 : 0;
     this.screen.setVeil(this.fade);
 
     const budget = particles.enabled ? particles.budgetMultiplier : 0;
@@ -225,12 +247,14 @@ export class MissionStage {
       }
     }
     if (cut) return;
+    this.setOpening(step.orbit !== undefined);
     if (step.sound) audio.play(step.sound);
     if (step.wave?.some((ship) => !ship.at)) this.breach();
     this.clearArrivals();
 
     const wasFilming = this.shot !== null;
-    if (!step.shot || step.condition.kind !== "dwell") {
+    const wasOrbit = !!this.shot?.orbit;
+    if (!isFilmed(step) || step.condition.kind !== "dwell") {
       this.shot = null;
       this.screen.endShot();
       this.fade = wasFilming ? 1 : 0;
@@ -239,14 +263,25 @@ export class MissionStage {
     }
     const rest = this.config.steps.slice(this.config.steps.indexOf(step) + 1);
     this.shot = {
-      move: step.shot,
+      move: step.shot ?? null,
+      orbit: step.orbit ?? null,
+      lines: [...(step.more ?? [])],
       length: step.condition.seconds,
       sec: 0,
-      fadeIn: !wasFilming,
-      fadeOut: rest.length > 0 && !rest[0]!.shot,
-      closing: rest.every((later) => later.shot !== undefined),
+      fadeIn: !wasFilming || wasOrbit || step.orbit !== undefined,
+      fadeOut: step.orbit !== undefined || (rest.length > 0 && !isFilmed(rest[0]!)),
+      closing: rest.every((later) => isFilmed(later)),
     };
-    if (step.arrivals && this.config.rift) this.stageArrivals(step.arrivals, step.shot, this.shot.length);
+    if (step.cards) this.screen.showCards(step.cards);
+    if (step.arrivals && step.shot && this.config.rift) this.stageArrivals(step.arrivals, step.shot, this.shot.length);
+  }
+
+  /** The opening has the screen and the music, or gives both back. */
+  private setOpening(playing: boolean): void {
+    if (playing === this.opening) return;
+    this.opening = playing;
+    if (!playing) this.deps.moon?.hide();
+    this.deps.onOpening?.(playing);
   }
 
   /** Something came through. */
@@ -331,6 +366,18 @@ export class MissionStage {
     let fov: number | undefined;
     if (shot) {
       shot.sec += dt;
+      while (shot.lines[0] && shot.sec >= shot.lines[0].atSec) this.screen.say(shot.lines.shift()!.text);
+      const orbiting = shot.orbit !== null;
+      const inSec = orbiting ? ORBIT_FADE_IN_SEC : FADE_IN_SEC;
+      const outSec = orbiting ? ORBIT_FADE_OUT_SEC : FADE_OUT_SEC;
+      const fadeIn = shot.fadeIn ? 1 - smooth(shot.sec / inSec) : 0;
+      const fadeOut = shot.fadeOut ? smooth((shot.sec - shot.length + outSec) / outSec) : 0;
+      this.fade = Math.max(fadeIn, fadeOut);
+      if (shot.orbit) {
+        this.deps.moon?.show(shot.orbit, shot.sec, shot.length, this.time);
+        return;
+      }
+      if (!shot.move) return;
       const t = shot.sec / shot.length;
       const eased = smooth(t);
       const { from, to = from, lookAt, lookTo = lookAt, fov: lens, fovTo = lens } = shot.move;
@@ -340,9 +387,6 @@ export class MissionStage {
         for (const point of [this.eye, this.target]) this.arrivals[0].aboard(point);
       }
       if (lens !== undefined) fov = ((lens + (fovTo! - lens) * eased) * Math.PI) / 180;
-      const fadeIn = shot.fadeIn ? 1 - smooth(shot.sec / FADE_IN_SEC) : 0;
-      const fadeOut = shot.fadeOut ? smooth((shot.sec - shot.length + FADE_OUT_SEC) / FADE_OUT_SEC) : 0;
-      this.fade = Math.max(fadeIn, fadeOut);
     } else if (this.aftermathSec >= 0 && this.downed) {
       this.aftermathSec += dt;
       this.target.copyFrom(this.lastSeen);
@@ -475,6 +519,8 @@ export class MissionStage {
 
   dispose(): void {
     const { audio, camera } = this.deps;
+    this.setOpening(false);
+    this.deps.moon?.dispose();
     this.clearArrivals();
     this.rift?.dispose();
     this.field?.dispose();

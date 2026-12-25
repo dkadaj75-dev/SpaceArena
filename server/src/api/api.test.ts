@@ -106,7 +106,7 @@ describe("loadouts API", () => {
   });
 });
 
-describe("modules + upgrades API", () => {
+describe("modules API", () => {
   it("buys a module, deducting credits", async () => {
     const { auth, userId } = await newUser("buy@example.com");
     profilesRepo.addCredits(userId, 1000); // afford a priced mk2
@@ -134,39 +134,6 @@ describe("modules + upgrades API", () => {
     const list = await request(app).get("/api/modules").set("Authorization", auth);
     const priced = (list.body.modules as Array<{ id: string; owned: boolean }>).find((m) => m.id === "module.laser-mk2")!;
     expect(priced.owned).toBe(false);
-  });
-
-  it("upgrades a ship track, deducting credits and capping at max level", async () => {
-    const { auth, userId } = await newUser("upg@example.com");
-    // Give plenty of credits for the full hull track (0 + 200 + 500 + 900 + 1400).
-    profilesRepo.addCredits(userId, 4000);
-
-    // hull-std has 5 levels (prices 0, 200, 500, 900, 1400); buy each in order.
-    for (let expected = 1; expected <= 5; expected++) {
-      const res = await request(app).post("/api/ships/ship.interceptor/upgrade").set("Authorization", auth).send({ track: "hull" });
-      expect(res.status).toBe(200);
-      expect(res.body.level).toBe(expected);
-    }
-
-    // Sixth purchase → max-level rejection.
-    const past = await request(app).post("/api/ships/ship.interceptor/upgrade").set("Authorization", auth).send({ track: "hull" });
-    expect(past.status).toBe(400);
-    expect(past.body.error.code).toBe("max-level");
-
-    // GET /api/ships reflects the purchased level.
-    const ships = await request(app).get("/api/ships").set("Authorization", auth);
-    const interceptor = (ships.body.ships as Array<{ id: string; upgrades: { hull: number } }>).find((s) => s.id === "ship.interceptor")!;
-    expect(interceptor.upgrades.hull).toBe(5);
-  });
-
-  it("rejects an upgrade with insufficient credits", async () => {
-    const { auth, userId } = await newUser("poor@example.com");
-    // Free level-1 engine buy, then set the balance below the level-2 price (200).
-    await request(app).post("/api/ships/ship.interceptor/upgrade").set("Authorization", auth).send({ track: "engine" });
-    profilesRepo.setProgress(userId, 1, 0, 150);
-    const broke = await request(app).post("/api/ships/ship.interceptor/upgrade").set("Authorization", auth).send({ track: "engine" });
-    expect(broke.status).toBe(409);
-    expect(broke.body.error.code).toBe("insufficient-credits");
   });
 });
 

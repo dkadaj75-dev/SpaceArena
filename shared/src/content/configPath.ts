@@ -5,7 +5,6 @@ export const CONTENT_FOLDERS: Record<ConfigType, string> = {
   ship: "ships",
   module: "modules",
   effect: "effects",
-  upgrade: "upgrades",
   arena: "arenas",
   asteroid: "asteroids",
   gamemode: "gamemodes",

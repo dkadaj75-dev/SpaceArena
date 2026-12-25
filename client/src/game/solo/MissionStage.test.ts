@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GameSession } from "../GameSession.js";
 import type { TacticalCamera } from "../TacticalCamera.js";
 import { MissionStage } from "./MissionStage.js";
+import type { MoonView } from "./MoonView.js";
 
 setGlobalLogLevel("error");
 
@@ -26,6 +27,8 @@ let shots: (Vector3 | null)[];
 let lens: number | undefined;
 const audio = { play: vi.fn(), playLoop: vi.fn(), stopLoop: vi.fn(), preload: vi.fn() };
 const screen = { onSkip: vi.fn(), onAgain: vi.fn(), onMenu: vi.fn() };
+const moon = { show: vi.fn(), hide: vi.fn(), dispose: vi.fn() };
+const onOpening = vi.fn();
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -58,6 +61,8 @@ beforeEach(async () => {
     arena: configs.get<ArenaConfig>("arena", mission.arena!)!,
     particles: { enabled: false, budgetMultiplier: 0 } as never,
     screen,
+    moon: moon as unknown as MoonView,
+    onOpening,
   });
 });
 afterEach(() => {
@@ -84,6 +89,28 @@ describe("MissionStage", () => {
     stage.enter(stepOf("launch"), false);
     expect([stage.filming, stage.pace]).toEqual([false, 1]);
     expect(shots.at(-1)).toBeNull();
+  });
+
+  it("plays the film above the Moon with its own music, through black between shots, and gives the arena back", () => {
+    const worlds = stepOf("three-worlds");
+    stage.enter(stepOf("earthrise"), false);
+    expect(onOpening.mock.calls).toEqual([[true]]);
+    run(4);
+    expect(moon.show).toHaveBeenLastCalledWith(stepOf("earthrise").orbit, expect.closeTo(4, 0), 9.5, expect.any(Number));
+    expect(veil()).toBe(0);
+    run(5.4);
+    expect(veil()).toBeGreaterThan(0.9);
+    stage.enter(worlds, false);
+    expect(document.querySelectorAll(".sa-mission-fact")).toHaveLength(3);
+    run(worlds.more![0]!.atSec + 0.2);
+    expect(document.querySelector(".sa-mission-line")!.textContent).toBe(worlds.more![0]!.text);
+    expect(stage.pace).toBe(0);
+    expect(shots).toEqual([]);
+    stage.enter(stepOf("night-shift"), false);
+    expect(moon.hide).toHaveBeenCalled();
+    expect(onOpening.mock.calls).toEqual([[true], [false]]);
+    run(0.1);
+    expect(veil()).toBeGreaterThan(0.9);
   });
 
   it("stops the fight to film the big one coming, and gives the pilot the same ship back", () => {

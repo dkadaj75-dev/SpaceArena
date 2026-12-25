@@ -6,7 +6,6 @@ describe("referenceKey", () => {
   it("collapses array indices so one rule covers every element", () => {
     expect(referenceKey(["bots", "roster", "0", "profile"])).toBe("bots.roster.*.profile");
     expect(referenceKey(["defaultFitting", "12"])).toBe("defaultFitting.*");
-    expect(referenceKey(["upgradeTracks", "hull"])).toBe("upgradeTracks.hull");
   });
 });
 
@@ -60,7 +59,6 @@ describe("REFERENCE_PATHS coverage", () => {
           power: { capacity: 0 }, efficiency: { energyDraw: 0 },
           sensors: { lockRange: 1, lockTimeSec: 1, coneDeg: 1 },
         },
-        upgradeTracks: { hull: "upgrade.h", engine: "upgrade.e", energy: "upgrade.n" },
         sockets: [{ id: "em", kind: "emitter", effect: "fx.trail", bindings: [], transform: { pos: [0, 0, 0] } }],
         defaultFitting: ["module.a"], render: { recipe: "r" }, collider: { shape: "circle", radius: 1 },
       },

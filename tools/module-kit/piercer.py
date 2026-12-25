@@ -5,7 +5,7 @@ that closes the tip it sits on and looks finished from below too.
 """
 import math
 
-from human import lens, ring
+from human import lens, ring, ring_z, spoke
 from shapes import box, extrude, octagon, pod, shell
 
 
@@ -199,3 +199,40 @@ def empty(m, mark):
     top = foot(m, 1, low=True)
     m.add(extrude(octagon(0.40, 0.40, 0.14), top - 0.06, top + 0.05, taper=0.86), "black", 0.02)
     m.add(box(0.44, 0.02, 0.05), "accent", at=(0, top + 0.055, 0), fine=True)
+
+
+def engine(m, mark):
+    """Round the drum of the hull's own nozzle, whose rim is 1 unit in radius and whose drum is 1.6: a red-lined
+    band, then a comb of vanes, then a crown of lances, then a ring floating behind them."""
+    m.group, m.round = "base", True
+    m.lathe([(1.60, -0.16), (1.70, -0.13), (1.70, -0.03), (1.66, 0.0), (1.66, 0.06), (1.70, 0.09), (1.70, 0.24), (1.60, 0.28)], "ribs", 36, "z")
+    m.lathe([(1.703, 0.12), (1.712, 0.135), (1.712, 0.195), (1.703, 0.21)], "accent", 36, "z", fine=True)
+    for i in range(3):
+        a = 120 * i
+        m.add(extrude([(0.34, 1.62), (0.30, 1.76), (-0.10, 1.80), (-0.34, 1.66), (-0.20, 1.60)], -0.13, 0.13, "x", taper=0.8), "white", 0.02, rot=(0, 0, -a))
+        m.add(box(0.05, 0.02, 0.18), "lights", at=spoke(1.80, a, 0.02), rot=(0, 0, -a), fine=True)
+    if mark == 1:
+        m.lathe([(1.16, -0.20), (1.20, -0.30), (1.32, -0.34), (1.52, -0.31), (1.60, -0.22), (1.60, -0.14)], "heat", 36, "z")
+        return
+    ring_z(m, 1.56, -0.235, 0.035, 1.2)
+    if mark == 2:
+        m.lathe([(1.10, -0.20), (1.12, -0.56), (1.18, -0.62), (1.30, -0.60), (1.38, -0.50), (1.52, -0.32), (1.52, -0.20)], "heat", 36, "z")
+        for i in range(18):                         # a comb of vanes over the hot part
+            m.add(extrude([(-0.12, 1.50), (-0.14, 1.66), (-0.30, 1.66), (-0.74, 1.36), (-0.80, 1.22), (-0.56, 1.24)], -0.03, 0.03, "x"), "black", 0.010, rot=(0, 0, -20 * i))
+        return
+    m.lathe([(1.08, -0.20), (1.06, -0.66), (1.12, -0.74), (1.22, -0.70), (1.34, -0.52), (1.50, -0.32), (1.50, -0.20)], "heat", 36, "z")
+    lances = 9
+    for i in range(lances):
+        a = 360 * i / lances
+        lance = [(0.02, 1.58), (-0.10, 1.74), (-0.36, 1.74), (-1.20, 1.34), (-1.72, 1.12), (-1.16, 1.20), (-0.50, 1.42)]
+        m.add(extrude(lance, -0.085, 0.085, "x", taper=0.94), "white" if i % 3 else "accent", 0.022, rot=(0, 0, -a))
+        m.add(extrude([(-0.10, 1.42), (-0.20, 1.62), (-0.86, 1.30), (-1.06, 1.14), (-0.60, 1.18)], -0.05, 0.05, "x"), "black", 0.012, rot=(0, 0, -a - 180 / lances))
+        m.add(box(0.03, 0.03, 0.30), "lights", at=spoke(1.755, a, -0.22), rot=(0, 0, -a), fine=True)
+    if mark == 3:
+        return
+    # A ring with nothing behind it but the lances' tips, lit on the inside.
+    m.lathe([(1.22, -1.42), (1.25, -1.50), (1.36, -1.52), (1.42, -1.42), (1.42, -1.22), (1.36, -1.10), (1.25, -1.12), (1.22, -1.20), (1.22, -1.42)], "ribs", 36, "z")
+    m.lathe([(1.423, -1.38), (1.434, -1.36), (1.434, -1.28), (1.423, -1.26)], "accent", 36, "z", fine=True)
+    ring_z(m, 1.205, -1.31, 0.06, 1.5)
+    for i in range(3):                              # swept fins, clear of the wings
+        fin(m, [(0.10, 1.66), (-0.30, 1.72), (-1.36, 2.20), (-1.20, 1.92), (-0.62, 1.60)], 0.06, "white", 60 + 120 * i)

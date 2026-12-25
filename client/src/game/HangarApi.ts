@@ -3,27 +3,11 @@ import {
   type ApiInventory,
   type HardpointMap,
   type ModuleFamily,
-  type SocketConfig,
-  type UpgradeTrackName,
 } from "@space-arena/shared";
 import type { AuthService } from "../core/AuthService.js";
 import { httpServerUrl } from "../core/serverConfig.js";
 
 const log = createLogger("HangarApi");
-
-export interface ApiHardpoint {
-  id: string;
-  accepts: ModuleFamily[];
-}
-
-export interface ApiShip {
-  id: string;
-  name: string;
-  class: string;
-  hardpoints: ApiHardpoint[];
-  sockets: SocketConfig[];
-  upgrades: Record<UpgradeTrackName, number>;
-}
 
 export interface ApiModule {
   id: string;
@@ -100,7 +84,7 @@ export class HangarRefreshScope {
 }
 
 /**
- * Thin fetch wrapper over the auth-required fittings/ships/modules REST
+ * Thin fetch wrapper over the auth-required fittings/shop REST
  * surface (`server/src/api/README.md`). Deliberately standalone rather than
  * reusing {@link AuthService}'s private `request()` (that class lives outside
  * this task's ownership — see the Hangar screen's module doc) — reads the
@@ -117,10 +101,6 @@ export class HangarApi {
     private readonly auth: AuthService,
     private readonly baseUrl = httpServerUrl(),
   ) {}
-
-  ships(signal?: AbortSignal): Promise<{ ships: ApiShip[] }> {
-    return this.request("GET", "/api/ships", undefined, signal);
-  }
 
   modules(signal?: AbortSignal): Promise<{ modules: ApiModule[] }> {
     return this.request("GET", "/api/modules", undefined, signal);
@@ -151,10 +131,6 @@ export class HangarApi {
   /** `cosmeticId: null` clears back to the hull's authored look. */
   selectCosmetic(shipId: string, cosmeticId: string | null): Promise<{ shipId: string; cosmeticId: string | null }> {
     return this.request("POST", "/api/cosmetics/select", { shipId, cosmeticId });
-  }
-
-  upgradeShip(shipId: string, track: UpgradeTrackName): Promise<{ shipId: string; track: UpgradeTrackName; level: number; credits: number }> {
-    return this.request("POST", `/api/ships/${encodeURIComponent(shipId)}/upgrade`, { track });
   }
 
   /** Every hull's loadout, at most one row per ship. */

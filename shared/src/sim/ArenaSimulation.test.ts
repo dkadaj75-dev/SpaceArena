@@ -592,7 +592,7 @@ describe("Snapshots", () => {
 
   it("carries y and pitch for ships, and y for asteroids and projectiles", () => {
     const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.duel-1v1");
-    const flyer = sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 0, { x: 0, y: 12, z: 0 }, 0, undefined, 0.3);
+    const flyer = sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 0, { x: 0, y: 12, z: 0 }, 0, 0.3);
 
     let snap = sim.snapshot();
     const ship = snap.ships.find((s) => s.id === flyer)!;

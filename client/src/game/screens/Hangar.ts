@@ -7,15 +7,12 @@ import {
   type ModuleConfig,
   type ShipConfig,
   type ThemeConfig,
-  type UpgradeConfig,
-  type UpgradeLevels,
-  type UpgradeTrackName,
 } from "@space-arena/shared";
 import type { AssetRegistry } from "../../core/AssetRegistry.js";
 import type { AuthService } from "../../core/AuthService.js";
 import type { ModelLoadQueue } from "../../core/modelLoadQueue.js";
 import { allHangarShipJobs, hangarPriorityJobs } from "../hangarAssetPreload.js";
-import { HangarApi, HangarRefreshScope, type ApiShip } from "../HangarApi.js";
+import { HangarApi, HangarRefreshScope } from "../HangarApi.js";
 import { fitFigures, moduleChoices, slotName, statsOnShip } from "../hangarDeck.js";
 import {
   buildHardpointMap,
@@ -45,7 +42,6 @@ import {
   moduleDetail,
   skinCard,
   specCell,
-  upgradeRow,
   type HangarMark,
 } from "./hangarParts.js";
 import { HangarStage } from "./HangarStage.js";
@@ -58,8 +54,6 @@ const log = createLogger("Hangar");
  * ship you FLY; stepping out to the shop and back comes back to where you were.
  */
 const SS_BROWSE = "hangar.browseShipId";
-const UPGRADE_LABELS: Readonly<Record<UpgradeTrackName, string>> = { hull: "Hull", engine: "Engine", energy: "Power cells" };
-const NO_UPGRADES: UpgradeLevels = { hull: 0, engine: 0, energy: 0 };
 /** How far a marker's label stands off the ship, and how much room one label takes, in pixels. */
 const MARK_REACH_PX = 30;
 const MARK_LABEL_PX = 38;
@@ -69,7 +63,7 @@ const STAGE_SIDE_SHARE = 0.05;
 /** How near a tap has to be to a hardpoint to mean it. */
 const TAP_REACH_PX = 90;
 
-const TABS = [["modules", "Modules"], ["paint", "Paint"], ["upgrades", "Upgrades"]] as const;
+const TABS = [["modules", "Modules"], ["paint", "Paint"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export interface HangarOptions {
@@ -150,7 +144,6 @@ export class Hangar {
   private busy = false;
   private error = "";
 
-  private apiShips: ApiShip[] = [];
   /** The signed-in pilot's loadouts by ship, as last read. */
   private serverLoadouts = new Map<string, HardpointMap>();
   private readonly refreshScope = new HangarRefreshScope();
@@ -170,8 +163,6 @@ export class Hangar {
     this.stage.onFrame = () => this.placeMarks();
     this.stage.onLoading = (loading) => { this.loaderEl.hidden = !loading; };
     this.stage.onTap = (x, y) => this.tapShip(x, y);
-    // Up close a flick turns the module, and nothing else.
-    this.stage.onSwipe = (direction) => { if (this.stage.closeUp === null) this.stepShip(direction); };
 
     injectHangarStyle();
     for (const [name, value] of Object.entries(designTokenCssVars(configs.get<ThemeConfig>("theme", "theme.default")))) {
@@ -333,25 +324,21 @@ export class Hangar {
     return this.auth.getState().status === "authed";
   }
 
-  /** Loadouts and upgrade levels as the server has them. False when this answer is no longer wanted. */
+  /** Loadouts as the server has them. False when this answer is no longer wanted. */
   private async refreshFromServer(): Promise<boolean> {
     const { token, signal } = this.refreshScope.begin();
     const current = (): boolean => this.isOpen && this.refreshScope.isCurrent(token, signal);
     if (!this.signedIn) {
-      this.apiShips = [];
       this.serverLoadouts.clear();
       this.setBusy(false);
       return true;
     }
     this.setBusy(true);
     try {
-      const [ships, fittings] = await Promise.all([this.api.ships(signal), this.api.fittings(signal)]);
+      const { fittings } = await this.api.fittings(signal);
       if (!current()) return false;
-      this.apiShips = ships.ships;
-      this.serverLoadouts = new Map(fittings.fittings.map((fitting) => [fitting.ship_id, fitting.hardpointMap]));
+      this.serverLoadouts = new Map(fittings.map((fitting) => [fitting.ship_id, fitting.hardpointMap]));
       this.error = "";
-      // A match predicts with these levels, so a purchase must reach it at once.
-      this.persistSelection();
       return true;
     } catch (err) {
       if (!current()) return false;
@@ -389,10 +376,6 @@ export class Hangar {
     this.setBusy(false);
     this.renderStage();
     this.renderPanel();
-  }
-
-  private upgrades(): UpgradeLevels {
-    return this.apiShips.find((ship) => ship.id === this.ship().id)?.upgrades ?? NO_UPGRADES;
   }
 
   // --- which ship ------------------------------------------------------------------
@@ -525,8 +508,7 @@ export class Hangar {
   private persistSelection(): void {
     const ship = this.ship();
     if (ship.id !== mainShipId()) return;
-    const known = this.apiShips.some((entry) => entry.id === ship.id);
-    saveMainLoadout(ship.id, fittedModuleIdsOf(this.slots), known ? this.upgrades() : null);
+    saveMainLoadout(ship.id, fittedModuleIdsOf(this.slots));
   }
 
   // --- choosing a slot ------------------------------------------------------------------
@@ -543,7 +525,7 @@ export class Hangar {
       this.tab = "modules";
       this.renderPanel();
     }
-    this.lookAt(slot.kind === "hardpoint" && !(again && this.stage.closeUp === index) ? index : null);
+    this.lookAt(this.stage.shows(index) && !(again && this.stage.closeUp === index) ? index : null);
   }
 
   private lookAt(index: number | null): void {
@@ -631,7 +613,7 @@ export class Hangar {
   }
 
   private statsOf(moduleIds: readonly (string | null)[]): HangarStatPanel {
-    return computeStatPanel(this.ship(), this.configs, { upgradeLevels: this.upgrades(), fittedModuleIds: moduleIds });
+    return computeStatPanel(this.ship(), this.configs, { fittedModuleIds: moduleIds });
   }
 
   /** What the fit is worth: before this slot was touched, and as it is or would be now. */
@@ -644,7 +626,8 @@ export class Hangar {
 
     const module = this.moduleNamed(this.considered ?? this.slots[this.selected]?.moduleId);
     const detail = this.tab === "modules" && this.canFly(this.ship().id) && module ? moduleDetail(module, this.statsOn(module)) : [];
-    if ((changed ?? base).powerOverSubscribed) detail.unshift(el("span", "hangar-over", "Not enough power: some modules will shut down"));
+    const off = (changed ?? base).unpowered.map((index) => this.moduleNamed(after[index])?.name ?? slotName(this.slots[index]!.socketId));
+    if (off.length > 0) detail.unshift(el("span", "hangar-over", `Not enough power. Stays off: ${off.join(", ")}`));
     this.detailEl.replaceChildren(...detail);
   }
 
@@ -679,8 +662,7 @@ export class Hangar {
     else if (this.tab === "modules") {
       this.bodyEl.append(this.slotTiles());
       this.fillModules(this.listEl, ship);
-    } else if (this.tab === "paint") this.fillPaints(this.listEl, ship);
-    else this.fillUpgrades(this.listEl, ship);
+    } else this.fillPaints(this.listEl, ship);
     this.bodyEl.append(this.listEl);
     if (key === this.listKey) this.listEl.scrollTop = place;
     this.listKey = key;
@@ -699,13 +681,17 @@ export class Hangar {
   /** Bring everything that shows the fit in line with it, without rebuilding what the pilot is touching. */
   private sync(): void {
     const ship = this.ship();
+    const fit = this.statsOf(fittedModuleIdsOf(this.slots));
     this.slots.forEach((slot, index) => {
       const module = this.moduleNamed(slot.moduleId);
+      const off = fit.unpowered.includes(index);
       const chosen = index === this.selected && this.tab === "modules";
       const tile = this.tiles[index];
       if (tile) {
-        if (tile.dataset["module"] !== (slot.moduleId ?? "")) fillSlotTile(tile, ship, slot, module);
+        if (tile.dataset["module"] !== (slot.moduleId ?? "")) fillSlotTile(tile, ship, slot, module, this.marksOf(slot));
         tile.classList.toggle("open", chosen);
+        tile.classList.toggle("unpowered", off);
+        tile.setAttribute("aria-label", off ? `${tile.title}, no power` : tile.title);
         tile.setAttribute("aria-pressed", String(chosen));
       }
       const mark = this.marks.get(index);
@@ -714,10 +700,10 @@ export class Hangar {
       mark.width = mark.tag.offsetWidth;
       mark.root.classList.toggle("filled", !!module);
       mark.root.classList.toggle("open", chosen);
+      mark.root.classList.toggle("unpowered", off);
     });
     const slot = this.slots[this.selected];
     const drawOf = (id: string | null | undefined): number => this.moduleNamed(id)?.power?.draw ?? 0;
-    const fit = this.statsOf(fittedModuleIdsOf(this.slots));
     const spare = fit.powerCapacity - fit.powerDrawTotal + drawOf(slot?.moduleId);
     for (const card of this.cards) {
       const id = card.dataset["module"];
@@ -732,6 +718,12 @@ export class Hangar {
     this.syncSpecs();
   }
 
+  /** How many marks there are of what goes in this slot. */
+  private marksOf(slot: HangarSlot): number {
+    const levels = this.configs.getAll<ModuleConfig>("module").filter((module) => slot.accepts.includes(module.family)).map((module) => module.level);
+    return Math.max(0, ...levels);
+  }
+
   private slotTiles(): HTMLElement {
     const box = el("div", "hangar-slots");
     for (const kind of ["hardpoint", "internal"] as const) {
@@ -742,7 +734,7 @@ export class Hangar {
         const tile = button("hangar-slot", "", () => this.selectSlot(index));
         tile.dataset["kind"] = kind;
         tile.dataset["socket"] = slot.socketId;
-        fillSlotTile(tile, this.ship(), slot, this.moduleNamed(slot.moduleId));
+        fillSlotTile(tile, this.ship(), slot, this.moduleNamed(slot.moduleId), this.marksOf(slot));
         this.tiles[index] = tile;
         row.append(tile);
       });
@@ -811,26 +803,6 @@ export class Hangar {
       grid.append(skinCard(skin, () => void this.account(wear, "Could not buy or equip that paint")));
     }
     list.append(grid);
-  }
-
-  private fillUpgrades(list: HTMLElement, ship: ShipConfig): void {
-    const state = this.auth.getState();
-    const credits = state.status === "authed" ? state.profile.credits : null;
-    list.append(el("div", "hangar-hint", credits === null
-      ? "Upgrades are bought with the credits you win online. Sign in from the menu to start earning them."
-      : `You have ${credits} credits.`));
-    const levels = this.upgrades();
-    for (const track of Object.keys(UPGRADE_LABELS) as UpgradeTrackName[]) {
-      const config = this.configs.get<UpgradeConfig>("upgrade", ship.upgradeTracks[track]);
-      const buy = async (): Promise<void> => {
-        await this.api.upgradeShip(ship.id, track);
-        await this.auth.refreshProfile();
-        this.apiShips = (await this.api.ships()).ships;
-        this.persistSelection();
-      };
-      list.append(upgradeRow(UPGRADE_LABELS[track], config, levels[track],
-        (price) => credits !== null && credits >= price, () => void this.account(buy, "Upgrade failed")));
-    }
   }
 
   /** What a ship you have not bought says about itself. */

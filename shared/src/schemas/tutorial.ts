@@ -154,6 +154,40 @@ export const missionShot = z.object({
 });
 export type MissionShot = z.infer<typeof missionShot>;
 
+/** A place over the Moon, in degrees, and kilometres above the ground (under it if negative; the centre is at -1737). */
+const moonPlace = z.object({
+  lon: z.number().min(-360).max(360),
+  lat: z.number().min(-90).max(90),
+  km: z.number().min(-1737).max(20_000).default(0),
+});
+export type MoonPlace = z.infer<typeof moonPlace>;
+
+/** Which half of the Moon a shot looks at. Each is a set of pictures made by `tools/moon-kit`. */
+export const moonSide = z.enum(["near-side", "far-side"]);
+export type MoonSide = z.infer<typeof moonSide>;
+
+/** A shot from high above the Moon, played over the whole step in place of the arena. It drifts at an even speed. */
+export const missionOrbit = z.object({
+  side: moonSide,
+  from: moonPlace,
+  /** Where the camera ends up. Omitted ⇒ it holds. */
+  to: moonPlace.optional(),
+  lookAt: moonPlace,
+  lookTo: moonPlace.optional(),
+  /** What is up in the picture: the Moon's north, or away from the ground, for a level skyline. */
+  up: z.enum(["north", "horizon"]).default("north"),
+  /** Vertical field of view in degrees, on a wide screen. */
+  fov: z.number().min(4).max(80),
+  fovTo: z.number().min(4).max(80).optional(),
+  /** How long the camera exposes for, 1 being right for the full sunlight of the wide shots. */
+  exposure: z.number().positive().max(4).default(1),
+  /** A light on the ground that nobody put there, from `atSec` on. */
+  glint: z.object({ lon: z.number(), lat: z.number(), atSec: z.number().nonnegative() }).optional(),
+  /** Seconds into the shot at which the lights on the ground fail for a moment. */
+  flickerSec: z.array(z.number().nonnegative()).optional(),
+});
+export type MissionOrbit = z.infer<typeof missionOrbit>;
+
 /** Ships shown coming out of the rift during a shot. Drawn, not simulated. */
 export const missionArrivals = z.object({
   ship: configId,
@@ -176,9 +210,11 @@ export const tutorialStep = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]*$/, "step id must be a lowercase slug"),
   stage: tutorialStage,
   /** Short all-caps banner ("GUNS"). */
-  title: z.string().min(1),
+  title: z.string(),
   /** The instructor's line. Keep it to a breath — this is a coach mark, not a manual. */
   text: z.string().min(1),
+  /** Who says it. Omitted ⇒ the tutorial's `instructor`; empty ⇒ a narrator, who is not named. */
+  speaker: z.string().optional(),
   /** Optional second line, quieter: the concrete "do this" when `text` is a joke. */
   hint: z.string().optional(),
   /** The same for a player using their thumbs. Omitted ⇒ `hint` is true for both. */
@@ -190,6 +226,12 @@ export const tutorialStep = z.object({
   holdMs: z.number().nonnegative().optional(),
   /** MISSION. A cinematic step: the sim is held and `text` becomes a subtitle. Needs a `dwell`. */
   shot: missionShot.optional(),
+  /** MISSION. A cinematic step seen from above the Moon instead of in the arena. Needs a `dwell`. */
+  orbit: missionOrbit.optional(),
+  /** MISSION. What is said later in the same shot, by the same speaker. */
+  more: z.array(z.object({ atSec: z.number().positive(), text: z.string().min(1) })).min(1).optional(),
+  /** MISSION. Facts set beside the picture during a shot, each from its own moment on. */
+  cards: z.array(z.object({ atSec: z.number().nonnegative(), title: z.string().min(1), lines: z.array(z.string().min(1)).min(1).max(3) })).min(1).max(4).optional(),
   /** MISSION. Change the rift's state. */
   rift: missionRiftCue.optional(),
   /** MISSION. Ships to show coming out of the rift during this step's `shot`. */
@@ -250,6 +292,11 @@ export const tutorialSchema = z.object({
     if (step.shot && (step.stage !== "flight" || step.condition.kind !== "dwell")) {
       refuse("shot", "a shot needs `stage: flight` and a `dwell` condition, which is its length");
     }
+    if (step.orbit && (step.stage !== "flight" || step.condition.kind !== "dwell" || step.shot)) {
+      refuse("orbit", "an orbit needs `stage: flight` and a `dwell` condition, and no `shot`");
+    }
+    if ((step.more ?? step.cards) && !isFilmed(step)) refuse("more", "`more` and `cards` belong to a `shot` or an `orbit`");
+    if (!step.title && !step.orbit) refuse("title", "only a step in orbit can do without a title");
     if (step.arrivals && !step.shot) refuse("arrivals", "arrivals are only seen during a `shot`");
     if (step.shot?.ride && !step.arrivals?.to) refuse("shot", "a `ride` needs `arrivals` with a `to` to fly along with");
     if ((step.rift || step.arrivals) && !config.rift) refuse("rift", "the tutorial authors no `rift`");
@@ -258,6 +305,11 @@ export const tutorialSchema = z.object({
 });
 
 export type TutorialConfig = z.infer<typeof tutorialSchema>;
+
+/** Whether a step is a camera shot, with subtitles, rather than something for the player to do. */
+export function isFilmed(step: Pick<TutorialStep, "shot" | "orbit">): boolean {
+  return step.shot !== undefined || step.orbit !== undefined;
+}
 
 /** The canonical onboarding flow shipped with the default pack. */
 export const BASICS_TUTORIAL_ID = "tutorial.basics";

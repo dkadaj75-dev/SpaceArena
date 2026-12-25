@@ -34,6 +34,15 @@
     "shortName": "E-Engine III",
     "label": "Engine"
   },
+  "render": {
+    "model": "modules/models/{style}/engine-earth-eng3.glb",
+    "picture": "modules/pictures/{style}/engine-earth-eng3.webp",
+    "flame": {
+      "length": 1.32,
+      "brightness": 1.22,
+      "shock": 1.4
+    }
+  },
   "price": 1450,
   "requiresLevel": 4
 }

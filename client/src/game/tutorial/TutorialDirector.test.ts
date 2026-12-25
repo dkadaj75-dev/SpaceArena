@@ -282,6 +282,7 @@ describe("TutorialDirector — signals off the world", () => {
     const shot = (ownerId: number): SimEvent => ({
       type: "projectileFired",
       ownerId,
+      hardpointIndex: 0,
       moduleId: "module.laser-mk1",
       kind: "beam",
       targetId: null,
@@ -447,6 +448,41 @@ describe("TutorialDirector — missions", () => {
     tick(1100);
     expect(director.currentStep?.id).toBe("go");
     expect(rec.views.at(-1)?.cinematic).toBe(false);
+  });
+
+  describe("an opening above the Moon", () => {
+    const orbit = { side: "near-side", from: { lon: 0, lat: 0, km: 3000 }, lookAt: { lon: 0, lat: 0, km: 0 }, up: "north", fov: 30, exposure: 1 } as const;
+    const steps = [
+      step({ id: "moon", orbit, title: "", speaker: "", condition: { kind: "dwell", seconds: 5 } }),
+      step({ id: "yard", shot, speaker: "Yard crew", condition: { kind: "dwell", seconds: 1 } }),
+      step({ id: "go", condition: { kind: "acknowledged" } }),
+    ];
+
+    it("is a film like any other, and says who is speaking", () => {
+      const { director, match, rec, tick } = fly(steps);
+      director.begin();
+      director.attachMatch(match);
+      expect(rec.views.at(-1)).toMatchObject({ cinematic: true, instructor: "" });
+      tick(5100);
+      expect(rec.views.at(-1)).toMatchObject({ cinematic: true, instructor: "Yard crew" });
+      tick(1100);
+      expect(rec.views.at(-1)?.instructor).toBe(tutorial([]).instructor);
+    });
+
+    it("is not sat through again on another try", () => {
+      const { director } = fly(steps);
+      director.begin(true);
+      expect(director.currentStep?.id).toBe("yard");
+    });
+
+    it("gives way to the rest when it cannot be shown", () => {
+      const { director } = fly(steps);
+      director.begin();
+      director.dropOpening();
+      expect(director.currentStep?.id).toBe("yard");
+      director.dropOpening();
+      expect(director.currentStep?.id).toBe("yard");
+    });
   });
 
   it("puts what is defended in the match, and fails when it is lost", () => {

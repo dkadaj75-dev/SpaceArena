@@ -6,7 +6,9 @@ explosions are layered from real recordings (firearms, fireworks, struck metal,
 debris) slowed down, with a real outdoor echo and several takes each; engine,
 shield and console sounds are mostly synthesized.
 
-    python tools/sounds/build_sounds.py
+    python tools/sounds/build_sounds.py [name ...]
+
+With names, only those are rendered.
 
 Needs numpy and ffmpeg on PATH. Sources are in `layers/` (all CC0, see its
 README) plus AutocannonFire.wav / laser.ogg / Shield.ogg in content/sounds.
@@ -16,6 +18,7 @@ One-shots are stereo MP3 (iOS decodes no Ogg before 18.4). Loops are mono WAV:
 MP3 pads its ends, which clicks at every loop seam.
 """
 import subprocess
+import sys
 import zlib
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
@@ -568,6 +571,101 @@ def rift_loop():
     return (freeze(["gong_02", "slam_03"], n, 0.2, 26, 380) * 0.8 + core * 0.7) * breath, -21
 
 
+# --- the film before the Solo mission ----------------------------------------------
+# Three shots (see `content/tutorials/solo.json`): the Earth from 0:00, the cities from 0:09.5, the signs from 0:26,
+# black at 0:49. The hits below are on its cuts and on the moments the lights fail.
+def strings(sec, freq, bright, pan=0.0):
+    """A section of players on one note: each a little out of tune, each wandering a little."""
+    x, out = t(sec), np.zeros((2, int(sec * SR)))
+    for i in range(6):
+        drift = 1 + 0.0032 * rng.uniform(-1, 1) + 0.0011 * np.sin(2 * np.pi * rng.uniform(4.6, 5.6) * x + rng.uniform(0, 6)) * np.minimum(1, x / 1.5)
+        turn = 2 * np.pi * np.cumsum(freq * drift) / SR
+        voice = sum(np.sin(k * turn + rng.uniform(0, 6)) / k / (1 + (k * freq / bright) ** 2) for k in range(1, 1 + int(min(24, 5500 / freq))))
+        side = np.clip(pan + (i - 2.5) / 3.2, -1, 1)
+        out += np.stack([np.sqrt((1 - side) / 2), np.sqrt((1 + side) / 2)])[:, None] * voice
+    return out / 6
+
+
+def felt(freq, sec=6.0):
+    """One soft piano note, felt between hammer and string."""
+    parts = [decay(tone(sec, freq * k * (1 + 0.0004 * k * k)), 2.6 / k ** 0.8 * (220 / freq) ** 0.3, 0.006) / k ** 1.7 for k in range(1, 7)]
+    return sum(parts) + 0.05 * np.pad(decay(band(noise(0.12), 120, 900), 0.03), (0, int(sec * SR) - int(0.12 * SR)))
+
+
+def opening():
+    note = lambda n: 440 * 2 ** ((n - 69) / 12)
+    end = 51.0
+    dry, wet = np.zeros((2, int(end * SR))), np.zeros((2, int(end * SR)))
+
+    def put(x, at, gain, send=0.6, pan=0.0):
+        x = np.atleast_2d(x)
+        if len(x) == 1:
+            x = np.stack([x[0] * np.sqrt((1 - pan) / 2), x[0] * np.sqrt((1 + pan) / 2)]) * np.sqrt(2)
+        i = int(at * SR)
+        x = x[:, :dry.shape[1] - i] * gain
+        dry[:, i:i + x.shape[1]] += x
+        wet[:, i:i + x.shape[1]] += x * send
+
+    # Under all of it, one low D that never quite holds still.
+    pedal = (tone(49, note(26)) + 0.5 * tone(49, note(26) * 1.004) + 0.25 * tone(49, note(38)) + 0.12 * tone(49, note(38) * 1.003))
+    put(swell(pedal * (1 + 0.18 * np.sin(2 * np.pi * 0.11 * t(49))), 4.0, 0.5), 0, 0.17, 0.15)
+    put(swell(freeze(["gong_02"], 49.0, 0.3, 40, 700), 6.0, 0.6), 0, 0.028, 0.5)
+
+    def deep(at, gain):
+        put(drive(mix((decay(tone(4.5, 62, 29, 4), 1.3, 0.006), 1.0), (load("boom_4", 0.4, 4.0), 0.5), (load("lowFrequency_explosion_001", 0.45, 3.0), 0.4)), 1.4), at, gain, 0.8)
+
+    # The Earth. High and still.
+    deep(0.6, 0.42)
+    for n, at, sec, gain, pan in ((81, 1.0, 9.5, 0.030, -0.5), (76, 2.4, 8.4, 0.034, 0.5), (69, 3.4, 7.6, 0.05, 0.1), (62, 0.8, 9.8, 0.07, 0.0)):
+        put(np.stack([swell(c, 2.6, 2.6) for c in strings(sec, note(n), 1500, pan)]), at, gain, 1.0)
+    for n, at in ((74, 1.6), (69, 3.1), (76, 4.6), (74, 7.0)):
+        put(felt(note(n)), at, 0.15, 1.0, 0.15)
+
+    # The cities. The one warm place in it, and it opens as it goes.
+    deep(9.4, 0.5)
+    chords = ((46, 53, 58, 62, 69), (41, 53, 57, 60, 67), (48, 52, 55, 60, 67), (50, 53, 57, 62, 64))
+    for i, chord in enumerate(chords):
+        at = 9.5 + 4.15 * i
+        for j, n in enumerate(chord):
+            put(np.stack([swell(c, 1.3, 1.9) for c in strings(5.8, note(n), 1100 + 260 * i, (j - 2) / 4)]), at, (0.17, 0.12, 0.1, 0.085, 0.06)[j] * (1 + 0.12 * i), 0.7)
+        put(tone(5.0, note(chord[0] - 12)) * np.sin(np.pi * np.linspace(0, 1, int(5 * SR))) ** 0.5, at, 0.12, 0.1)
+    # One note for each world, as its name appears.
+    for n, at, pan in ((70, 11.5, -0.3), (72, 13.1, 0.0), (77, 14.7, 0.3), (76, 17.8, 0.1), (74, 19.3, -0.1), (69, 21.9, 0.0)):
+        put(felt(note(n)), at, 0.24, 0.9, pan)
+
+    # The signs. The warmth goes; what is left leans a half step the wrong way.
+    deep(26.0, 0.55)
+    for n, at, sec, gain, pan in ((50, 26.0, 22.6, 0.10, 0), (57, 27.0, 21.6, 0.07, -0.4), (58, 33.0, 15.6, 0.055, 0.4), (63, 41.0, 7.7, 0.05, -0.2), (75, 41.0, 7.7, 0.03, 0.5)):
+        put(np.stack([swell(c, 3.5, 0.35) for c in strings(sec, note(n), 900, pan)]), at, gain, 0.7)
+    # The call: three notes nobody on Europa played. It comes back lower, slower and nearer.
+    for at, pitch, gap, gain in ((27.2, 1.0, 0.42, 0.10), (31.0, 1.0, 0.42, 0.07), (35.0, 0.84, 0.55, 0.14), (39.0, 0.84, 0.55, 0.08), (45.5, 0.63, 0.7, 0.2)):
+        for k, step in enumerate((0, 6, 1)):
+            f = note(86 + step) * pitch
+            sound = np.sin(2 * np.pi * f * t(1.9) + 1.6 * np.exp(-t(1.9) * 5) * np.sin(2 * np.pi * f * 1.41 * t(1.9)))
+            put(decay(sound, 0.45, 0.02), at + gap * k, gain * (1, 0.8, 0.9)[k], 1.6, (-0.4, 0.4, 0.0)[k])
+    for at, gain in ((35.0, 0.5), (36.1, 0.32), (45.5, 0.6)):
+        deep(at, gain)
+        put(backwards(load("gong_01", 0.45, 2.6)), at - 2.6, 0.12, 0.6)
+    # A heartbeat, closing in.
+    beat = decay(tone(0.7, 70, 38, 6), 0.16, 0.006)
+    at = 41.0
+    while at < 48.2:
+        put(beat, at, 0.16 + 0.03 * (at - 41), 0.3)
+        put(beat, at + 0.2, 0.10 + 0.02 * (at - 41), 0.3)
+        at += 1.25 - 0.075 * (at - 41)
+    rise = mix((backwards(load("gong_02", 0.24, 7.0), 0.004), 0.8), (swell(freeze(["spring_05", "gong_01"], 7.0, 0.5, 200, 2600), 6.9, 0.03) * 0.16, 1.0), (swell(tone(7.0, 55, 110, 0.6), 6.8, 0.03), 0.35))
+    put(rise, 41.7, 0.34, 0.25)
+
+    hall = space(wet.mean(axis=0), 1.0, 5.5, 2600, 0.03)
+    hall[:, :wet.shape[1]] -= wet.mean(axis=0)
+    out = dry + 0.62 * hall[:, :dry.shape[1]]
+    # Black, and the sound goes with it.
+    gate = np.clip((49.6 - t(end)) / 0.9, 0, 1) ** 1.5
+    return out * gate, -15.5
+
+
+SCORES = {opening: SOUNDS / "Opening.mp3"}
+
 ONE_SHOTS = [laser_fire, kinetic_fire, missile_fire, hit_thud, shield_hit, shield_up, shield_down, tether_fire,
              repair_pulse, boost_engage, boost_disengage, explosion_light, explosion_ship, explosion_heavy,
              explosion_rock, launch_thrust, lock_acquired, lock_lost, fire_blocked, kill_confirm, boundary_warn,
@@ -631,6 +729,9 @@ def render(job):
     file = name if take is None else f"{name}_{take + 1}"
     rng = np.random.default_rng(zlib.crc32(file.encode()))
     x, target = globals()[name]() if take is None else globals()[name](take)
+    if globals()[name] in SCORES:
+        encode(level(tilt(x, 2), target), SR, SCORES[globals()[name]], ["-c:a", "libmp3lame", "-b:a", "128k"])
+        return
     if globals()[name] in LOOPS:
         x = level(tilt(x, 5), target)
         encode(x, LOOP_SR, OUT / f"{name}.wav", ["-c:a", "pcm_s16le"])
@@ -652,8 +753,8 @@ def render(job):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=6) as pool:
-        jobs = [(fn.__name__, take) for fn in ONE_SHOTS + LOOPS for take in (range(TAKES[fn]) if fn in TAKES else [None])]
-        list(pool.map(render, jobs))
+        jobs = [(fn.__name__, take) for fn in [*ONE_SHOTS, *LOOPS, *SCORES] for take in (range(TAKES[fn]) if fn in TAKES else [None])]
+        list(pool.map(render, [job for job in jobs if job[0] in sys.argv[1:]] if sys.argv[1:] else jobs))
 
 
 if __name__ == "__main__":

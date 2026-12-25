@@ -1,0 +1,101 @@
+"""Fetch the surveys of the Moon that `bake.py` works from, shrunk while they stream past. Nothing big is kept on disk.
+
+    python fetch.py [work-dir] [heights|brightness|colour]
+
+The mosaics are the ones the US Geological Survey publishes, and are in the public domain: heights by NASA's Lunar
+Reconnaissance Orbiter (LOLA), brightness and colour by Clementine. Together they are 28 GB, of which this reads 9.
+Run it again to carry on from where it stopped.
+"""
+import struct
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import requests
+
+MOSAICS = "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/"
+TYPES = {3: "H", 4: "I", 16: "Q"}
+SURVEYS = {
+    # What each is saved as, its bands, how many pixels become one, and how many of those rows are read.
+    "heights": dict(file="Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif", save="dem", dtype="i2", bands=(0,), shrink=4, rows=4),
+    "brightness": dict(file="Lunar_Clementine_UVVIS_750nm_Global_Mosaic_118m_v2.tif", save="clem", dtype="u1", bands=(0,), shrink=6, rows=3),
+    "colour": dict(file="Lunar_Clementine_UVVIS_WarpMosaic_5Bands_200m.tif", save="bands", dtype="i2", bands=(0, 1), shrink=40, rows=1),
+}
+NOTHING = -32768
+
+
+def read(session, url, start, length):
+    for attempt in range(5):
+        try:
+            answer = session.get(url, headers={"Range": f"bytes={start}-{start + length - 1}"}, timeout=60)
+            if answer.status_code == 206 and len(answer.content) == length:
+                return answer.content
+        except requests.RequestException:
+            pass
+        time.sleep(2 ** attempt)
+    raise RuntimeError(f"could not read {url} at {start}")
+
+
+def layout(url):
+    """Width, height and where the first pixel is, from a TIFF's own header. These are not compressed, and are in one piece."""
+    session = requests.Session()
+    head = read(session, url, 0, 16)
+    e = "<" if head[:2] == b"II" else ">"
+    big = struct.unpack(e + "H", head[2:4])[0] == 43
+    at = struct.unpack(e + "Q", head[8:16])[0] if big else struct.unpack(e + "I", head[4:8])[0]
+    count = struct.unpack(e + ("Q" if big else "H"), read(session, url, at, 8 if big else 2))[0]
+    at, each, wide = (at + 8, 20, 8) if big else (at + 2, 12, 4)
+    table = read(session, url, at, count * each)
+    tags = {}
+    for i in range(count):
+        entry = table[i * each:(i + 1) * each]
+        tag, kind, n = struct.unpack(e + ("HHQ" if big else "HHI"), entry[:each - wide])
+        if kind not in TYPES:
+            continue
+        size = struct.calcsize(TYPES[kind])
+        value = entry[each - wide:]
+        if n * size > wide:
+            value = read(session, url, struct.unpack(e + ("Q" if big else "I"), value)[0], size)
+        tags[tag] = struct.unpack(e + TYPES[kind], value[:size])[0]
+    assert tags.get(259, 1) == 1, "compressed"
+    return e, tags[256], tags[257], tags[273], tags.get(284, 1)
+
+
+def fetch(work, file, save, dtype, bands, shrink, rows):
+    url = MOSAICS + file
+    e, width, height, first, planar = layout(url)
+    assert len(bands) == 1 or planar == 2, "bands are not one after the other"
+    kind = np.dtype(dtype).newbyteorder(e)
+    row = width * kind.itemsize
+    out = work / f"{save}.npy"
+    shape = (height // shrink, width // shrink, len(bands))
+    result = np.load(out) if out.exists() else np.full(shape, np.nan, np.float32)
+    todo = [(j, b) for j in range(shape[0]) for b in range(len(bands)) if np.isnan(result[j, 0, b])]
+    mine = threading.local()
+
+    def job(each):
+        j, b = each
+        if not hasattr(mine, "session"):
+            mine.session = requests.Session()
+        start = first + (bands[b] * height + j * shrink) * row
+        raw = np.frombuffer(read(mine.session, url, start, rows * row), kind).reshape(rows, width)
+        x = raw[:, :shape[1] * shrink].astype(np.float32).reshape(rows, shape[1], shrink)
+        there = x != NOTHING if dtype == "i2" else np.ones(x.shape, bool)
+        result[j, :, b] = np.where(there, x, 0).sum((0, 2)) / np.maximum(there.sum((0, 2)), 1)
+    started = time.time()
+    try:
+        with ThreadPoolExecutor(16) as pool:
+            list(pool.map(job, todo))
+    finally:
+        np.save(out, result)
+    print(out, shape, f"{time.time() - started:.0f} s", flush=True)
+
+
+if __name__ == "__main__":
+    work = Path(sys.argv[1] if len(sys.argv) > 1 else "moon-work")
+    work.mkdir(parents=True, exist_ok=True)
+    for name in sys.argv[2:] or SURVEYS:
+        fetch(work, **SURVEYS[name])

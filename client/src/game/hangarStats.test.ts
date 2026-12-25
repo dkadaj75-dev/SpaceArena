@@ -97,19 +97,19 @@ describe("computeStatPanel (Hangar stat panel)", () => {
     expect(withBattery.shield).toBeGreaterThan(bare.shield);
   });
 
-  it("applies upgrade levels through the same resolveShipStats pipeline", () => {
-    const upgraded = computeStatPanel(interceptor, configs, {
-      fittedModuleIds: [],
-      upgradeLevels: { hull: 5, engine: 0, energy: 0 },
+  it("folds hull and engine modules in through the same resolveShipStats pipeline", () => {
+    const better = computeStatPanel(interceptor, configs, {
+      fittedModuleIds: ["module.engine-earth-eng4", "module.alloy-martian-p1"],
     });
-    expect(upgraded.hullMax).toBe(interceptor.core.hull.base + 90); // base + upgrade.hull-std levels[4] add 90
+    expect(better.hullMax).toBeCloseTo(interceptor.core.hull.base * 1.1, 6);
+    expect(better.nominalSpeed).toBeCloseTo(interceptor.core.engine.nominalSpeed * 1.5 * 0.95, 6);
   });
 
   it("reports the power rail, and calls the stock fit comfortable (2026-07-31)", () => {
     const panel = computeStatPanel(interceptor, configs, { fittedModuleIds: interceptor.defaultFitting });
     expect(panel.powerCapacity).toBeGreaterThan(0);
     expect(panel.powerDrawTotal).toBeLessThanOrEqual(panel.powerCapacity);
-    expect(panel.powerOverSubscribed).toBe(false);
+    expect(panel.unpowered).toEqual([]);
   });
 
   it("flags an over-subscribed fit without pretending it is illegal", () => {
@@ -121,7 +121,17 @@ describe("computeStatPanel (Hangar stat panel)", () => {
     fit[2] = "module.shield-mk2";
     const panel = computeStatPanel(interceptor, configs, { fittedModuleIds: fit });
     expect(panel.powerDrawTotal).toBeGreaterThan(panel.powerCapacity);
-    expect(panel.powerOverSubscribed).toBe(true);
+    expect(panel.unpowered).toEqual([1, 2]);
+  });
+
+  it("names the guns the hull cannot feed, in the order the sim switches them on", () => {
+    // Six and a half, six and a half and five on a rail of fourteen: the third gun
+    // never comes up in the match, and the pilot has to know which one that is.
+    const brawler = configs.get<ShipConfig>("ship", "ship.brawler")!;
+    const panel = computeStatPanel(brawler, configs, {
+      fittedModuleIds: ["module.laser-mk3", "module.laser-mk3", "module.kinetic-mk3", "module.engine-earth-eng1"],
+    });
+    expect(panel.unpowered).toEqual([2]);
   });
 
   it("quotes the rail as a HULL property no alloy can widen (2026-08-22)", () => {

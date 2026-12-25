@@ -123,7 +123,7 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   await expect(weaponTiles).not.toHaveCount(0);
   await expect(internalTiles).not.toHaveCount(0);
 
-  // Arrows over the 3D stage step the bay the same way a swipe does — browsing
+  // Arrows over the 3D stage step the bay (a drag only turns the ship) — browsing
   // only, so the hull on screen changes and nothing else. Stepping runs a slide
   // transition first, so this waits for the name rather than expecting it on the
   // next frame; the arrow is disabled for the duration, so Playwright's own

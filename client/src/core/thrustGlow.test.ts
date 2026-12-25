@@ -7,6 +7,7 @@ import {
   PBRMaterial,
   RawTexture,
   Scene,
+  ShaderLanguage,
   type Mesh,
 } from "@babylonjs/core";
 import {
@@ -72,6 +73,17 @@ describe("applyThrustGlowToMesh", () => {
     expect(instance.instancedBuffers[THRUST_GLOW_ATTRIBUTE]).toBeCloseTo(THRUST_GLOW_IDLE);
     setThrustGlow(instance, 1);
     expect(instance.instancedBuffers[THRUST_GLOW_ATTRIBUTE]).toBeCloseTo(1);
+  });
+
+  it("speaks both shader languages, or every hull with a glow would fail to load under WebGPU", () => {
+    const { mesh, glow } = hullWithSlots();
+    applyThrustGlowToMesh(mesh, { material: "ENGINE_GLOW" });
+    const plugin = glow.pluginManager!.getPlugin("ThrustGlow")!;
+    for (const language of [ShaderLanguage.GLSL, ShaderLanguage.WGSL]) {
+      expect(plugin.isCompatible(language)).toBe(true);
+      expect(Object.keys(plugin.getCustomCode("vertex", language)!)).toEqual(Object.keys(plugin.getCustomCode("vertex", ShaderLanguage.GLSL)!));
+      expect(plugin.getCustomCode("fragment", language)!["CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION"]).toContain("finalEmissive *=");
+    }
   });
 
   it("is idempotent and clears a deselected slot without touching never-wired ones", () => {

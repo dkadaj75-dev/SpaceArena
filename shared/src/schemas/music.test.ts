@@ -23,14 +23,15 @@ describe("theme music schema", () => {
     expect(musicSchema.safeParse({ tracks: { bad: { src: "x.mp3", volume: -0.1 } } }).success).toBe(false);
   });
 
-  it("ships a valid default theme with both routed placeholder tracks", () => {
+  it("ships a valid default theme with every track routed", () => {
     const path = fileURLToPath(new URL("../../../content/themes/default.json", import.meta.url));
     const parsed = themeSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw parsed.error;
     expect(parsed.data.audio?.music?.screens).toMatchObject({
-      boot: "main-menu", menu: "main-menu", hangar: "main-menu", shop: "main-menu", match: "arenas",
+      boot: "main-menu", menu: "main-menu", hangar: "main-menu", shop: "main-menu", opening: "opening", match: "arenas",
     });
-    expect(Object.keys(parsed.data.audio?.music?.tracks ?? {})).toEqual(["main-menu", "arenas"]);
+    expect(Object.keys(parsed.data.audio?.music?.tracks ?? {})).toEqual(["main-menu", "arenas", "opening"]);
+    expect(parsed.data.audio?.music?.tracks?.["opening"]?.loop).toBe(false);
   });
 });

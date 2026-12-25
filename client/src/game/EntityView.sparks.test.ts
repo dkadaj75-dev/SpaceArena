@@ -419,7 +419,7 @@ describe("beam impacts", () => {
     const cur = snapshot({ ships: [shooter, target] });
 
     view.consumeEvents(
-      [{ type: "projectileFired", ownerId: 1, moduleId: laser.id, kind: "beam", targetId: 3 }],
+      [{ type: "projectileFired", ownerId: 1, hardpointIndex: 0, moduleId: laser.id, kind: "beam", targetId: 3 }],
       cur,
     );
 
@@ -436,7 +436,7 @@ describe("beam impacts", () => {
     const cur = snapshot({ ships: [ship(1, 0, 0, 0)] });
 
     view.consumeEvents(
-      [{ type: "projectileFired", ownerId: 1, moduleId: laser.id, kind: "beam", targetId: null }],
+      [{ type: "projectileFired", ownerId: 1, hardpointIndex: 0, moduleId: laser.id, kind: "beam", targetId: null }],
       cur,
     );
 
@@ -449,6 +449,7 @@ describe("beam impacts", () => {
     const channel = { hardpointIndex: 0, moduleId: beamLaser.id, state: "ready", channeling: true };
     const shooter = ship(1, 0, 0, 0, {
       targetId: 3,
+      locked: true,
       modules: [channel as unknown as ShipSnapshot["modules"][number]],
     });
     const cur = snapshot({ ships: [shooter, ship(3, 10, 0, 0)] });
@@ -467,6 +468,7 @@ describe("beam impacts", () => {
     const shooter = (channeling: boolean): ShipSnapshot =>
       ship(1, 0, 0, 0, {
         targetId: 3,
+        locked: true,
         modules: [
           { hardpointIndex: 0, moduleId: beamLaser.id, state: "ready", channeling } as unknown as ShipSnapshot["modules"][number],
         ],

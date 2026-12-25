@@ -55,8 +55,8 @@ export class World {
   readonly flightTriggerLevels = new Map<EntityId, number>();
   readonly shipCores = new Map<EntityId, ShipCore>();
   /**
-   * What each live ship's core was resolved FROM (config id, fitting, upgrade
-   * counts) — the inputs a hot config edit needs to re-resolve it in place
+   * What each live ship's core was resolved FROM (config id, fitting) —
+   * the inputs a hot config edit needs to re-resolve it in place
    * without a respawn. Written by `spawnShipFromConfig`, read by
    * `reresolveShipCore`.
    */

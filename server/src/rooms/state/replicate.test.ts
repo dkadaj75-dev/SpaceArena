@@ -127,7 +127,7 @@ function createRoom(arenaId = ARENA_ID, seed = 4242): Room {
 
 /** Spawn a ship and give it a roster row, exactly the way `ArenaRoom.onJoin` does. */
 function join(room: Room, key: string, team: number, pos: { x: number; y: number; z: number }): EntityId {
-  const entityId = room.sim.spawnPlayerAt("ship.interceptor", FITTING, team, pos, 0.7, undefined, -0.3);
+  const entityId = room.sim.spawnPlayerAt("ship.interceptor", FITTING, team, pos, 0.7, -0.3);
   const ps = new PlayerState();
   ps.entityId = entityId;
   ps.team = team;

@@ -125,16 +125,8 @@ export const saveLoadoutBodySchema = z.object({
 export type SaveLoadoutBody = z.infer<typeof saveLoadoutBodySchema>;
 
 // ---------------------------------------------------------------------------
-// Ships / upgrades / modules
+// Ships / modules
 // ---------------------------------------------------------------------------
-
-export const upgradeTrack = z.enum(["hull", "engine", "energy"]);
-export type UpgradeTrackName = z.infer<typeof upgradeTrack>;
-
-export const upgradeBodySchema = z.object({
-  track: upgradeTrack,
-});
-export type UpgradeBody = z.infer<typeof upgradeBodySchema>;
 
 export const buyModuleBodySchema = z.object({
   moduleId: z.string().min(1).max(80),

@@ -41,7 +41,6 @@ import {
   type Snapshot,
   type SteerState,
   type TuningConfig,
-  type UpgradeLevels,
   type FrameAttitude,
 } from "@space-arena/shared";
 import { GameSession } from "../game/GameSession.js";
@@ -457,22 +456,6 @@ export function sampledVelocity(
 }
 
 /**
- * Client-side extras that must NOT travel to the server. `ArenaJoinOptions` is
- * forwarded verbatim to `joinOrCreate`, so anything the client knows purely for
- * its own prediction lives here instead (see `upgradeLevels`).
- */
-export interface LocalPredictionHints {
-  /**
-   * The player's upgrade purchases for the ship they are joining on, as the
-   * Hangar last read them from `/api/ships`. Used ONLY to resolve the engine
-   * stats the predictor integrates with: the server loads its own copy from the
-   * DB at spawn (`ArenaRoom.loadUpgradeLevels`) and remains authoritative, so a
-   * wrong value here costs prediction accuracy and nothing else.
-   */
-  upgradeLevels?: UpgradeLevels;
-}
-
-/**
  * Online implementation of the GameSession surface (ROADMAP §7 2.4–2.6).
  *
  * Remote entities: snapshot-buffer interpolation `netRenderDelayMs` behind the
@@ -569,12 +552,6 @@ export class NetGameSession extends GameSession {
   // Resolved engine stats for the local ship, cached against what produced them.
   private statsKey = "";
   private statsEngine: FlightParams | null = null;
-  /**
-   * The player's persisted upgrade purchases, if the client knows them (Hangar
-   * read them from `/api/ships`). Prediction-only: the server resolves its own
-   * copy at spawn and stays authoritative — see {@link NetGameSession.join}.
-   */
-  private upgradeLevels: UpgradeLevels | undefined;
 
   private readonly pendingToggles = new Map<number, PendingToggle>();
   private readonly seqSentAt = new Map<number, number>();
@@ -680,13 +657,11 @@ export class NetGameSession extends GameSession {
   static async join(
     configs: ConfigService,
     options: ArenaJoinOptions,
-    local: LocalPredictionHints = {},
     reservation?: SeatReservation,
   ): Promise<NetGameSession> {
     const arenaId =
       options.arena ?? configs.get<GamemodeConfig>("gamemode", options.gamemode)?.defaultArena ?? "arena.ring-nebula";
     const session = new NetGameSession(configs, arenaId, options.gamemode);
-    session.upgradeLevels = local.upgradeLevels;
     session.net.onOrderAck = (ack) =>
       session.deferred(() => {
         const sentAt = session.seqSentAt.get(ack.seq);
@@ -715,17 +690,21 @@ export class NetGameSession extends GameSession {
       });
     session.net.onFireEvent = (event) =>
       session.deferred(() => {
-        session.events.push({
-          type: "projectileFired",
-          ownerId: event.shooterEntityId,
-          moduleId: event.moduleId,
-          kind: event.type,
-          targetId: event.targetEntityId,
-        });
         // Kinetic rounds are not replicated (missiles are the only schema
         // projectile), so the fire event is the ONLY thing the client ever
         // hears about one — the visible round is reconstructed here.
-        if (event.type === "kinetic") session.spawnKineticTracer(event.shooterEntityId, event.targetEntityId, event.moduleId);
+        const round = event.type === "kinetic"
+          ? session.spawnKineticTracer(event.shooterEntityId, event.targetEntityId, event.moduleId)
+          : null;
+        session.events.push({
+          type: "projectileFired",
+          ownerId: event.shooterEntityId,
+          hardpointIndex: event.hardpointIndex,
+          moduleId: event.moduleId,
+          kind: event.type,
+          ...(round === null ? {} : { projectileId: round }),
+          targetId: event.targetEntityId,
+        });
       });
     session.net.onSimEvent = (event) =>
       session.deferred(() => {
@@ -1111,10 +1090,11 @@ export class NetGameSession extends GameSession {
    * sim aims a kinetic at the target's current position and leads nothing, so
    * this reproduces the real trajectory up to interpolation error), ballistics
    * from the module config. Display-only — damage stays entirely the sim's.
+   * Returns the round's id, which the view needs to start it at its muzzle.
    */
-  private spawnKineticTracer(shooterId: EntityId, targetId: EntityId | null, moduleId: string): void {
+  private spawnKineticTracer(shooterId: EntityId, targetId: EntityId | null, moduleId: string): number | null {
     const shooter = findShip(this.current, shooterId);
-    if (!shooter) return; // shooter not displayed yet — nothing to launch from
+    if (!shooter) return null; // shooter not displayed yet — nothing to launch from
     const fire = this.netConfigs.get<ModuleConfig>("module", moduleId)?.fire;
     const speed = fire?.projectile?.speed ?? 60;
     const lifetime = fire?.projectile?.lifetime ?? 1.5;
@@ -1128,21 +1108,9 @@ export class NetGameSession extends GameSession {
     } else {
       facingVec(shooter.heading, shooter.pitch, dir);
     }
-    const len = Math.hypot(dir.x, dir.y, dir.z);
-    if (!(len > 1e-6)) return;
-    // Muzzle a hull-length ahead so the round never spawns inside the shooter.
-    const muzzle = 1.2;
-    this.kineticTracers.spawn(
-      shooterId,
-      performance.now(),
-      {
-        x: shooter.pos.x + (dir.x / len) * muzzle,
-        y: shooter.pos.y + (dir.y / len) * muzzle,
-        z: shooter.pos.z + (dir.z / len) * muzzle,
-      },
-      dir,
-      { speed, ttlSec },
-    );
+    // From the middle of the ship, as the sim flies it: the view moves its first
+    // metres out to the muzzle of the gun that fired.
+    return this.kineticTracers.spawn(shooterId, performance.now(), shooter.pos, dir, { speed, ttlSec });
   }
 
   /**
@@ -1229,7 +1197,7 @@ export class NetGameSession extends GameSession {
       this.predActive = true;
     }
 
-    // RESOLVED engine stats, never `cfg.core.engine`: a module or upgrade that
+    // RESOLVED engine stats, never `cfg.core.engine`: a module that
     // changes nominalSpeed/accel/turnRate makes a base-stats predictor wrong on
     // EVERY tick under continuous flight, which no correction blend can hide
     // (FLIGHT.md §5).
@@ -1316,19 +1284,16 @@ export class NetGameSession extends GameSession {
 
   /**
    * The local ship's RESOLVED engine stats — the same {@link resolveShipStats}
-   * stack the sim ran at spawn, fed the replicated fitting plus the client's
-   * known upgrade levels. Cached against ship id + fitted module ids + upgrade
-   * levels, because that is everything the resolution depends on and none of it
-   * changes on a typical frame.
+   * stack the sim ran at spawn, fed the replicated fitting. Cached against ship
+   * id + fitted module ids, because that is everything the resolution depends on
+   * and none of it changes on a typical frame.
    */
   private resolvedEngine(cfg: ShipConfig, player: ShipSnapshot): FlightParams {
-    const levels = this.upgradeLevels;
     let key = cfg.id;
     for (const m of player.modules) key += `|${m.moduleId}`;
-    if (levels) key += `|${levels.hull},${levels.engine},${levels.energy}`;
     if (key !== this.statsKey || !this.statsEngine) {
       const fittedModuleIds = player.modules.map((m) => m.moduleId);
-      const core = resolveShipStats(cfg, this.netConfigs, { fittedModuleIds, upgradeLevels: levels });
+      const core = resolveShipStats(cfg, this.netConfigs, { fittedModuleIds });
       this.statsEngine = {
         nominalSpeed: core.engine.nominalSpeed,
         accel: core.engine.accel,

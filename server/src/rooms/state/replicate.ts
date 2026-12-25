@@ -92,7 +92,7 @@ export function applyShipSnapshot(ps: PlayerState, ship: ShipSnapshot): void {
   if (ps.vy !== qvy) ps.vy = qvy;
   if (ps.vz !== qvz) ps.vz = qvz;
   if (ps.hull !== ship.hull) ps.hull = ship.hull;
-  // Resolved maxima (ship class + upgrades + module passives): the sim already
+  // Resolved maxima (ship class + module passives): the sim already
   // resolved these into the snapshot at spawn, so mirror them straight through.
   if (ps.hullMax !== ship.hullMax) ps.hullMax = ship.hullMax;
 

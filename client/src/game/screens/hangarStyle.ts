@@ -263,7 +263,21 @@ const HANGAR_CSS = `
 .hangar-slot[data-kind="internal"] .hangar-pic { height: 24px; }
 .hangar-slot[data-kind="internal"] .hangar-slot-place { margin-top: 3px; font-size: 12px; color: var(--hg-soft); }
 .hangar-slot[data-kind="internal"] .hangar-slot-label { display: none; }
+.hangar-pips { display: flex; justify-content: center; gap: 2px; margin-top: 5px; }
+.hangar-pips i { flex: 0 1 9px; height: 3px; background: rgba(96, 126, 172, .42); }
+.hangar-pips i.filled { background: var(--hg-soft); }
+.hangar-slot.open .hangar-pips i.filled { background: var(--hg-accent); }
 .hangar-slot:not(.filled) .hangar-pic { color: var(--hg-muted); }
+/* The hull has no power left for this one: it stays off, and the pilot reads that here rather than in a match. */
+.hangar-overlay .hangar-slot.unpowered { position: relative; border-color: var(--hg-warn); }
+.hangar-slot.unpowered .hangar-pic { opacity: .4; }
+.hangar-slot.unpowered::after {
+  content: "NO POWER"; position: absolute; top: 6px; right: 6px; padding: 1px 5px;
+  font-family: var(--hg-mono); font-size: 11px; color: #2a1200; background: var(--hg-warn);
+}
+.small .hangar-slot.unpowered::after { top: 2px; right: 2px; padding: 0 3px; font-size: 9px; }
+.hangar-mark.unpowered .hangar-mark-tag { border-color: var(--hg-warn); }
+.hangar-mark.unpowered .hangar-mark-tag b { color: var(--hg-warn); }
 .hangar-slot.open .hangar-pic.symbol { color: var(--hg-text); }
 .small .hangar-slot[data-kind="hardpoint"] { min-height: 48px; padding: 3px 6px; }
 .small .hangar-slot[data-kind="hardpoint"] .hangar-pic { height: 38px; }
@@ -279,6 +293,7 @@ const HANGAR_CSS = `
 .small .hangar-slot[data-kind="internal"] { min-height: 44px; padding: 5px 2px 4px; }
 .small .hangar-slot[data-kind="internal"] .hangar-pic { height: 20px; }
 .small .hangar-slot[data-kind="internal"] .hangar-slot-place { margin-top: 2px; font-size: 10px; }
+.small .hangar-pips { margin-top: 3px; }
 
 /* What fits the chosen slot. The only part of the screen that scrolls. */
 .hangar-list {
@@ -330,18 +345,6 @@ const HANGAR_CSS = `
 .hangar-skin.equipped .hangar-skin-state { color: #a9c9ff; }
 .small .hangar-skin-swatch { height: 38px; margin-bottom: 4px; }
 
-.hangar-upgrade-row { display: flex; align-items: center; gap: 14px; padding: 12px; background: var(--hg-tile); border: 1px solid var(--hg-line); }
-.hangar-upgrade-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
-.hangar-upgrade-words strong { font-size: 15px; }
-.hangar-upgrade-words span { color: var(--hg-soft); }
-.hangar-pips { display: flex; gap: 3px; }
-.hangar-pips i { width: 12px; height: 6px; background: rgba(60, 86, 126, .5); }
-.hangar-pips i.filled { background: var(--hg-accent); }
-.hangar-upgrade-row .hangar-btn { min-width: 84px; text-align: center; }
-.small .hangar-upgrade-row { gap: 10px; padding: 7px 9px; }
-.small .hangar-upgrade-words strong { font-size: 13px; }
-.small .hangar-pips i { width: 9px; }
-.small .hangar-upgrade-row .hangar-btn { min-width: 70px; padding: 6px 8px; }
 .hangar-overlay .hangar-buy { align-self: stretch; min-height: 48px; margin-top: 8px; text-align: center; font-size: 16px; }
 .hangar-locked-stats { font-family: var(--hg-mono); font-size: 12px; color: var(--hg-soft); }
 
