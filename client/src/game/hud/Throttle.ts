@@ -14,7 +14,8 @@ const ON_STEP = 1e-6;
  */
 export class Throttle {
   private setting: number;
-  private heldMs = 0;
+  /** Counted from the first frame that saw it held. */
+  private heldMs: number | null = null;
 
   constructor(private rules: ThrottleLayout) {
     this.setting = rules.start;
@@ -36,7 +37,7 @@ export class Throttle {
   /** Where every life starts. */
   reset(): void {
     this.set(this.rules.start);
-    this.heldMs = 0;
+    this.heldMs = null;
   }
 
   set(value: number): void {
@@ -50,13 +51,18 @@ export class Throttle {
 
   /** SLOWER or FASTER went down. However slow the thumb, that is one step until it counts as held. */
   press(way: SpeedWay): void {
-    this.heldMs = 0;
+    this.heldMs = null;
     this.step(way);
   }
 
   /** Every frame, with what is held down: the steps keep coming until it is let go. */
   hold(way: SpeedWay, dtMs: number): void {
-    this.heldMs = way === 0 ? 0 : this.heldMs + dtMs;
+    if (way === 0) {
+      this.heldMs = null;
+      return;
+    }
+    // The first of those frames went by before the press. A slow one would make a hold of a tap.
+    this.heldMs = this.heldMs === null ? 0 : this.heldMs + dtMs;
     if (this.heldMs < this.rules.holdMs) return;
     this.heldMs -= this.rules.repeatMs;
     this.step(way);

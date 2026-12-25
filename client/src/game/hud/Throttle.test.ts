@@ -51,6 +51,7 @@ describe("the speed the pilot sets", () => {
     };
     throttle.set(1);
     throttle.press(-1);
+    throttle.hold(-1, 16);
     expect(hold(490)).toBe(75);
     expect(hold(10)).toBe(50);
     expect(hold(240)).toBe(50);
@@ -58,11 +59,21 @@ describe("the speed the pilot sets", () => {
     expect(hold(250)).toBe(0);
   });
 
+  it("does not take a tap for a hold because the frame it fell in was slow", () => {
+    const throttle = new Throttle(RULES);
+    throttle.press(-1);
+    throttle.hold(-1, 2000);
+    throttle.hold(0, 2000);
+    expect(throttle.percent).toBe(50);
+  });
+
   it("forgets how long it was held once it is let go", () => {
     const throttle = new Throttle(RULES);
-    throttle.hold(-1, 400);
-    throttle.hold(0, 16);
-    throttle.hold(-1, 400);
+    for (let i = 0; i < 2; i++) {
+      throttle.hold(-1, 16);
+      throttle.hold(-1, 400);
+      throttle.hold(0, 16);
+    }
     expect(throttle.percent).toBe(75);
   });
 
