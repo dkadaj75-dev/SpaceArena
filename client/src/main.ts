@@ -21,7 +21,18 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-ext-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
-import { Engine, EngineFactory, Scene, Color4, Matrix, TransformNode, Vector3, Viewport } from "@babylonjs/core";
+import {
+  Engine,
+  EngineFactory,
+  Scene,
+  Color4,
+  Matrix,
+  TransformNode,
+  Vector3,
+  Viewport,
+  type Camera,
+  type DeepImmutable,
+} from "@babylonjs/core";
 import {
   arenaChoicesOf,
   createLogger,
@@ -89,9 +100,11 @@ import { Hud } from "./game/hud/Hud.js";
 import { Lobby, type LobbyChoice } from "./game/screens/Lobby.js";
 import { BootScreen } from "./game/screens/BootScreen.js";
 import { AuthScreen } from "./game/screens/AuthScreen.js";
-import { Hangar, loadHangarSelection } from "./game/screens/Hangar.js";
+import type { Hangar } from "./game/screens/Hangar.js";
+import { loadHangarSelection } from "./game/hangarSelection.js";
 import { allHangarShipJobs } from "./game/hangarAssetPreload.js";
 import { ShopScreen } from "./game/screens/ShopScreen.js";
+import type { ShopTab } from "./game/shopModel.js";
 import { createSessionOwnership } from "./game/sessionOwnership.js";
 import { runTeardown } from "./game/matchTeardown.js";
 import { TutorialDirector, type TutorialHost } from "./game/tutorial/TutorialDirector.js";
@@ -118,6 +131,9 @@ import { AudioFeedback } from "./audio/AudioFeedback.js";
 import { audioSettingsOf, spatialize } from "./audio/soundIds.js";
 import { ScreenShake } from "./game/juice/ScreenShake.js";
 import type { FlightHudBinding } from "./game/hud/FlightControls.js";
+import type { Direction } from "./game/hud/flightInput.js";
+import { trackInputMode } from "./game/hud/inputMode.js";
+import type { CameraAxes } from "./game/hud/MouseAim.js";
 import type { CameraView, ProjectedPoint } from "./game/hud/flightHudLayout.js";
 import { mvpPresentationSettings } from "./game/hud/matchPresentation.js";
 
@@ -521,6 +537,12 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     canvasCssW = canvas.clientWidth;
     canvasCssH = canvas.clientHeight;
   };
+  const copyDirection = (camera: Camera, axis: DeepImmutable<Vector3>, out: Direction): void => {
+    camera.getDirectionToRef(axis, projectWorld);
+    out.x = projectWorld.x;
+    out.y = projectWorld.y;
+    out.z = projectWorld.z;
+  };
   const flightBinding: FlightHudBinding = {
     inputSurface: canvas,
     project(x: number, y: number, z: number, out: ProjectedPoint): boolean {
@@ -555,6 +577,14 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     cameraView(out: CameraView): void {
       out.fovRad = tacticalCamera.camera.fov;
       out.betaRad = tacticalCamera.camera.beta;
+    },
+    cameraAxes(out: CameraAxes): void {
+      const { camera } = tacticalCamera;
+      copyDirection(camera, Vector3.RightReadOnly, out.right);
+      copyDirection(camera, Vector3.UpReadOnly, out.up);
+      copyDirection(camera, Vector3.LeftHandedForwardReadOnly, out.forward);
+      out.tanY = Math.tan(camera.fov / 2);
+      out.tanX = canvasCssH > 0 ? (out.tanY * canvasCssW) / canvasCssH : out.tanY;
     },
   };
 
@@ -812,10 +842,17 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     tacticalCamera.setChaseDistanceScale(values.cameraDistanceScale);
     runtime?.screenShake.setUserEnabled(values.cameraShake);
     runtime?.hud.setHapticsEnabled(values.haptics);
-    runtime?.hud.setInvertPitch(values.invertPitch);
-    runtime?.hud.setSteerSensitivity(values.mouseSteerSens, values.touchSteerSens);
+    runtime?.hud.setControls({
+      invertPitch: values.invertPitch,
+      mouseSensitivity: values.mouseSteerSens,
+      touchSensitivity: values.touchSteerSens,
+      aimHelp: values.aimHelp,
+      autoFire: values.autoFire,
+      keepLevel: values.keepLevel,
+    });
   }
 
+  trackInputMode();
   applyUserSettings();
   userSettings.onChange((values) => applyUserSettings(values));
 
@@ -1095,19 +1132,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         if (tab === "register") authScreen.showRegisterTab();
         else authScreen.showLoginTab();
       },
-      onHangarRequested: () => {
-        lobby.hide();
-        music.setScreen("hangar");
-        hangar.show();
-        tutorial?.noteScreen("hangar");
-      },
-      onShopRequested: () => {
-        lobby.hide();
-        music.setScreen("shop");
-        for (const job of allHangarShipJobs(configService)) void hangarModelQueue.enqueue(job);
-        shop.show();
-        tutorial?.noteScreen("shop");
-      },
+      onHangarRequested: () => void openHangar(),
+      onShopRequested: () => openShop(),
       // The settings overlay stacks ON TOP of the lobby (z-index 40 vs 20), so
       // there is nothing to restore when it closes.
       onSettingsRequested: () => openSettings("menu"),
@@ -1136,24 +1162,77 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     isPaused: () => matchAssetsActive || runtime !== null,
   });
 
-  const hangar = new Hangar(
-    document.body,
-    scene,
-    configService,
-    authService,
-    tacticalCamera,
-    // Leaving the hangar is a return to the MAIN MENU, and the menu's backdrop
-    // was disposed on the way in (`lobby.hide()` -> `setMenuDiorama(false)`), so
-    // it faces exactly the pop-in that `returnToLobby` exists to hide — the
-    // galaxy, the sun and the hull arriving one by one over an empty scene.
-    // Same launch-screen curtain as leaving a match (owner 2026-08-21).
-    () => returnToLobby(() => hangar.hide()),
-    quality.current.particles,
-    ownership,
-    preloadAssets,
-    hangarModelQueue,
-    ensureOwnershipReady,
-  );
+  /** The hangar is a download of its own, fetched once the menu has settled or on the first click. */
+  let hangar: Hangar | null = null;
+  let hangarDownload: Promise<void> | null = null;
+  /** False again when the player went somewhere else while it was still on its way. */
+  let hangarWanted = false;
+
+  function fetchHangar(): Promise<void> {
+    hangarDownload ??= import("./game/screens/Hangar.js").then(
+      (screen) => {
+        hangar = new screen.Hangar(document.body, {
+          scene,
+          configs: configService,
+          auth: authService,
+          camera: tacticalCamera,
+          ownership,
+          ownershipReady: ensureOwnershipReady,
+          assets: preloadAssets,
+          models: hangarModelQueue,
+          particles: quality.current.particles,
+          onClose: () => returnToLobby(closeHangar),
+          onShop: (moduleName) => {
+            closeHangar();
+            openShop("modules", moduleName);
+          },
+          onLoadoutChanged: () => tutorial?.noteLoadoutChanged(),
+        });
+      },
+      (err: unknown) => {
+        hangarDownload = null; // the next click asks again
+        throw err;
+      },
+    );
+    return hangarDownload;
+  }
+
+  /** The screen it opens from stays up until there is a hangar to put in its place. */
+  async function openHangar(): Promise<void> {
+    hangarWanted = true;
+    try {
+      await fetchHangar();
+    } catch (err) {
+      log.error("the hangar could not be loaded", err);
+      if (!lobby.visible) returnToLobby(() => shop.hide());
+      lobby.showError("The hangar could not be loaded. Check your connection, then reload the page.");
+      return;
+    }
+    if (!hangarWanted || !hangar) return;
+    lobby.hide();
+    shop.hide();
+    music.setScreen("hangar");
+    // Showing it again would rebuild it under the player's hands.
+    if (!hangar.isOpen) hangar.show();
+    tutorial?.noteScreen("hangar");
+  }
+
+  function closeHangar(): void {
+    hangarWanted = false;
+    if (hangar?.isOpen) hangar.hide();
+  }
+
+  /** A shop opened from the hangar, on the tab it was opened for, goes back to the hangar. */
+  let shopCameFromHangar = false;
+  function openShop(tab?: ShopTab, filter?: string): void {
+    shopCameFromHangar = tab !== undefined;
+    lobby.hide();
+    music.setScreen("shop");
+    for (const job of allHangarShipJobs(configService)) void hangarModelQueue.enqueue(job);
+    if (!shop.isOpen) shop.show();
+    if (tab) shop.selectTab(tab, filter);
+    tutorial?.noteScreen("shop");
+  }
 
   const shop = new ShopScreen(
     document.body,
@@ -1161,9 +1240,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     ownership,
     {
       onClose: () => {
-        // Same curtain as every other way back to the menu: its backdrop was
-        // taken down on the way in here too.
-        returnToLobby(() => shop.hide());
+        if (shopCameFromHangar) void openHangar();
+        else returnToLobby(() => shop.hide());
       },
       // The two numbers `/api/modules/buy` judges a purchase against. Without
       // them the shop could only learn a refusal by making it: a level-locked
@@ -1209,29 +1287,19 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         case "lobby":
           returnToLobby(() => {
             leaveTutorialMatch();
-            hangar.hide();
+            closeHangar();
             shop.hide();
           });
           tutorial?.noteScreen("lobby");
           break;
         case "hangar":
           leaveTutorialMatch();
-          lobby.hide();
-          shop.hide();
-          music.setScreen("hangar");
-          // Re-showing an open screen would rebuild its preview under the
-          // player's hands; the step that sent them here already opened it.
-          if (!hangar.isOpen) hangar.show();
-          tutorial?.noteScreen("hangar");
+          void openHangar();
           break;
         case "shop":
           leaveTutorialMatch();
-          lobby.hide();
-          hangar.hide();
-          music.setScreen("shop");
-          for (const job of allHangarShipJobs(configService)) void hangarModelQueue.enqueue(job);
-          if (!shop.isOpen) shop.show();
-          tutorial?.noteScreen("shop");
+          closeHangar();
+          openShop();
           break;
       }
     },
@@ -1252,7 +1320,6 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       tutorial = null;
       tutorialOverlay?.dispose();
       tutorialOverlay = null;
-      hangar.onLoadoutChanged = null;
       if (mission && outcome !== "skipped") {
         mission.conclude(outcome, score, downed);
         return;
@@ -1264,7 +1331,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // Skipped: put them back somewhere they can play from.
       returnToLobby(() => {
         if (runtime) endMatch();
-        hangar.hide();
+        closeHangar();
         shop.hide();
       });
     },
@@ -1293,9 +1360,6 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       mission: isMission(config),
     });
     tutorial = new TutorialDirector(config, configService, tutorialHost);
-    // The fitting lesson is the one thing the director cannot observe from the
-    // sim: the Hangar has to say when a slot changed.
-    hangar.onLoadoutChanged = () => tutorial?.noteLoadoutChanged();
     tutorial.begin();
   }
 
@@ -1309,7 +1373,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     const config = tutorial?.config;
     if (!config) return;
     lobby.hide();
-    hangar.hide();
+    closeHangar();
     shop.hide();
     music.setScreen("match");
     matchLoading.showPending(isMission(config) ? "Waking the station" : "Building flight school");
@@ -1494,6 +1558,9 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   // it once here before meeting the same message as a lobby badge.
   boot?.subtitle(health.online ? "READY" : "READY — OFFLINE");
   await boot?.dismiss(health.online ? 0 : 1600);
+  // The menu is up and idle: have the hangar ready before it is asked for. A
+  // failure says nothing here; the click that needs it tries again and tells.
+  void fetchHangar().catch(() => undefined);
 
   /**
    * The Hangar's chosen hull (ROADMAP §9 4.5), as additive NetGameSession join
@@ -1592,7 +1659,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    */
   async function startOnlineMatch(choice: Extract<LobbyChoice, { kind: "online" }>): Promise<void> {
     lobby.hide();
-    hangar.hide();
+    closeHangar();
     music.setScreen("match");
     const arenaId = gamemodeArena(choice.gamemode) ?? FALLBACK_ARENA_ID;
     let cancelled = false;
@@ -1686,7 +1753,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    */
   async function startBotMatch(choice: Extract<LobbyChoice, { kind: "online" }>): Promise<void> {
     lobby.hide();
-    hangar.hide();
+    closeHangar();
     music.setScreen("match");
     // This client owns the sim, so the mode's map rotation applies here.
     const arenaId = rotatedArena(choice.gamemode) ?? FALLBACK_ARENA_ID;
@@ -1830,7 +1897,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     quality.beginMatch();
     telemetry.beginMatch();
     lobby.hide();
-    hangar.hide();
+    closeHangar();
   }
 
   // --- Fixed-timestep sim loop (SIM_TICK_RATE), driven by render delta ---
@@ -2340,7 +2407,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     audio.dispose();
     settingsScreen.dispose();
     userSettings.dispose();
-    hangar.dispose();
+    hangar?.dispose();
     hangarModelQueue.dispose();
     matchLoading.dispose();
     sceneBuilder.dispose();

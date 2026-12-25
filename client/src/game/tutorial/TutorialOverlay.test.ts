@@ -1,23 +1,34 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setInputMode } from "../hud/inputMode.js";
 import { TutorialOverlay, showTutorialToast } from "./TutorialOverlay.js";
 import type { TutorialStepView } from "./TutorialDirector.js";
 
 function view(patch: Partial<TutorialStepView> = {}): TutorialStepView {
   return {
-    stepId: "throttle",
+    stepId: "boost",
     index: 1,
-    total: 11,
+    total: 12,
     instructor: "ARENA COMMAND",
-    title: "THROTTLE",
-    text: "Push the lever up.",
+    title: "TWO PEDALS",
+    text: "Hold BOOST to go faster.",
     hint: undefined,
+    hintTouch: undefined,
     highlight: undefined,
     stage: "flight",
     confirmable: false,
     cinematic: false,
     ...patch,
   };
+}
+
+/** The BOOST button, on screen. */
+function boostButton(): HTMLElement {
+  const control = document.createElement("div");
+  control.dataset["hudControl"] = "boost";
+  control.getBoundingClientRect = () => ({ left: 100, top: 50, width: 40, height: 200 }) as DOMRect;
+  document.body.append(control);
+  return control;
 }
 
 afterEach(() => {
@@ -41,8 +52,8 @@ describe("TutorialOverlay", () => {
     overlay.present(view({ index: 3, total: 11, hint: "Hold W." }));
     expect(document.querySelector(".sa-tutorial-badge")?.textContent).toBe("ARENA COMMAND");
     expect(document.querySelector(".sa-tutorial-counter")?.textContent).toBe("Step 3 / 11");
-    expect(document.querySelector(".sa-tutorial-title")?.textContent).toBe("THROTTLE");
-    expect(document.querySelector(".sa-tutorial-text")?.textContent).toBe("Push the lever up.");
+    expect(document.querySelector(".sa-tutorial-title")?.textContent).toBe("TWO PEDALS");
+    expect(document.querySelector(".sa-tutorial-text")?.textContent).toBe("Hold BOOST to go faster.");
     expect(document.querySelector<HTMLElement>(".sa-tutorial-hint")?.textContent).toBe("Hold W.");
     overlay.dispose();
   });
@@ -85,14 +96,11 @@ describe("TutorialOverlay", () => {
   });
 
   it("rings the control a step points at, and nothing when it points at none", () => {
-    const control = document.createElement("div");
-    control.className = "hud-throttle-track";
-    control.getBoundingClientRect = () => ({ left: 100, top: 50, width: 40, height: 200 }) as DOMRect;
-    document.body.append(control);
+    boostButton();
 
     const overlay = new TutorialOverlay(document.body, { onSkip: vi.fn(), onConfirm: vi.fn() });
     const ring = () => document.querySelector<HTMLElement>(".sa-tutorial-ring")!;
-    overlay.present(view({ highlight: "throttle" }));
+    overlay.present(view({ highlight: "boost" }));
     expect(ring().style.display).not.toBe("none");
     // Standing off the control by a pad, so it reads as a pointer not a border.
     expect(ring().style.left).toBe("90px");
@@ -112,19 +120,21 @@ describe("TutorialOverlay", () => {
     overlay.dispose();
   });
 
-  it("rings the whole module cluster, not just its first hex", () => {
+  it("rings all the module buttons, not just the first", () => {
     // The instruction names the SHIELD; ringing only the first button would
-    // point at the laser. `.hud-modules` itself is a zero-size pivot.
+    // point at the missiles. `.hud-modules` itself is a zero-size pivot.
     const pivot = document.createElement("div");
     pivot.className = "hud-modules";
     pivot.getBoundingClientRect = () => ({ left: 1200, top: 700, width: 0, height: 0 }) as DOMRect;
-    const laser = document.createElement("div");
-    laser.className = "hud-module-btn family-laser";
-    laser.getBoundingClientRect = () => ({ left: 1100, top: 600, width: 60, height: 60 }) as DOMRect;
+    const rack = document.createElement("div");
+    rack.className = "hud-module-btn family-missile";
+    rack.dataset["hudControl"] = "module";
+    rack.getBoundingClientRect = () => ({ left: 1100, top: 600, width: 60, height: 60 }) as DOMRect;
     const shield = document.createElement("div");
     shield.className = "hud-module-btn family-shield";
+    shield.dataset["hudControl"] = "module";
     shield.getBoundingClientRect = () => ({ left: 1180, top: 640, width: 60, height: 60 }) as DOMRect;
-    document.body.append(pivot, laser, shield);
+    document.body.append(pivot, rack, shield);
 
     const overlay = new TutorialOverlay(document.body, { onSkip: vi.fn(), onConfirm: vi.fn() });
     overlay.present(view({ highlight: "modules" }));
@@ -152,24 +162,42 @@ describe("TutorialOverlay", () => {
     overlay.dispose();
   });
 
-  it("holds back a pointing hint until the control it points at exists", () => {
-    // Finding 55: step 1 said "Drag the throttle on the right" during the
-    // countdown, when the throttle strip is still a 0x0 box.
+  it("holds back a pointing hint until the control it points at has been on screen", () => {
+    // Finding 55: a step pointed at a control during the countdown, before there was one.
     vi.useFakeTimers();
     const overlay = new TutorialOverlay(document.body, { onSkip: vi.fn(), onConfirm: vi.fn() });
     const hint = () => document.querySelector<HTMLElement>(".sa-tutorial-hint")!;
-    overlay.present(view({ hint: "Drag the throttle on the right.", highlight: "throttle" }));
+    overlay.present(view({ hint: "Hold SHIFT to boost.", highlight: "boost" }));
     expect(hint().style.display).toBe("none");
     // The words are already written — only their moment is being waited for.
-    expect(hint().textContent).toBe("Drag the throttle on the right.");
+    expect(hint().textContent).toBe("Hold SHIFT to boost.");
 
-    const control = document.createElement("div");
-    control.className = "hud-throttle-track";
-    control.getBoundingClientRect = () => ({ left: 100, top: 50, width: 40, height: 200 }) as DOMRect;
-    document.body.append(control);
+    const control = boostButton();
     // The poll that moves the ring is the same clock that raises the hint.
     vi.advanceTimersByTime(400);
     expect(hint().style.display).not.toBe("none");
+    // Seen once, it stays for the step: "click to fly" goes away with the click.
+    control.remove();
+    vi.advanceTimersByTime(400);
+    expect(hint().style.display).not.toBe("none");
+    overlay.dispose();
+  });
+
+  it("words the hint for the hand that is flying, and follows it when it changes", () => {
+    vi.useFakeTimers();
+    setInputMode("touch");
+    const overlay = new TutorialOverlay(document.body, { onSkip: vi.fn(), onConfirm: vi.fn() });
+    const hint = () => document.querySelector<HTMLElement>(".sa-tutorial-hint")!.textContent;
+    overlay.present(view({ hint: "Hold SHIFT.", hintTouch: "Hold BOOST." }));
+    expect(hint()).toBe("Hold BOOST.");
+    setInputMode("mouse");
+    vi.advanceTimersByTime(400);
+    expect(hint()).toBe("Hold SHIFT.");
+    // One hint is enough when both hands do the same thing.
+    setInputMode("touch");
+    overlay.present(view({ hint: "Turn to face it." }));
+    expect(hint()).toBe("Turn to face it.");
+    setInputMode("mouse");
     overlay.dispose();
   });
 

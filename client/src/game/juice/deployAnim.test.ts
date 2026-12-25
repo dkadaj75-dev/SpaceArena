@@ -44,15 +44,12 @@ describe("deployProgress", () => {
 });
 
 describe("hardpointPose", () => {
-  it("hides a stowed module and fully shows a deployed one", () => {
-    expect(hardpointPose(0, settings).scale).toBe(0);
-    expect(hardpointPose(1, settings).scale).toBeCloseTo(1);
-  });
-
-  it("extends the turret along +Y in step with the sweep", () => {
-    expect(hardpointPose(0, settings).extend).toBe(0);
-    expect(hardpointPose(0.5, settings).extend).toBeCloseTo(settings.extendDistance / 2);
-    expect(hardpointPose(1, settings).extend).toBeCloseTo(settings.extendDistance);
+  it("sinks a stowed head into its base and stands a deployed one at its working height", () => {
+    expect(hardpointPose(0, settings).drop).toBe(settings.extendDistance);
+    expect(hardpointPose(1, settings).drop).toBe(0);
+    const halfway = hardpointPose(0.5, settings).drop;
+    expect(halfway).toBeGreaterThan(-settings.extendDistance);
+    expect(halfway).toBeLessThan(settings.extendDistance);
   });
 
   it("unwinds the settle-spin to zero as it finishes", () => {
@@ -60,17 +57,17 @@ describe("hardpointPose", () => {
     expect(hardpointPose(1, settings).spinRad).toBe(0);
   });
 
-  it("overshoots past full size mid-sweep when configured, and only then", () => {
+  it("rises past its working height mid-sweep when configured, and only then", () => {
     const punchy = { ...settings, overshoot: 1.2 };
-    const peak = Math.max(...[0.6, 0.7, 0.8, 0.9].map((p) => hardpointPose(p, punchy).scale));
-    expect(peak).toBeGreaterThan(1);
+    const highest = Math.min(...[0.6, 0.7, 0.8, 0.9].map((p) => hardpointPose(p, punchy).drop));
+    expect(highest).toBeLessThan(0);
     const flat = { ...settings, overshoot: 0 };
-    for (const p of [0.25, 0.5, 0.75, 1]) expect(hardpointPose(p, flat).scale).toBeLessThanOrEqual(1);
+    for (const p of [0.25, 0.5, 0.75, 1]) expect(hardpointPose(p, flat).drop).toBeGreaterThanOrEqual(0);
   });
 
   it("clamps out-of-range progress", () => {
-    expect(hardpointPose(-5, settings).scale).toBe(0);
-    expect(hardpointPose(5, settings).scale).toBeCloseTo(1);
+    expect(hardpointPose(-5, settings).drop).toBe(settings.extendDistance);
+    expect(hardpointPose(5, settings).drop).toBe(0);
   });
 });
 

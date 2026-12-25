@@ -169,6 +169,14 @@ const CSS = `
 }
 .shop-card[data-state="buy"] .shop-card-name { color: var(--sa-white); }
 
+/* What it is, beside what it is called: a module wears the style of the ship the pilot flies. */
+.shop-card-top { display: flex; align-items: center; gap: 10px; }
+.shop-card-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.shop-pic { flex: 0 0 76px; height: 58px; display: flex; align-items: center; justify-content: center; }
+.shop-pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.shop-pic.symbol { color: var(--sa-menu-muted, var(--sa-n-400)); }
+.shop-pic.symbol svg { width: 30px; height: 30px; }
+
 .shop-card-head {
   display: flex;
   align-items: flex-start;

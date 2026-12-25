@@ -1,5 +1,6 @@
 import {
   Color3,
+  Constants,
   Mesh,
   MeshBuilder,
   PointLight,
@@ -114,6 +115,15 @@ const GROUND_PROBE_AHEAD = 48;
 
 /** Hull radius assumed when the session cannot resolve a ship's config. */
 const FALLBACK_SHIP_RADIUS = 1.5;
+
+/** A sustained beam and a laser pulse, in the colour of the lens each one leaves (`tools/module-kit`). */
+const BEAM_COLOR = Color3.FromHexString("#59b8ff");
+const PULSE_COLOR = Color3.FromHexString("#ff9a3d");
+/** Kept under 1, where a material stops blending and turns solid. */
+const BEAM_ALPHA = 0.5;
+
+/** How long a round takes to ease from its muzzle onto the path the sim flies it along, from the ship's middle. */
+const LAUNCH_EASE_MS = 260;
 
 /** Resolves a sim ship entity to its ship-config id (owned by GameSession). */
 export type ShipConfigResolver = (id: EntityId) => string | undefined;
@@ -248,6 +258,14 @@ interface ProjectileTrack {
   spent: boolean;
 }
 
+/** From the path the sim flies a new round along to the muzzle it was seen to leave. */
+interface Launch {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  ageMs: number;
+}
+
 /**
  * An entity the sim reported taking a hit, and what hit it. The window is the
  * "was that a hit or did it just run out of fuel?" answer for a shot that
@@ -376,6 +394,7 @@ export class ViewManager {
 
   /** Live shots by entity id; a track that stops being seen has landed (or expired). */
   private readonly projectileTracks = new Map<EntityId, ProjectileTrack>();
+  private readonly launches = new Map<EntityId, Launch>();
   /**
    * Entities the sim reported taking a hit. Written by `consumeEvents`, read
    * when a shot vanishes — this is the "was that a hit or did it just run out
@@ -645,16 +664,26 @@ export class ViewManager {
     this.poolMasters.push(mMaster);
     this.fillPool(mMaster, "proj.missile", this.missilePool);
 
-    // Beams: thin emissive boxes stretched shooter→target, faded over beamFadeMs.
+    // Beams: glowing tubes stretched muzzle→target, faded over beamFadeMs.
     const bMat = new StandardMaterial("mat.beam", this.scene);
     bMat.diffuseColor = Color3.Black();
-    bMat.emissiveColor = new Color3(0.35, 0.9, 1.0);
+    bMat.emissiveColor = BEAM_COLOR.clone();
     bMat.specularColor = Color3.Black();
-    bMat.alpha = 1;
+    bMat.alpha = BEAM_ALPHA;
+    bMat.alphaMode = Constants.ALPHA_ADD;
     bMat.backFaceCulling = false;
+    // Two tubes in one: where they overlap their light adds up to a hot core.
+    const tubes = [0.13, 0.055].map((diameter) => {
+      const tube = MeshBuilder.CreateCylinder("beam", { diameter, height: 1, tessellation: 8, cap: Mesh.NO_CAP }, this.scene);
+      tube.rotation.x = Math.PI / 2;
+      return tube.bakeCurrentTransformIntoVertices();
+    });
+    const beamMaster = Mesh.MergeMeshes(tubes, true)!;
+    beamMaster.setEnabled(false);
+    this.poolMasters.push(beamMaster);
     const beamCount = Math.max(8, Math.floor(this.poolSize / 4));
     for (let i = 0; i < beamCount; i++) {
-      const m = MeshBuilder.CreateBox(`beam.${i}`, { width: 0.12, height: 0.12, depth: 1 }, this.scene);
+      const m = beamMaster.clone(`beam.${i}`);
       // Per-beam material clone so alpha fades independently.
       const inst = bMat.clone(`mat.beam.${i}`)!;
       m.material = inst;
@@ -675,6 +704,8 @@ export class ViewManager {
       const ev = events[i]!;
       if (ev.type === "projectileFired" && ev.kind === "beam") {
         this.spawnBeam(ev.ownerId, ev.targetId, ev.moduleId, cur);
+      } else if (ev.type === "projectileFired" && ev.projectileId !== undefined) {
+        this.launchFrom(ev.projectileId, ev.ownerId, ev.moduleId, cur);
       } else if (ev.type === "damage") {
         const drawn = this.drawHitFeedback(ev.targetId, ev.isAsteroid, ev.sourceId, ev.damageType, ev.weapon, ev.pos, cur);
         this.markHit(ev.targetId, ev.damageType, drawn);
@@ -886,16 +917,43 @@ export class ViewManager {
         from.pos.z + cosPitch * Math.sin(from.heading) * range,
       );
     }
-    this.sFrom.set(from.pos.x, from.pos.y, from.pos.z);
+    const colour = this.muzzleOf(from, moduleId);
     // A hit sparks whether or not a beam mesh was free to draw it: the spray is
     // the part that says "this shot landed on YOU".
     if (targetId !== null) this.sparkOnBeam(hitRadius, moduleId);
     const slot = firstFreeBeam(this.beamPool);
     if (!slot) return; // pool exhausted this frame — acceptable, no alloc
+    (slot.mesh.material as StandardMaterial).emissiveColor.copyFrom(colour);
     this.orientBeam(slot.mesh, this.sFrom, this.sTo);
     slot.life = slot.maxLife;
     slot.mesh.setEnabled(true);
-    (slot.mesh.material as StandardMaterial).alpha = 1;
+    (slot.mesh.material as StandardMaterial).alpha = BEAM_ALPHA;
+  }
+
+  /**
+   * Put `sFrom` on the muzzle this shot leaves from, or on the middle of the hull
+   * when its weapon is not drawn. Returns the colour of the weapon's own lens.
+   */
+  private muzzleOf(from: ShipSnapshot, moduleId: string, hardpointIndex?: number): Color3 {
+    if (!this.ships.get(from.id)?.rig?.fireFrom(from.modules, moduleId, this.sFrom, hardpointIndex)) {
+      this.sFrom.set(from.pos.x, from.pos.y, from.pos.z);
+    }
+    return this.configs.get<ModuleConfig>("module", moduleId)?.fire?.mode === "continuous" ? BEAM_COLOR : PULSE_COLOR;
+  }
+
+  /** Remember which muzzle a round left, so it is not seen to come out of the middle of the ship. */
+  private launchFrom(projectileId: EntityId, ownerId: EntityId, moduleId: string, cur: Snapshot): void {
+    const from = findShip(cur, ownerId);
+    const node = this.ships.get(ownerId)?.node;
+    if (!from || !node || !this.ships.get(ownerId)?.rig?.fireFrom(from.modules, moduleId, this.sFrom)) return;
+    const { x, y, z } = this.sFrom.subtractInPlace(node.position);
+    this.launches.set(projectileId, { x, y, z, ageMs: 0 });
+  }
+
+  /** Where an entity is on screen this frame, for guns to follow. */
+  private drawnPosition(id: EntityId | null): Vector3 | null {
+    if (id === null) return null;
+    return (this.ships.get(id)?.node ?? this.asteroids.get(id)?.instance)?.position ?? null;
   }
 
   /** Collider radius of a beam's target, ship or rock. */
@@ -1069,7 +1127,7 @@ export class ViewManager {
       // `shipOrientation.test.ts` pins this against the legacy Euler pose.
       Quaternion.FromLookDirectionRHToRef(this.sForward, this.sBankedUp, view.quat);
 
-      view.rig?.updateModules(s.modules);
+      view.rig?.updateModules(s.modules, this.drawnPosition(s.targetId), frameDtMs);
       view.rig?.updateEmitters(s, prevShip, nowMs);
       view.rig?.updatePlumes(s, prevShip, frameDtMs);
       // Per-instance emissive light (render.emissiveGlow): signal → 10%..100%.
@@ -1120,7 +1178,12 @@ export class ViewManager {
       fittedModuleIds,
       this.quality.particles,
       this.juice,
-      { isLocal: s.id === this.localPlayerId },
+      {
+        isLocal: s.id === this.localPlayerId,
+        hull: master,
+        // A tier that skips the finest hulls has no use for fine modules on other ships either.
+        moduleDetail: this.quality.scene?.ships?.skipLevels ? 0 : (this.quality.scene?.ships?.lodBias ?? 1),
+      },
       cosmeticId ? cosmeticById(this.configs, cosmeticId) : undefined,
     );
 
@@ -1328,6 +1391,13 @@ export class ViewManager {
       const y = p.pos.y + dy * alpha;
       const z = p.pos.z + dz * alpha;
       mesh.position.set(x, y, z);
+      const launch = this.launches.get(pr.id);
+      if (launch) {
+        const left = 1 - launch.ageMs / LAUNCH_EASE_MS;
+        if (left > 0) mesh.position.addInPlaceFromFloats(launch.x * left * left, launch.y * left * left, launch.z * left * left);
+        else this.launches.delete(pr.id);
+        launch.ageMs += frameDtMs;
+      }
       // Oriented along the 3D VELOCITY, not the replicated heading (BUBBLE.md
       // §C): a projectile's snapshot carries a scalar heading, which says nothing
       // about the vertical component a shot fired in a climb — or a homing
@@ -1457,6 +1527,7 @@ export class ViewManager {
     for (const [id, track] of this.projectileTracks) {
       if (track.seen === sweep) continue;
       this.projectileTracks.delete(id);
+      this.launches.delete(id);
       if (track.spent) continue; // already drawn where it met the ground
       this.resolveDespawn(track, cur);
     }
@@ -1715,11 +1786,11 @@ export class ViewManager {
           // governs the beats after that.
           slot.sparkMs = 0;
         }
-        this.sFrom.set(ship.pos.x, ship.pos.y, ship.pos.z);
+        (slot.mesh.material as StandardMaterial).emissiveColor.copyFrom(this.muzzleOf(ship, m.moduleId, m.hardpointIndex));
         this.orientBeam(slot.mesh, this.sFrom, this.sTo);
         slot.life = slot.maxLife;
         slot.mesh.setEnabled(true);
-        (slot.mesh.material as StandardMaterial).alpha = 1;
+        (slot.mesh.material as StandardMaterial).alpha = BEAM_ALPHA;
         this.liveChannels.add(key);
         // Only a channel that is actually ON something sparks: a burn into
         // empty space has no hit point to throw anything off.
@@ -1746,7 +1817,7 @@ export class ViewManager {
         b.mesh.setEnabled(false);
         continue;
       }
-      (b.mesh.material as StandardMaterial).alpha = b.life / b.maxLife;
+      (b.mesh.material as StandardMaterial).alpha = (BEAM_ALPHA * b.life) / b.maxLife;
     }
   }
 
@@ -1810,6 +1881,7 @@ export class ViewManager {
     this.liveChannels.clear();
     // Dropped rather than detonated: a view being torn down is not an impact.
     this.projectileTracks.clear();
+    this.launches.clear();
     this.recentHits.clear();
     for (const master of this.poolMasters) {
       master.material?.dispose();

@@ -39,16 +39,15 @@ export type TutorialActorRole = z.infer<typeof tutorialActorRole>;
 
 /**
  * A LOGICAL control to ring with a coach mark, never a CSS selector: content
- * names the affordance ("the throttle"), the client owns which node that is
+ * names the affordance ("the afterburner"), the client owns which node that is
  * today. A selector in a content pack would break the moment a widget's class
  * changed, and content must not be able to break on a refactor.
  */
 export const tutorialHighlight = z.enum([
-  "throttle",
   "steer",
+  "boost",
   "fire",
   "modules",
-  "reticle",
   "minimap",
   "lobby-hangar",
   "lobby-shop",
@@ -66,7 +65,7 @@ export type TutorialHighlight = z.infer<typeof tutorialHighlight>;
  * `dwell`, which is exactly a "read this beat" pause and says so).
  */
 export const tutorialCondition = z.discriminatedUnion("kind", [
-  /** Commanded throttle reached `value` (0..1). */
+  /** Throttle reached `value` (0..1). The player has no lever: she flies once they take the controls. */
   z.object({ kind: z.literal("throttle-above"), value: z.number().min(0).max(1) }),
   /** Total attitude change accumulated during the step, in radians. */
   z.object({ kind: z.literal("heading-changed"), radians: z.number().positive() }),
@@ -179,6 +178,8 @@ export const tutorialStep = z.object({
   text: z.string().min(1),
   /** Optional second line, quieter: the concrete "do this" when `text` is a joke. */
   hint: z.string().optional(),
+  /** The same for a player using their thumbs. Omitted ⇒ `hint` is true for both. */
+  hintTouch: z.string().optional(),
   highlight: tutorialHighlight.optional(),
   condition: tutorialCondition,
   spawn: tutorialSpawn.optional(),

@@ -192,19 +192,13 @@ describe("shipped theme - compact flight HUD", () => {
     // that the content file never carried one to begin with.
     expect((load("themes/default.json") as { hud?: Record<string, unknown> }).hud?.["gauges"]).toBeUndefined();
     expect(hud?.flight?.reticle?.showZone).toBe(false);
-    // FIRE is the one intentionally prominent control: a complete but hairline
-    // danger ring keeps the enlarged circular disc from reading as a plain dot.
-    expect(hud?.flight?.fire?.ringArcDeg).toBe(360);
-    expect(hud?.flight?.fire?.ringStrokePx).toBeCloseTo(1.5, 6);
-    expect(hud?.flight?.throttle?.opacity).toBeCloseTo(0.6, 6);
   });
 
-  it("owner pass 2026-07-31: hidden placeholder module meshes, subtle shield, quick modules, 2.5x reach", () => {
+  it("draws the fitted modules on the hulls, under a subtle shield", () => {
     const parsed = themeSchema.safeParse(load("themes/default.json"));
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw parsed.error;
-    // Placeholder module meshes stay off the hulls until real models land.
-    expect(parsed.data.juice?.deploy?.showMeshes).toBe(false);
+    expect(parsed.data.juice?.deploy?.showMeshes).toBe(true);
     // The shield reads as a faint rim, not a balloon.
     const ripple = parsed.data.juice?.shieldRipple;
     expect(ripple?.maxAlpha ?? 1).toBeLessThanOrEqual(0.12);

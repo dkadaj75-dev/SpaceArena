@@ -10,6 +10,7 @@ vi.mock("./ShipManager.js", () => ({
   },
 }));
 
+import { AssetRegistry } from "../core/AssetRegistry.js";
 import { ShipManagerModules } from "./ShipManagerModules.js";
 
 const engines: NullEngine[] = [];
@@ -34,10 +35,11 @@ describe("ShipManager fitted-module toggle", () => {
       ui: { icon: "laser", label: "Laser" },
       price: 0,
       requiresLevel: 1,
+      render: { model: "modules/{style}/laser.glb" },
     } satisfies ModuleConfig;
     const ship = {
       id: "ship.test",
-      render: { recipe: "procedural.arrowhead" },
+      render: { recipe: "procedural.arrowhead", moduleStyle: "sleek" },
       defaultFitting: [module.id],
       sockets: [{
         id: "gun",
@@ -56,19 +58,23 @@ describe("ShipManager fitted-module toggle", () => {
     } as unknown as EditorHost;
     MeshBuilder.CreateBox(`shipPreviewHull.${ship.id}`, { size: 1 }, scene);
 
+    const load = vi.spyOn(AssetRegistry.prototype, "ensureModule").mockResolvedValue(null);
+
     const panel = new ShipManagerModules(host, vi.fn());
     const toggle = panel.element.querySelector<HTMLButtonElement>(".ed-ship-fitted-toggle")!;
     expect(toggle.textContent).toBe("Show fitted modules");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(scene.meshes.filter((mesh) => mesh.name === "shipPreviewModule.gun")).toHaveLength(1);
+    const mounts = (): string[] => scene.transformNodes.filter((node) => node.name === "shipPreviewModule.gun").map((node) => node.parent!.name);
+    expect(mounts()).toEqual([`shipPreviewHull.${ship.id}`]);
+    expect(load).toHaveBeenCalledWith("modules/sleek/laser.glb");
 
     toggle.click();
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(scene.meshes.filter((mesh) => mesh.name === "shipPreviewModule.gun")).toHaveLength(0);
+    expect(mounts()).toEqual([]);
     expect(scene.getMeshByName(`shipPreviewHull.${ship.id}`)).not.toBeNull();
 
     toggle.click();
-    expect(scene.meshes.filter((mesh) => mesh.name === "shipPreviewModule.gun")).toHaveLength(1);
+    expect(mounts()).toHaveLength(1);
     panel.dispose();
     scene.dispose();
   });

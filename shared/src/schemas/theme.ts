@@ -1,44 +1,7 @@
 import { z } from "zod";
 import { baseShape, configId } from "./base.js";
 
-/** Screen corner the module-button cluster hangs off. */
-export const hudAnchor = z.enum(["bottom-right", "bottom-left", "top-right", "top-left"]);
-export type HudAnchorName = z.infer<typeof hudAnchor>;
-
-/**
- * Layout of the round module buttons (§2.3 "one radial button per fitted
- * module"). Every number is in CSS px *before* `hud.scale` is applied.
- *
- * Geometry is expressed relative to a pivot point at the anchored corner
- * (inside the safe-area inset). `arc` fans the buttons along a circle of
- * `arcRadiusPx` from `arcStartDeg` through `arcSweepDeg` (degrees, CCW from the
- * screen +x axis, canonical for a bottom-right anchor and mirrored
- * automatically for the other corners); `wrap` packs them into rows of
- * `maxPerRow` growing away from the corner.
- */
-export const moduleClusterSchema = z.object({
-  anchor: hudAnchor.optional(),
-  layout: z.enum(["arc", "wrap"]).optional(),
-  /** Button radius. Overrides the legacy `hud.moduleButtonRadiusPx`. */
-  buttonRadiusPx: z.number().positive().optional(),
-  /** Edge-to-edge spacing between buttons. Overrides `hud.moduleButtonGapPx`. */
-  gapPx: z.number().nonnegative().optional(),
-  /** `arc` only: distance from the pivot to each button centre. */
-  arcRadiusPx: z.number().nonnegative().optional(),
-  /** `arc` only: angle of the first button, degrees CCW from screen +x. */
-  arcStartDeg: z.number().optional(),
-  /** `arc` only: total sweep across all buttons (sign = direction). */
-  arcSweepDeg: z.number().optional(),
-  /** `wrap` only: buttons per row before wrapping away from the corner. */
-  maxPerRow: z.number().int().positive().optional(),
-  /** Extra push away from the anchored vertical edge. */
-  offsetXPx: z.number().nonnegative().optional(),
-  /** Extra push away from the anchored horizontal edge. */
-  offsetYPx: z.number().nonnegative().optional(),
-});
-export type ModuleClusterConfig = z.infer<typeof moduleClusterSchema>;
-
-/** Module-cluster visual language. Family colors are never keyed by module id. */
+/** How the round buttons look. Family colors are never keyed by module id. */
 export const hudModulesSchema = z.object({
   familyColors: z
     .object({
@@ -63,88 +26,60 @@ export const hudModulesSchema = z.object({
   fillOpacity: z.number().min(0).max(1).optional(),
   /** White mixed into the one-pixel inner rim. */
   innerBorderOpacity: z.number().min(0).max(1).optional(),
-  /** Reserved gap between the pointy hex and its caption. */
-  labelGapPx: z.number().nonnegative().optional(),
-  /** Reserved caption line height used by layout collision checks. */
-  labelHeightPx: z.number().positive().optional(),
-  /** Maximum caption width; prevents edge clipping without hiding short labels. */
-  labelMaxWidthPx: z.number().positive().optional(),
-  /** Hairline width shared by the secondary-action rings. */
+  /** Hairline width of the button rings. */
   ringStrokePx: z.number().positive().optional(),
   /** Angular break between the subtle technical ring segments. */
   ringTickGapDeg: z.number().min(0).max(30).optional(),
-  /** Dark framed caption-plate opacity. */
-  labelPlateOpacity: z.number().min(0).max(1).optional(),
-  /** Family tint opacity on the caption-plate rule. */
-  labelBorderOpacity: z.number().min(0).max(1).optional(),
 });
 export type HudModulesConfig = z.infer<typeof hudModulesSchema>;
 
 /**
- * Virtual joystick (FLIGHT.md §4, left thumb). Two axes since the bubble
- * (BUBBLE.md §C): the horizontal axis becomes the flight order's `turn`, the
- * vertical axis its `pitchStick` (push up = climb, flipped by the player's
- * `sa.controls.invertPitch` setting — a preference, never content). Geometry is
- * pivot-relative in the same convention as {@link moduleClusterSchema} — px
- * before `hud.scale`.
+ * The steering stick (touch, FLIGHT.md §4). It appears under the thumb wherever that
+ * lands on the left half of the screen; between touches it waits at its resting place.
+ * Pixels are CSS px before `hud.scale`.
  */
-export const joystickSchema = z.object({
-  /** Mount the reusable fixed joystick. Shipped false while floating touch steering is active. */
-  enabled: z.boolean().optional(),
-  anchor: hudAnchor.optional(),
-  /** Radius of the fixed base ring the thumb travels inside. */
-  baseRadiusPx: z.number().positive().optional(),
-  /** Radius of the thumb knob drawn at the current stick position. */
+export const steerStickSchema = z.object({
+  /** How far the thumb travels for the hardest turn. */
+  radiusPx: z.number().positive().optional(),
   thumbRadiusPx: z.number().positive().optional(),
-  /** Extra push away from the anchored vertical edge. */
-  offsetXPx: z.number().nonnegative().optional(),
-  /** Extra push away from the anchored horizontal edge. */
-  offsetYPx: z.number().nonnegative().optional(),
-  /**
-   * Stick travel (0..1 of the base radius) treated as centre — kills thumb
-   * drift. Shared by BOTH axes: the pitch axis is the same physical thumb on
-   * the same base ring, so a separate vertical deadzone would only make the
-   * stick feel lopsided.
-   */
+  /** Middle of the resting place, from the left and bottom edges of the safe area. */
+  xPx: z.number().nonnegative().optional(),
+  yPx: z.number().nonnegative().optional(),
+  /** Travel (share of the radius) that counts as a resting thumb. */
   deadzone: z.number().min(0).max(0.9).optional(),
-  /**
-   * Response curve exponent on the de-deadzoned magnitude (1 = linear, >1 =
-   * finer control near centre). Applies to turn and pitch alike, and never
-   * changes either axis's SIGN.
-   */
+  /** Response curve: 1 is linear, more is finer near the middle. The rim is always full. */
   expo: z.number().positive().optional(),
 });
-export type JoystickConfig = z.infer<typeof joystickSchema>;
+export type SteerStickConfig = z.infer<typeof steerStickSchema>;
 
-/**
- * Relative steering shared by desktop RMB mouse deltas and free-area touch
- * drags. Touch distances are CSS pixels; mouse sensitivity converts one mouse
- * delta pixel into a fraction of full stick deflection.
- */
-export const relativeSteerSchema = z.object({
-  /** CSS-pixel drag radius that produces full steering deflection. */
-  maxRadiusPx: z.number().positive().optional(),
-  /** CSS-pixel radial deadzone around a touch origin / accumulated mouse origin. */
-  deadzonePx: z.number().nonnegative().optional(),
-  /** Response exponent after removing the radial deadzone. */
-  expo: z.number().positive().optional(),
-  /** Normalized stick deflection added per desktop mouse-delta pixel. */
-  mouseSensitivity: z.number().positive().optional(),
-  /**
-   * Desktop auto-center: half-life (ms) of the accumulated mouse offset. A
-   * finger lifting resets touch steering, but a mouse never "lifts" — so a
-   * stationary mouse lets the virtual stick spring back and steering stops.
-   * 0 disables and restores the old hold-forever behaviour.
-   */
-  mouseCenterHalfLifeMs: z.number().nonnegative().optional(),
-  /** Radius of the floating origin marker. */
-  originRadiusPx: z.number().positive().optional(),
-  /** Radius of the marker at the current drag position. */
-  currentRadiusPx: z.number().positive().optional(),
-  /** Width of the floating vector line. */
-  vectorWidthPx: z.number().positive().optional(),
+/** One round button: its middle, from the right and bottom edges of the safe area, and its width. */
+export const buttonSpotSchema = z.object({
+  xPx: z.number().nonnegative(),
+  yPx: z.number().nonnegative(),
+  sizePx: z.number().positive(),
 });
-export type RelativeSteerConfig = z.infer<typeof relativeSteerSchema>;
+export type ButtonSpotConfig = z.infer<typeof buttonSpotSchema>;
+
+/** Where the right thumb finds each control, and the row they form when flying with a mouse. */
+export const flightButtonsSchema = z.object({
+  /** Every gun at once. */
+  fire: buttonSpotSchema.optional(),
+  boost: buttonSpotSchema.optional(),
+  brake: buttonSpotSchema.optional(),
+  /** The countermeasure pod. */
+  jettison: buttonSpotSchema.optional(),
+  /** Missile racks, then shields and abilities, in hardpoint order. */
+  modules: z.array(buttonSpotSchema).min(1).optional(),
+  row: z
+    .object({
+      sizePx: z.number().positive().optional(),
+      gapPx: z.number().nonnegative().optional(),
+      /** Middle of the row, from the bottom edge of the safe area. */
+      yPx: z.number().nonnegative().optional(),
+    })
+    .optional(),
+});
+export type FlightButtonsConfig = z.infer<typeof flightButtonsSchema>;
 
 /*
  * REMOVED: `hud.gauges` / `hud.gaugeWidthPx` (and the per-orientation copies).
@@ -277,129 +212,6 @@ export const mvpPresentationSchema = z.object({
 export type MvpPresentationConfig = z.infer<typeof mvpPresentationSchema>;
 
 /**
- * Throttle strip (FLIGHT.md §4, right edge, vertical). 0 % at the bottom, 100 %
- * at the top; the thumb stays where it is released, so throttle is a held
- * state, not a spring.
- */
-export const throttleStripSchema = z.object({
-  anchor: hudAnchor.optional(),
-  /** Track width. */
-  widthPx: z.number().positive().optional(),
-  /** Track height — the full 0..100 % travel. */
-  heightPx: z.number().positive().optional(),
-  /** Height of the draggable thumb. */
-  thumbHeightPx: z.number().positive().optional(),
-  /** Extra push away from the anchored vertical edge. */
-  offsetXPx: z.number().nonnegative().optional(),
-  /** Extra push away from the anchored horizontal edge. */
-  offsetYPx: z.number().nonnegative().optional(),
-  /** Overall control opacity. */
-  opacity: z.number().min(0).max(1).optional(),
-  /**
-   * Desktop W/S throttle-key ramp rate, in throttle fraction per second held.
-   */
-  keyRampPerSec: z.number().positive().optional(),
-  /**
-   * Throttle change per mouse-wheel notch over the strip — the pointer-side
-   * replacement for the W/S nudge. The strip DRAG is unchanged; this is the
-   * one-notch fallback for players who never grab the lever.
-   */
-  wheelStepPerNotch: z.number().positive().optional(),
-  /**
-   * Number of scale ticks drawn beside the track (look only — the lever is
-   * continuous and a tick is never a stop). 0 hides the scale.
-   */
-  tickCount: z.number().int().nonnegative().optional(),
-});
-export type ThrottleStripConfig = z.infer<typeof throttleStripSchema>;
-
-/**
- * The PRIMARY WEAPON pedestal — the largest, best-placed action on the flight
- * HUD (COMBAT-REWORK.md §8).
- *
- * It was a dedicated FIRE button until 2026-08-21. There is no FIRE button any
- * more: every weapon is its own trigger on the module rail, and the pilot's
- * first weapon inherits this block's footprint, colour and glow. The name and
- * the CSS custom properties are unchanged so a theme that dressed FIRE still
- * dresses the control that replaced it.
- *
- * `icon` and the four `ring*` fields belonged to the old button and are no
- * longer read by anything — a weapon draws its own module glyph, and its ring is
- * the cooldown arc every module button has. They stay accepted so an existing
- * theme still loads; authoring them does nothing.
- */
-export const fireButtonSchema = z.object({
-  anchor: hudAnchor.optional(),
-  radiusPx: z.number().positive().optional(),
-  offsetXPx: z.number().nonnegative().optional(),
-  offsetYPx: z.number().nonnegative().optional(),
-  /** RETIRED 2026-08-21 (see above). Accepted, ignored. */
-  icon: z.string().optional(),
-  /** RETIRED 2026-08-21 (see above). Accepted, ignored. */
-  ringGapPx: z.number().nonnegative().optional(),
-  /** RETIRED 2026-08-21 (see above). Accepted, ignored. */
-  ringStrokePx: z.number().nonnegative().optional(),
-  /** RETIRED 2026-08-21 (see above). Accepted, ignored. */
-  ringArcDeg: z.number().min(0).max(360).optional(),
-  /** RETIRED 2026-08-21 (see above). Accepted, ignored. */
-  ringTickGapDeg: z.number().min(0).max(30).optional(),
-  /** Bright rim/ring color. */
-  color: z.string().optional(),
-  /** Plate opacity at rest. */
-  fillOpacity: z.number().min(0).max(1).optional(),
-  /** Rim width. */
-  borderPx: z.number().positive().optional(),
-  /** Resting outer-glow radius. */
-  glowPx: z.number().nonnegative().optional(),
-  /** Plate opacity while held/armed. */
-  armedFillOpacity: z.number().min(0).max(1).optional(),
-  /** Outer-glow radius while held/armed. */
-  armedGlowPx: z.number().nonnegative().optional(),
-  /** Notification config id for a blocked pull. Absent disables the toast. */
-  blockedNotification: z.string().min(1).optional(),
-});
-export type FireButtonConfig = z.infer<typeof fireButtonSchema>;
-
-/**
- * A secondary flight action (BOOST / JETTISON). Unlike FIRE, its look is
- * shared by the widget; this block only reserves an authored, corner-relative
- * slot in the thumb cluster. Omission preserves the legacy derived placement.
- */
-export const flightActionButtonSchema = z.object({
-  anchor: hudAnchor.optional(),
-  radiusPx: z.number().positive().optional(),
-  offsetXPx: z.number().nonnegative().optional(),
-  offsetYPx: z.number().nonnegative().optional(),
-  /** Family-tinted rim colour for this compact action control. */
-  color: z.string().optional(),
-});
-export type FlightActionButtonConfig = z.infer<typeof flightActionButtonSchema>;
-
-/**
- * One shared radial rail for every secondary flight control.  The rail is
- * centred on FIRE; its slots are re-spaced as the fitting changes.  These are
- * authored intent: the flight-HUD resolver may shorten a narrow-portrait sweep
- * or add an outward overflow ring to retain touch gaps and panel clearance.
- * Angles use screen coordinates (0 = right, -90 = up).
- */
-export const flightActionArcSchema = z.object({
-  radiusPx: z.number().positive().optional(),
-  startDeg: z.number().optional(),
-  sweepDeg: z.number().optional(),
-  buttonDiameterPx: z.number().positive().optional(),
-  captionGapPx: z.number().nonnegative().optional(),
-});
-export type FlightActionArcConfig = z.infer<typeof flightActionArcSchema>;
-
-/** Authored flight-action rail, plus legacy independent action slots. */
-export const flightActionsSchema = z.object({
-  arc: flightActionArcSchema.optional(),
-  boost: flightActionButtonSchema.optional(),
-  jettison: flightActionButtonSchema.optional(),
-});
-export type FlightActionsConfig = z.infer<typeof flightActionsSchema>;
-
-/**
  * Lock reticle (FLIGHT.md §4). The centre circle's radius is COMPUTED from the
  * ship's resolved `sensors.coneDeg` and the live chase camera (fov + tilt) —
  * see `client/src/game/hud/flightHudLayout.ts` — so it always describes the real
@@ -442,13 +254,14 @@ export const lockReticleSchema = z.object({
   blockedText: z.string().optional(),
   /** Blocked-pull flash duration in milliseconds. Absent defaults to 650. */
   blockedFlashMs: z.number().positive().optional(),
+  /** Notification config id for a blocked pull. Absent disables the toast. */
+  blockedNotification: z.string().min(1).optional(),
 });
 export type LockReticleConfig = z.infer<typeof lockReticleSchema>;
 
 /**
  * Flight-order emission (FLIGHT.md §4). The client holds the latest input state
- * and only sends when something meaningful changed, so continuous stick/throttle
- * movement stays comfortably inside `tuning.maxOrdersPerSec`.
+ * and only sends when something meaningful changed, so continuous steering stays comfortably inside `tuning.maxOrdersPerSec`.
  */
 export const flightOrdersSchema = z.object({
   /** Minimum |Δthrottle| that justifies an order. */
@@ -462,6 +275,8 @@ export const flightOrdersSchema = z.object({
    * an identical one instead of an invented number.
    */
   pitchEpsilon: z.number().positive().optional(),
+  /** How far (rad) the aim must move to justify an order. */
+  aimEpsilon: z.number().positive().optional(),
   /** Resend interval while the input keeps changing (also the trailing-send delay). */
   heartbeatMs: z.number().positive().optional(),
   /**
@@ -531,13 +346,10 @@ export const enemyArrowsSchema = z.object({
 });
 export type EnemyArrowsConfig = z.infer<typeof enemyArrowsSchema>;
 
-/** The whole flight HUD block: steering, throttle, boost/FIRE, reticle, arrows, and order feel. */
+/** The whole flight HUD block: stick, buttons, reticle, arrows, and order feel. */
 export const flightHudSchema = z.object({
-  joystick: joystickSchema.optional(),
-  relativeSteer: relativeSteerSchema.optional(),
-  throttle: throttleStripSchema.optional(),
-  fire: fireButtonSchema.optional(),
-  actions: flightActionsSchema.optional(),
+  stick: steerStickSchema.optional(),
+  buttons: flightButtonsSchema.optional(),
   reticle: lockReticleSchema.optional(),
   /** Off-screen enemy direction arrows (BUBBLE.md §C). */
   enemyArrows: enemyArrowsSchema.optional(),
@@ -557,8 +369,6 @@ export const hudOrientationSchema = z.object({
   minimapAltitudeTickPx: z.number().nonnegative().optional(),
   radar: radarSchema.optional(),
   vitalArcs: vitalArcsSchema.optional(),
-  thumbZoneFraction: z.number().gt(0).max(1).optional(),
-  moduleCluster: moduleClusterSchema.optional(),
   /** Flight-control geometry for this orientation (merged per sub-block). */
   flight: flightHudSchema.optional(),
 });
@@ -755,9 +565,8 @@ export const juiceSchema = z.object({
     .object({
       /**
        * Whether fitted module meshes are drawn on the hull at all (omitted =
-       * true). The shipped theme turns this OFF while the module models are
-       * placeholders; the deploy/retract state machine, HUD buttons, emitters
-       * and shield bubble are untouched — only the hardpoint meshes vanish.
+       * true). Off, only the hardpoint meshes vanish: the deploy/retract state
+       * machine, HUD buttons, emitters and shield bubble are untouched.
        */
       showMeshes: z.boolean().optional(),
       /** World units the module mesh rises along its socket's local +Y while deploying. */
@@ -1111,10 +920,7 @@ export const themeSchema = z.object({
        * the numbers read at the fiction's scale (shipped: 2 m per unit).
        */
       metersPerUnit: z.number().positive().optional(),
-      moduleButtonRadiusPx: z.number().positive().optional(),
       safeAreaInsetPx: z.number().nonnegative().optional(),
-      /** Gap between module buttons in the bottom-right radial cluster. */
-      moduleButtonGapPx: z.number().nonnegative().optional(),
       /** Minimap canvas side length (square), top-left. */
       minimapSizePx: z.number().positive().optional(),
       /**
@@ -1143,17 +949,9 @@ export const themeSchema = z.object({
       mvp: mvpPresentationSchema.optional(),
       /** Max simultaneously visible toast notifications. */
       notificationMaxVisible: z.number().int().positive().optional(),
-      /**
-       * Bottom fraction of a PORTRAIT screen every in-match control must stay
-       * inside (ROADMAP S3 "one thumb"). The module cluster's arc radius/gap is
-       * scaled down automatically if the configured layout would break it.
-       */
-      thumbZoneFraction: z.number().gt(0).max(1).optional(),
-      /** Module-button cluster geometry (portrait/base values). */
-      moduleCluster: moduleClusterSchema.optional(),
-      /** Module-cluster family palette and visual treatment. */
+      /** Family palette and visual treatment of the round buttons. */
       modules: hudModulesSchema.optional(),
-      /** Flight controls: joystick, throttle strip, FIRE button, lock reticle (FLIGHT.md §4). */
+      /** Flight controls: steering stick, buttons, lock reticle (FLIGHT.md §4). */
       flight: flightHudSchema.optional(),
       /** Overrides applied when the viewport is taller than wide. */
       portrait: hudOrientationSchema.optional(),

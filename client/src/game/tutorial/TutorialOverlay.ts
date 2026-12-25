@@ -1,4 +1,5 @@
 import type { TutorialHighlight } from "@space-arena/shared";
+import { inputMode } from "../hud/inputMode.js";
 import type { TutorialStepView } from "./TutorialDirector.js";
 
 const STYLE_ID = "sa-tutorial-style";
@@ -22,18 +23,12 @@ const SYNC_INTERVAL_MS = 200;
  * a step the player can still perform.
  */
 const HIGHLIGHT_SELECTORS: Record<TutorialHighlight, readonly string[]> = {
-  throttle: [".hud-throttle-track"],
-  steer: [".hud-joystick-base"],
-  // The FIRE button is gone (2026-08-21). "fire" now names the pilot's PRIMARY
-  // weapon — the pedestal that inherited its footprint — falling back to any
-  // weapon trigger on a fitting whose rail has not been laid out yet.
-  // The weapon slots, right-hand cluster. The FIRE pedestal it used to prefer
-  // is gone (2026-08-21): every weapon is one uniform slot, so slot 01 — the
-  // first `.trigger` in the DOM — IS the primary gun.
-  fire: [".hud-module-btn.trigger"],
-  // The hexes themselves: `.hud-modules` is a zero-size anchor pivot.
-  modules: [".hud-module-btn"],
-  reticle: [".hud-reticle-zone", ".hud-reticle"],
+  // A thumb has a stick; a mouse has the invitation to click.
+  steer: [".hud-stick", ".hud-invite"],
+  boost: ['[data-hud-control="boost"]'],
+  fire: ['[data-hud-control="fire"]'],
+  // Missiles, shields and abilities: whatever the hull is fitted with.
+  modules: ['[data-hud-control="module"]'],
   minimap: [".hud-minimap"],
   "lobby-hangar": ['[data-lobby-action="hangar"]'],
   "lobby-shop": ['[data-lobby-action="shop"]'],
@@ -72,8 +67,11 @@ export class TutorialOverlay {
   private readonly ring: HTMLDivElement;
   private syncTimer: ReturnType<typeof setInterval> | null = null;
   private highlight: TutorialHighlight | undefined;
-  /** The current step's hint, held so the ring poll can decide whether to show it. */
+  /** The current step's hints, held so the ring poll can decide which to show, and when. */
   private hint = "";
+  private hintTouch = "";
+  /** The control this step points at has been on screen. */
+  private pointed = false;
 
   constructor(parent: HTMLElement, callbacks: TutorialOverlayCallbacks) {
     injectTutorialStyle();
@@ -143,7 +141,7 @@ export class TutorialOverlay {
     this.titleEl.textContent = view.title;
     this.textEl.textContent = view.text;
     this.hint = view.hint ?? "";
-    this.hintEl.textContent = this.hint;
+    this.hintTouch = view.hintTouch ?? this.hint;
     this.confirmBtn.style.display = view.confirmable ? "" : "none";
     // Re-triggered per step so the card punches in again rather than silently
     // swapping its words: the instruction changing IS the event.
@@ -151,6 +149,7 @@ export class TutorialOverlay {
     void this.card.offsetWidth;
     this.card.classList.add("enter");
     this.highlight = view.highlight;
+    this.pointed = view.highlight === undefined;
     this.syncRing();
     this.startSync();
   }
@@ -162,14 +161,17 @@ export class TutorialOverlay {
    */
   syncRing(): void {
     const rect = this.highlight ? highlightRect(HIGHLIGHT_SELECTORS[this.highlight]) : null;
-    // A hint that points ("Drag the throttle on the right") is a lie while the
-    // thing it points at is not on screen — step 1 said exactly that during the
-    // countdown, when the throttle strip is still a 0x0 box (finding 55). Held
-    // back until the control exists; the poll raises it the moment it does. A
-    // hint on a step that points at NOTHING is general advice, and always shows.
-    const pointing = this.highlight !== undefined;
-    const showHint = this.hint !== "" && (!pointing || rect !== null);
+    // A hint that points ("the stick on the left") is a lie while the thing it
+    // points at is not on screen, as the flight controls are not during the
+    // countdown (finding 55). Held back until the control exists; the poll raises it
+    // the moment it does, and it stays for the rest of the step. A hint on a step
+    // that points at NOTHING is general advice, and always shows.
+    const hint = inputMode() === "touch" ? this.hintTouch : this.hint;
+    if (this.hintEl.textContent !== hint) this.hintEl.textContent = hint;
+    if (rect) this.pointed = true;
+    const showHint = hint !== "" && this.pointed;
     this.hintEl.style.display = showHint ? "" : "none";
+    this.card.style.top = "";
     if (!rect) {
       this.ring.style.display = "none";
       return;
@@ -182,6 +184,20 @@ export class TutorialOverlay {
     this.ring.style.top = `${rect.top - pad}px`;
     this.ring.style.width = `${rect.width + pad * 2}px`;
     this.ring.style.height = `${rect.height + pad * 2}px`;
+    // In flight the card has a place of its own between the controls.
+    if (this.root.dataset["stage"] !== "flight") this.stepAside(rect, pad);
+  }
+
+  /** The card must not hide what it is talking about: when the two meet, it goes below. */
+  private stepAside(rect: { left: number; top: number; width: number; height: number }, pad: number): void {
+    const card = this.card.getBoundingClientRect();
+    const bottom = rect.top + rect.height + pad;
+    const meets =
+      card.left < rect.left + rect.width + pad &&
+      card.right > rect.left - pad &&
+      card.top < bottom &&
+      card.bottom > rect.top - pad;
+    if (meets) this.card.style.top = `${bottom + 6}px`;
   }
 
   private startSync(): void {
@@ -222,9 +238,9 @@ export function showTutorialToast(text: string, durationMs = 4200): HTMLDivEleme
  * matches, or null when nothing it names is on screen.
  *
  * A union rather than the first match because several logical targets are a
- * CLUSTER, not a control — the module hexes are individual buttons hung off a
- * zero-size pivot, and ringing only the first of them would point at the laser
- * while the instructor is talking about the shield.
+ * CLUSTER, not a control — the round buttons hang off a zero-size pivot, and
+ * ringing only the first of them would point at the missiles while the instructor
+ * is talking about the shield.
  */
 function highlightRect(selectors: readonly string[]): { left: number; top: number; width: number; height: number } | null {
   for (const selector of selectors) {
@@ -295,8 +311,8 @@ const CSS = `
    a 915x412 viewport — directly over the player's own ship, so every
    instruction hid the thing it was instructing (finding 54). A corner is the
    one place a caption can live without covering the subject: narrower, out of
-   the way of the stick (bottom-left) and the module hexes (right), and always
-   in the same place from step to step. */
+   the way of the stick (bottom-left) and the buttons (right), and always in the
+   same place from step to step. */
 .sa-tutorial-card {
   position: absolute;
   left: max(env(safe-area-inset-left, 0px), 12px);
@@ -320,16 +336,26 @@ const CSS = `
   .sa-tutorial .sa-tutorial-card { width: min(250px, calc(100vw - 24px)); padding: 6px 10px 8px; }
   .sa-tutorial .sa-tutorial-title { font: var(--sa-type-caption); font-weight: 700; margin-top: 0; }
   .sa-tutorial .sa-tutorial-text { font: var(--sa-type-caption); line-height: 1.35; }
-  .sa-tutorial .sa-tutorial-hint { margin-top: 2px; color: var(--sa-n-300); }
+  .sa-tutorial .sa-tutorial-hint { font: var(--sa-type-caption); font-weight: 700; margin-top: 2px; }
   .sa-tutorial .sa-tutorial-actions { margin-top: 4px; }
   .sa-tutorial[data-stage="flight"] :is(.sa-tutorial-head, .sa-tutorial-skip) { display: none; }
+  /* In the menus the way out takes the place of the count, which saves it a line. */
+  .sa-tutorial:not([data-stage="flight"]) .sa-tutorial-counter { display: none; }
+  .sa-tutorial:not([data-stage="flight"]) .sa-tutorial-skip { position: absolute; top: 0; right: 10px; }
 }
-/* On its side it is a subtitle, in the free strip between the two thumbs. */
+/* Upright, the menus give it the whole width: fewer lines, so less of the screen. */
+@media (max-width: 600px) {
+  .sa-tutorial:not([data-stage="flight"]) .sa-tutorial-card { width: calc(100vw - 24px); }
+}
+/* On its side it is a subtitle, in the free strip between the stick and the buttons. */
 @media (max-height: 500px) {
   .sa-tutorial[data-stage="flight"] .sa-tutorial-card {
-    inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 6px);
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+    left: calc(env(safe-area-inset-left, 0px) + 160px);
+    right: calc(env(safe-area-inset-right, 0px) + 250px);
     width: fit-content;
-    max-width: min(460px, calc(100vw - 280px));
+    max-width: 100%;
     margin: 0 auto;
     padding: 3px 12px 4px;
     border: none;
@@ -371,11 +397,15 @@ const CSS = `
   font: var(--sa-type-body);
   margin-top: 2px;
   line-height: 1.35;
+  color: var(--sa-n-300);
 }
+/* What to press: the one line a pilot in a hurry has to find. */
 .sa-tutorial-hint {
-  font: var(--sa-type-caption);
+  font: var(--sa-type-body);
+  font-weight: 700;
+  line-height: 1.35;
   margin-top: 6px;
-  color: var(--sa-n-400);
+  color: var(--sa-white);
 }
 .sa-tutorial-actions {
   display: flex;
@@ -399,11 +429,14 @@ const CSS = `
 .sa-tutorial-skip:hover { color: var(--sa-white); }
 .sa-tutorial-toast {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 16px;
+  right: 16px;
+  width: fit-content;
+  max-width: 520px;
+  margin: 0 auto;
   top: calc(env(safe-area-inset-top, 0px) + 18px);
   z-index: 60;
-  max-width: min(520px, calc(100vw - 32px));
+  box-sizing: border-box;
   padding: 10px 18px;
   font: var(--sa-type-body);
   color: var(--sa-white);

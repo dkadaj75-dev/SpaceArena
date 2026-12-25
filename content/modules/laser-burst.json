@@ -29,6 +29,10 @@
     "shortName": "Burst Laser",
     "label": "Burst Laser"
   },
+  "render": {
+    "model": "modules/models/{style}/laser-burst.glb",
+    "picture": "modules/pictures/{style}/laser-burst.webp"
+  },
   "price": 1150,
   "requiresLevel": 4
 }

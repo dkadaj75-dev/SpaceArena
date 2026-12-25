@@ -37,6 +37,10 @@
     "shortName": "Shield Mk1",
     "label": "Shield"
   },
+  "render": {
+    "model": "modules/models/{style}/shield-mk1.glb",
+    "picture": "modules/pictures/{style}/shield-mk1.webp"
+  },
   "price": 0,
   "requiresLevel": 1
 }

@@ -2,11 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { ThemeConfig } from "@space-arena/shared";
 import {
-  anchoredOffset,
-  anchoredBoxOffset,
   arrowOpacity,
   flightCssVars,
-  resolveFlightSecondaryControls,
   FLIGHT_HUD_DEFAULTS,
   FLIGHT_ORDER_BUDGET_SHARE,
   offScreenArrowPlacement,
@@ -14,15 +11,15 @@ import {
   resolveFlightHudLayout,
   reticleRadiusPx,
   type ArrowPlacement,
+  type ButtonSpot,
   type CameraView,
   type EnemyArrowsLayout,
   type FlightHudLayout,
   type ProjectedPoint,
 } from "./flightHudLayout.js";
-import { anchorSigns, resolveHudLayout } from "./hudLayout.js";
-import { MODULE_FAMILY_COLOR_FALLBACKS } from "./ModuleButtons.js";
+import { resolveHudLayout, type Viewport } from "./hudLayout.js";
 
-/** The shipped theme's flight block, inlined so the test pins behaviour, not content. */
+/** A theme with every control authored, inlined so the test pins behaviour, not content. */
 function theme(overrides: Partial<NonNullable<ThemeConfig["hud"]>> = {}): ThemeConfig {
   return {
     id: "theme.default",
@@ -32,18 +29,18 @@ function theme(overrides: Partial<NonNullable<ThemeConfig["hud"]>> = {}): ThemeC
     hud: {
       scale: 1,
       flight: {
-        joystick: { anchor: "bottom-left", baseRadiusPx: 62, thumbRadiusPx: 28, offsetXPx: 22, offsetYPx: 22, deadzone: 0.12, expo: 1.35 },
-        throttle: { anchor: "bottom-right", widthPx: 44, heightPx: 200, thumbHeightPx: 26, offsetXPx: 6, offsetYPx: 212, keyRampPerSec: 0.9 },
-        fire: { anchor: "bottom-right", radiusPx: 34, offsetXPx: 24, offsetYPx: 34, icon: "FIRE" },
+        stick: { radiusPx: 62, thumbRadiusPx: 28, xPx: 80, yPx: 90, deadzone: 0.12, expo: 1.35 },
+        buttons: {
+          fire: { xPx: 60, yPx: 62, sizePx: 90 },
+          boost: { xPx: 150, yPx: 46, sizePx: 68 },
+          modules: [{ xPx: 52, yPx: 152, sizePx: 64 }],
+        },
         reticle: { maxRadiusFraction: 0.82, strokePx: 2, bracketSizePx: 54, ringStrokePx: 4 },
         orders: { throttleEpsilon: 0.02, turnEpsilon: 0.05, heartbeatMs: 250, minIntervalMs: 120 },
       },
       landscape: {
         scale: 0.5,
-        flight: {
-          joystick: { baseRadiusPx: 56, offsetYPx: 18 },
-          throttle: { heightPx: 150 },
-        },
+        flight: { stick: { radiusPx: 56 }, buttons: { boost: { xPx: 162, yPx: 48, sizePx: 68 } } },
       },
       ...overrides,
     },
@@ -54,61 +51,15 @@ const PORTRAIT = { width: 400, height: 800 };
 const LANDSCAPE = { width: 800, height: 400 };
 
 describe("resolveFlightHudLayout", () => {
-  it("packs sparse action rails from the FIRE-side end at the safe chord pitch", () => {
-    const flight = resolveFlightHudLayout(
-      theme({ flight: { actions: { arc: { radiusPx: 240, startDeg: -100, sweepDeg: -80, buttonDiameterPx: 48 } } } }),
-      PORTRAIT,
-    );
-    const secondary = resolveFlightSecondaryControls(flight, 2);
-    if (!secondary.usesActionArc) throw new Error("expected authored action arc");
-    const slots = secondary.modules.concat(secondary.boost, secondary.jettison);
-    const fire = anchoredOffset(flight.fire.anchor, flight.fire.offsetXPx, flight.fire.offsetYPx, flight.fire.radiusPx);
-    const angles = slots.map((slot) => {
-      const point = anchoredOffset(slot.anchor, slot.offsetXPx, slot.offsetYPx, slot.radiusPx);
-      return Math.atan2(point.dy - fire.dy, point.dx - fire.dx) * 180 / Math.PI;
-    });
-    // Four actions fit on one rail, so their pitch is the minimum safe chord,
-    // not the authored span divided into three distant slots.
-    expect(angles[0]).toBeCloseTo(-100, 6);
-    expect(Math.abs(angles[1]! - angles[0]!)).toBeLessThan(25);
-    expect(Math.abs(angles[3]! - angles[0]!)).toBeLessThan(80);
-  });
-
   it("reads every knob from the theme's flight block", () => {
     const layout = resolveFlightHudLayout(theme(), PORTRAIT);
     expect(layout.orientation).toBe("portrait");
-    expect(layout.joystick).toEqual({
-      enabled: true,
-      anchor: "bottom-left",
-      baseRadiusPx: 62,
-      thumbRadiusPx: 28,
-      offsetXPx: 22,
-      offsetYPx: 22,
-      deadzone: 0.12,
-      expo: 1.35,
-    });
-    expect(layout.throttle.heightPx).toBe(200);
-    expect(layout.throttle.opacity).toBe(1);
-    expect(layout.reticle.showZone).toBe(true);
-    expect(layout.fire).toEqual({
-      anchor: "bottom-right",
-      radiusPx: 34,
-      offsetXPx: 24,
-      offsetYPx: 34,
-      icon: "FIRE",
-      ringGapPx: 7,
-      ringStrokePx: 2,
-      ringArcDeg: 260,
-      ringTickGapDeg: 3,
-      color: "#EF4444",
-      fillOpacity: 0.3,
-      borderPx: 2,
-      glowPx: 10,
-      armedFillOpacity: 0.52,
-      armedGlowPx: 18,
-      blockedNotification: undefined,
-    });
+    expect(layout.stick).toEqual({ radiusPx: 62, thumbRadiusPx: 28, xPx: 80, yPx: 90, deadzone: 0.12, expo: 1.35 });
+    expect(layout.buttons.fire).toEqual({ xPx: 60, yPx: 62, sizePx: 90 });
+    expect(layout.buttons.modules).toEqual([{ xPx: 52, yPx: 152, sizePx: 64 }]);
     expect(layout.orders.heartbeatMs).toBe(250);
+    // Nothing authored for the brake: it gets its built-in place.
+    expect(layout.buttons.brake).toEqual(FLIGHT_HUD_DEFAULTS.buttons.brake);
   });
 
   it("reuses turnEpsilon for an omitted pitchEpsilon, so both stick axes match", () => {
@@ -160,55 +111,32 @@ describe("resolveFlightHudLayout", () => {
     expect(plain.enemyArrows.ringOffsetYPx).toBe(0);
   });
 
-  it("resolves the throttle's wheel step (the pointer-side nudge)", () => {
-    expect(resolveFlightHudLayout(theme(), PORTRAIT).throttle.wheelStepPerNotch).toBe(
-      FLIGHT_HUD_DEFAULTS.throttle.wheelStepPerNotch,
-    );
-    const custom = theme({ flight: { throttle: { wheelStepPerNotch: 0.25 } } });
-    // Feel, not geometry: never scaled.
-    expect(resolveFlightHudLayout(custom, LANDSCAPE).throttle.wheelStepPerNotch).toBe(0.25);
-  });
-
-  it("resolves throttle opacity and the optional lock-zone visibility switch", () => {
-    const layout = resolveFlightHudLayout(
-      theme({ flight: { throttle: { opacity: 0.6 }, reticle: { showZone: false } } }),
-      PORTRAIT,
-    );
-    expect(layout.throttle.opacity).toBe(0.6);
-    expect(layout.reticle.showZone).toBe(false);
-    expect(flightCssVars(layout)["--hud-throttle-opacity"]).toBe("0.6");
-  });
-
   it("falls back to the built-in defaults for a theme with no flight block at all", () => {
     const layout = resolveFlightHudLayout(undefined, PORTRAIT);
-    expect(layout.joystick.baseRadiusPx).toBe(FLIGHT_HUD_DEFAULTS.joystick.baseRadiusPx);
-    expect(layout.throttle.anchor).toBe(FLIGHT_HUD_DEFAULTS.throttle.anchor);
+    expect(layout.stick).toEqual(FLIGHT_HUD_DEFAULTS.stick);
+    expect(layout.buttons).toEqual(FLIGHT_HUD_DEFAULTS.buttons);
+    expect(layout.reticle.showZone).toBe(true);
     expect(layout.reticle.maxRadiusFraction).toBe(FLIGHT_HUD_DEFAULTS.reticle.maxRadiusFraction);
     expect(layout.orders.minIntervalMs).toBe(FLIGHT_HUD_DEFAULTS.orders.minIntervalMs);
   });
 
-  it("layers the landscape override PER SUB-BLOCK, keeping untouched fields", () => {
+  it("layers the landscape override, keeping what it does not name", () => {
     const layout = resolveFlightHudLayout(theme(), LANDSCAPE);
     expect(layout.orientation).toBe("landscape");
-    // Overridden (and then scaled by the landscape scale of 0.5).
-    expect(layout.joystick.baseRadiusPx).toBe(28);
-    expect(layout.joystick.offsetYPx).toBe(9);
-    // NOT overridden — the base value survives, scaled.
-    expect(layout.joystick.thumbRadiusPx).toBe(14);
-    expect(layout.joystick.anchor).toBe("bottom-left");
-    // A landscape override of the joystick must not disturb the FIRE block.
-    expect(layout.fire.radiusPx).toBe(17);
+    // Overridden, then scaled by the landscape scale of 0.5.
+    expect(layout.stick.radiusPx).toBe(28);
+    expect(layout.buttons.boost).toEqual({ xPx: 81, yPx: 24, sizePx: 34 });
+    // Not named by the override: the base value, scaled.
+    expect(layout.stick.thumbRadiusPx).toBe(14);
+    expect(layout.buttons.fire).toEqual({ xPx: 30, yPx: 31, sizePx: 45 });
   });
 
-  it("scales geometry by hud.scale but never feel (deadzone / expo / ramp / order thresholds)", () => {
+  it("scales geometry by hud.scale but never feel (deadzone / expo / order thresholds)", () => {
     const layout = resolveFlightHudLayout(theme(), LANDSCAPE);
     expect(layout.scale).toBe(0.5);
-    expect(layout.throttle.heightPx).toBe(75);
     expect(layout.reticle.bracketSizePx).toBe(27);
-    // Feel is untouched.
-    expect(layout.joystick.deadzone).toBe(0.12);
-    expect(layout.joystick.expo).toBe(1.35);
-    expect(layout.throttle.keyRampPerSec).toBe(0.9);
+    expect(layout.stick.deadzone).toBe(0.12);
+    expect(layout.stick.expo).toBe(1.35);
     expect(layout.orders.turnEpsilon).toBe(0.05);
     expect(layout.reticle.maxRadiusFraction).toBe(0.82);
   });
@@ -242,315 +170,92 @@ describe("resolveFlightHudLayout", () => {
     expect(landscape.reticle.ringStrokePx).toBe(2);
     expect(landscape.reticle.lockedRingStrokePx).toBe(1);
   });
-});
 
-describe("secondary action geometry", () => {
-  it("ignores legacy action offsets whenever an authored rail exists", () => {
-    const layout = resolveFlightHudLayout(
-      theme({
-        flight: {
-          actions: {
-            arc: { radiusPx: 180, startDeg: -100, sweepDeg: -80, buttonDiameterPx: 48 },
-            boost: { offsetXPx: 999, offsetYPx: 999 },
-            jettison: { offsetXPx: 888, offsetYPx: 888 },
-          },
-        },
-      }),
-      PORTRAIT,
-    );
-    const secondary = resolveFlightSecondaryControls(layout, 2);
-    expect(secondary.usesActionArc).toBe(true);
-    if (!secondary.usesActionArc) throw new Error("expected authored action arc");
-    expect(secondary.boost.offsetXPx).not.toBe(999);
-    expect(secondary.jettison.offsetXPx).not.toBe(888);
-  });
-
-  it("uses bottom-right authored action slots, with backwards-compatible defaults", () => {
-    const layout = resolveFlightHudLayout(theme(), PORTRAIT);
-    expect(layout.boost.anchor).toBe("bottom-right");
-    expect(layout.jettison.anchor).toBe("bottom-right");
-    expect(layout.boost.radiusPx).toBe(26);
-    expect(layout.jettison.radiusPx).toBe(26);
-    expect(layout.boost.color).toBe(MODULE_FAMILY_COLOR_FALLBACKS.boost);
-  });
-
-  it("scales authored slots through the orientation override", () => {
-    const landscape = resolveFlightHudLayout(theme(), LANDSCAPE);
-    expect(landscape.boost.radiusPx).toBe(13);
-    expect(landscape.jettison.radiusPx).toBe(13);
-  });
-
-  it("takes the boost family's authored colour, so the hangar and the HUD agree", () => {
-    const tinted = resolveFlightHudLayout(
-      theme({ modules: { familyColors: { boost: "#00ff88" } } }),
-      PORTRAIT,
-    );
-    expect(tinted.boost.color).toBe("#00ff88");
-    expect(flightCssVars(tinted)["--hud-boost-color"]).toBe("#00ff88");
-    expect(flightCssVars(tinted)["--hud-boost-radius"]).toBe(`${tinted.boost.radiusPx}px`);
-  });
-});
-
-describe("anchor offsets", () => {
-  it("grows away from whichever corner the theme names", () => {
-    expect(anchoredOffset("bottom-left", 20, 30, 10)).toEqual({ dx: 30, dy: -40 });
-    expect(anchoredOffset("bottom-right", 20, 30, 10)).toEqual({ dx: -30, dy: -40 });
-    expect(anchoredOffset("top-left", 20, 30, 10)).toEqual({ dx: 30, dy: 40 });
-    expect(anchoredOffset("top-right", 20, 30, 10)).toEqual({ dx: -30, dy: 40 });
-  });
-
-  it("takes independent half-extents for a rectangular control", () => {
-    expect(anchoredBoxOffset("bottom-right", 6, 212, 22, 100)).toEqual({ dx: -28, dy: -312 });
-  });
-});
-
-describe("flightCssVars", () => {
   it("publishes the geometry the stylesheet consumes", () => {
-    const vars = flightCssVars(resolveFlightHudLayout(theme(), PORTRAIT));
-    expect(vars["--hud-joy-base-radius"]).toBe("62px");
-    expect(vars["--hud-throttle-height"]).toBe("200px");
-    expect(vars["--hud-fire-radius"]).toBe("34px");
+    const vars = flightCssVars(
+      resolveFlightHudLayout(theme({ modules: { familyColors: { boost: "#00ff88" } } }), PORTRAIT),
+    );
+    expect(vars["--hud-stick-radius"]).toBe("62px");
+    expect(vars["--hud-stick-x"]).toBe("80px");
     expect(vars["--hud-module-fill-pct"]).toBe("32%"); // restrained active-fill default (2026-07-31)
-    expect(vars["--hud-fire-color"]).toBe("#EF4444"); // board RED 500 (design system v1.0)
-    expect(vars["--hud-steer-origin-radius"]).toBe("7px");
+    // The hangar and the HUD agree on the colour of an afterburner.
+    expect(vars["--hud-module-boost-color"]).toBe("#00ff88");
   });
 });
 
-describe("shipped FIRE-centred control rail", () => {
-  interface Rect {
-    name: string;
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-  }
+/**
+ * Where the shipped theme puts the controls on real phones. A thumb is not a pointer:
+ * two buttons that touch are two buttons pressed.
+ */
+describe("the shipped thumb layout", () => {
+  const shipped = JSON.parse(readFileSync("content/themes/default.json", "utf8")) as ThemeConfig;
+  const GAP = 6;
+  type Circle = { name: string; x: number; y: number; radius: number };
 
-  const shipped = JSON.parse(
-    readFileSync("content/themes/default.json", "utf8"),
-  ) as ThemeConfig;
-
-  function pivot(
-    anchor: "bottom-right" | "bottom-left" | "top-right" | "top-left",
-    viewport: { width: number; height: number },
-    inset: number,
-  ): { x: number; y: number } {
-    const signs = anchorSigns(anchor);
-    return {
-      x: signs.x < 0 ? viewport.width - inset : inset,
-      y: signs.y < 0 ? viewport.height - inset : inset,
-    };
-  }
-
-  function around(name: string, x: number, y: number, halfWidth: number, halfHeight = halfWidth): Rect {
-    return {
+  function controls(viewport: Viewport): { circles: Circle[]; inset: number } {
+    const inset = resolveHudLayout(shipped, viewport).safeAreaInsetPx;
+    const { stick, buttons } = resolveFlightHudLayout(shipped, viewport);
+    const at = (name: string, spot: ButtonSpot): Circle => ({
       name,
-      left: x - halfWidth,
-      top: y - halfHeight,
-      right: x + halfWidth,
-      bottom: y + halfHeight,
+      x: viewport.width - inset - spot.xPx,
+      y: viewport.height - inset - spot.yPx,
+      radius: spot.sizePx / 2,
+    });
+    return {
+      inset,
+      circles: [
+        { name: "stick", x: inset + stick.xPx, y: viewport.height - inset - stick.yPx, radius: stick.radiusPx },
+        at("fire", buttons.fire),
+        at("boost", buttons.boost),
+        at("brake", buttons.brake),
+        at("jettison", buttons.jettison),
+        ...buttons.modules.map((spot, i) => at(`module ${i}`, spot)),
+      ],
     };
   }
 
-  function boxes(viewport: { width: number; height: number }, moduleCount: number): {
-    controls: Rect[];
-    captions: Rect[];
-    obstacles: Rect[];
-    centres: { x: number; y: number; radius: number }[];
-    inset: number;
-  } {
-    const hud = resolveHudLayout(shipped, viewport);
-    const flight = resolveFlightHudLayout(shipped, viewport);
-    const controls: Rect[] = [];
-    const captions: Rect[] = [];
-    const centres: { x: number; y: number; radius: number }[] = [];
-
-    const flightPivot = (anchor: typeof flight.fire.anchor) =>
-      pivot(anchor, viewport, hud.safeAreaInsetPx);
-    const fireCorner = flightPivot(flight.fire.anchor);
-    const fireOffset = anchoredOffset(
-      flight.fire.anchor,
-      flight.fire.offsetXPx,
-      flight.fire.offsetYPx,
-      flight.fire.radiusPx,
-    );
-    const fireRingVisible = flight.fire.ringArcDeg > 0 && flight.fire.ringStrokePx > 0;
-    controls.push(
-      around(
-        fireRingVisible ? "fire-ring" : "fire",
-        fireCorner.x + fireOffset.dx,
-        fireCorner.y + fireOffset.dy,
-        flight.fire.radiusPx + (fireRingVisible ? flight.fire.ringGapPx : 0),
-      ),
-    );
-    // This is the exact resolver output consumed by ModuleButtons, BOOST and
-    // JETTISON at runtime; the audit owns no parallel rail math.
-    const secondary = resolveFlightSecondaryControls(flight, moduleCount);
-    expect(secondary.usesActionArc).toBe(true);
-    if (!secondary.usesActionArc) throw new Error("expected shipped action arc");
-    const slots = secondary.modules.concat(secondary.boost, secondary.jettison);
-    expect(slots).toHaveLength(moduleCount + 2);
-    for (const [index, slot] of slots.entries()) {
-      const corner = flightPivot(slot.anchor);
-      const offset = anchoredOffset(slot.anchor, slot.offsetXPx, slot.offsetYPx, slot.radiusPx);
-      const x = corner.x + offset.dx;
-      const y = corner.y + offset.dy;
-      const name = index < moduleCount ? `module-${index}` : index === moduleCount ? "boost" : "jettison";
-      controls.push(around(name, x, y, slot.radiusPx));
-      centres.push({ x, y, radius: slot.radiusPx });
-      const captionDistance = slot.radiusPx + slot.captionGapPx + flight.modules.labelHeightPx / 2;
-      const captionX = x + slot.captionX * captionDistance;
-      const captionY = y + slot.captionY * captionDistance;
-      captions.push(around(`${name}-caption`, captionX, captionY, flight.modules.labelMaxWidthPx / 2, flight.modules.labelHeightPx / 2));
-    }
-
-    const throttleCorner = flightPivot(flight.throttle.anchor);
-    const throttleOffset = anchoredBoxOffset(
-      flight.throttle.anchor,
-      flight.throttle.offsetXPx,
-      flight.throttle.offsetYPx,
-      flight.throttle.widthPx / 2,
-      flight.throttle.heightPx / 2,
-    );
-    const throttleX = throttleCorner.x + throttleOffset.dx;
-    const throttleY = throttleCorner.y + throttleOffset.dy;
-    const speedY =
-      throttleY +
-      (flight.throttle.anchor.startsWith("bottom") ? 1 : -1) *
-        (flight.throttle.heightPx / 2 + 10 * flight.scale);
-    const minimapSize = Math.min(hud.minimapSizePx, viewport.width * 0.4);
-    const obstacles = [
-      {
-        name: "minimap",
-        left: hud.safeAreaInsetPx,
-        top: hud.safeAreaInsetPx,
-        right: hud.safeAreaInsetPx + minimapSize,
-        bottom: hud.safeAreaInsetPx + minimapSize,
-      },
-      around(
-        "throttle",
-        throttleX,
-        throttleY,
-        flight.throttle.widthPx / 2,
-        flight.throttle.heightPx / 2,
-      ),
-      around("speed", throttleX, speedY, 34 * flight.scale, 9 * flight.scale),
-    ];
-    return { controls, captions, obstacles, centres, inset: hud.safeAreaInsetPx };
-  }
-
-  function overlaps(a: Rect, b: Rect): boolean {
-    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  }
-
-  it("resolves the 820 x 1180 brawler fit in authored thumb order", () => {
-    const viewport = { width: 820, height: 1180 };
-    const hud = resolveHudLayout(shipped, viewport);
-    const flight = resolveFlightHudLayout(shipped, viewport);
-    // ModuleButtons orders weapons first, then utilities; these four slots are
-    // therefore BEAM, MISSILE, weapon three, ARMOR PLATE. The dedicated
-    // actions must follow them on the same resolver output, never legacy offsets.
-    const secondary = resolveFlightSecondaryControls(flight, 4);
-    expect(secondary.usesActionArc).toBe(true);
-    if (!secondary.usesActionArc) throw new Error("expected shipped action arc");
-    const ordered = secondary.modules.concat(secondary.boost, secondary.jettison);
-    expect(ordered).toHaveLength(6);
-
-    const corner = pivot(flight.fire.anchor, viewport, hud.safeAreaInsetPx);
-    const centres = ordered.map((slot) => {
-      const offset = anchoredOffset(slot.anchor, slot.offsetXPx, slot.offsetYPx, slot.radiusPx);
-      return { x: corner.x + offset.dx, y: corner.y + offset.dy };
-    });
-    // These values pin the real resolver output for the owner's portrait case.
-    expect(centres).toEqual([
-      { x: expect.closeTo(728.6, 2), y: expect.closeTo(978.78, 2) },
-      { x: expect.closeTo(677.65, 2), y: expect.closeTo(1002.27, 2) },
-      { x: expect.closeTo(641.8, 2), y: expect.closeTo(1045.42, 2) },
-      { x: expect.closeTo(628.04, 2), y: expect.closeTo(1099.81, 2) },
-      { x: expect.closeTo(714.83, 2), y: expect.closeTo(914.02, 2) },
-      { x: expect.closeTo(662.23, 2), y: expect.closeTo(933.53, 2) },
-    ]);
-  });
-
   it.each([
-    { width: 390, height: 740 },
+    { width: 360, height: 640 },
+    { width: 384, height: 832 },
     { width: 820, height: 1180 },
-    { width: 1280, height: 800 },
-  ])("puts every action on ONE ring for every shipped fitting at $width x $height", (viewport) => {
-    // The owner's report (2026-08-21): buttons sat at different distances from
-    // the thumb depending on the fitting, because the rail split onto a second
-    // ring the moment the authored radius was full. It now GROWS instead. Every
-    // shipped hull asks for at most 3 arc modules (the heavy: 3 weapons + a
-    // shield, one weapon on the pedestal) plus BOOST and JETTISON — 5 slots.
-    const flight = resolveFlightHudLayout(shipped, viewport);
-    for (let arcModules = 0; arcModules <= 3; arcModules++) {
-      const { modules, boost, jettison } = resolveFlightSecondaryControls(flight, arcModules + 1, {
-        primaryOnFireSlot: true,
-      });
-      // The pedestal is its own footprint by design; the ARC is what must be uniform.
-      const onArc = [...modules.slice(1), boost, jettison];
-      const centre = anchoredOffset(
-        flight.fire.anchor,
-        flight.fire.offsetXPx,
-        flight.fire.offsetYPx,
-        flight.fire.radiusPx,
-      );
-      const radii = onArc.map((slot) => {
-        const at = anchoredOffset(slot.anchor, slot.offsetXPx, slot.offsetYPx, slot.radiusPx);
-        return Math.hypot(at.dx - centre.dx, at.dy - centre.dy);
-      });
-      for (const r of radii) {
-        expect(r, `arcModules=${arcModules}: every action shares one ring radius`).toBeCloseTo(radii[0]!, 6);
+    { width: 640, height: 360 },
+    { width: 832, height: 384 },
+    { width: 1180, height: 820 },
+  ])("keeps every control apart, on screen and clear of the radar at $width x $height", (viewport) => {
+    const { circles, inset } = controls(viewport);
+    const radar = resolveHudLayout(shipped, viewport).minimapSizePx;
+    for (const [i, a] of circles.entries()) {
+      expect(a.x - a.radius, `${a.name} left`).toBeGreaterThanOrEqual(inset);
+      expect(a.x + a.radius, `${a.name} right`).toBeLessThanOrEqual(viewport.width - inset);
+      expect(a.y - a.radius, `${a.name} top`).toBeGreaterThanOrEqual(inset);
+      expect(a.y + a.radius, `${a.name} bottom`).toBeLessThanOrEqual(viewport.height - inset);
+      expect(a.x - a.radius > inset + radar || a.y - a.radius > inset + radar, `${a.name} on the radar`).toBe(true);
+      for (const b of circles.slice(i + 1)) {
+        const gap = Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
+        expect(gap, `${a.name} / ${b.name}`).toBeGreaterThanOrEqual(GAP);
       }
-      // …and they are all the same SIZE, too.
-      for (const slot of onArc) expect(slot.radiusPx).toBeCloseTo(onArc[0]!.radiusPx, 6);
     }
   });
 
   it.each([
-    { width: 390, height: 740 },
-    { width: 820, height: 1180 },
-    { width: 1280, height: 800 },
-  ])("keeps every fitted rail arrangement clear at $width x $height", (viewport) => {
-    for (const moduleCount of [2, 4, 6]) {
-      const { controls, captions, obstacles, centres, inset } = boxes(viewport, moduleCount);
-      const fire = controls.find((control) => control.name === "fire-ring")!;
-      const fireX = (fire.left + fire.right) / 2;
-      const fireY = (fire.top + fire.bottom) / 2;
-      const fireRadius = (fire.right - fire.left) / 2;
-      for (let i = 0; i < centres.length; i++) {
-        const fireGap = Math.hypot(centres[i]!.x - fireX, centres[i]!.y - fireY) - centres[i]!.radius - fireRadius;
-        expect(fireGap, `modules=${moduleCount}: ${i} / FIRE edge gap`).toBeGreaterThanOrEqual(8);
-        for (let j = i + 1; j < centres.length; j++) {
-          const a = centres[i]!;
-          const b = centres[j]!;
-          const edgeGap = Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
-          expect(edgeGap, `modules=${moduleCount}: ${i} / ${j} edge gap`).toBeGreaterThanOrEqual(8);
-        }
-      }
-      if (moduleCount === 2) {
-        for (const centre of centres) {
-          expect(
-            Math.hypot(centre.x - fireX, centre.y - fireY),
-            "two fitted modules stay in FIRE's 180px thumb cluster",
-          ).toBeLessThanOrEqual(180);
-        }
-      }
-    for (let i = 0; i < controls.length; i++) {
-      const box = controls[i]!;
-      expect(box.left, `${box.name} left`).toBeGreaterThanOrEqual(inset);
-      expect(box.top, `${box.name} top`).toBeGreaterThanOrEqual(inset);
-      expect(box.right, `${box.name} right`).toBeLessThanOrEqual(viewport.width - inset);
-      expect(box.bottom, `${box.name} bottom`).toBeLessThanOrEqual(viewport.height - inset);
-      for (const obstacle of obstacles) {
-        expect(overlaps(box, obstacle), `${box.name} overlaps ${obstacle.name}`).toBe(false);
-      }
-      for (const caption of captions) {
-        for (const control of controls) {
-          if (caption.name.startsWith(control.name)) continue;
-          expect(overlaps(caption, control), `${caption.name} overlaps ${control.name}`).toBe(false);
-        }
-      }
+    { width: 384, height: 832 },
+    { width: 832, height: 384 },
+  ])("gives a thumb something to hit, and FIRE the most, at $width x $height", (viewport) => {
+    const { buttons } = resolveFlightHudLayout(shipped, viewport);
+    const others = [buttons.boost, buttons.brake, buttons.jettison, ...buttons.modules];
+    // 44 px is what Apple and Google both ask of a touch target.
+    for (const spot of others) {
+      expect(spot.sizePx).toBeGreaterThanOrEqual(44);
+      expect(spot.sizePx).toBeLessThan(buttons.fire.sizePx);
     }
+  });
+
+  it("has room for the longest row of dials a mouse player can get, clear of the middle", () => {
+    for (const viewport of [{ width: 1024, height: 600 }, { width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
+      const { buttons } = resolveFlightHudLayout(shipped, viewport);
+      // Brake, boost, fire, four modules and the decoy.
+      const width = 8 * buttons.row.sizePx + 7 * buttons.row.gapPx;
+      expect(width).toBeLessThan(viewport.width / 2);
     }
   });
 });

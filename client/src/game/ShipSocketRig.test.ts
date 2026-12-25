@@ -1,7 +1,8 @@
-import { FreeCamera, MeshBuilder, NullEngine, Scene, TransformNode, Vector3, type ParticleSystem } from "@babylonjs/core";
+import { FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, TransformNode, Vector3, type ParticleSystem } from "@babylonjs/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ConfigService, EffectConfig, ModuleConfig, ShipConfig, ShipSnapshot } from "@space-arena/shared";
-import { AssetRegistry } from "../core/AssetRegistry.js";
+import type { ConfigService, EffectConfig, ModuleConfig, ModuleSnapshot, ShipConfig, ShipSnapshot } from "@space-arena/shared";
+import { AssetRegistry, type ModuleModel } from "../core/AssetRegistry.js";
+import { DEFAULT_JUICE_SETTINGS } from "./juice/juiceSettings.js";
 import { ShipSocketRig, shouldBuildShipEmitter } from "./ShipSocketRig.js";
 
 const MODULES: ModuleConfig[] = [
@@ -73,7 +74,7 @@ afterEach(() => {
 });
 
 describe("ShipSocketRig fitted module mounts", () => {
-  it("mounts one non-pickable module per hardpoint at the exact local socket transform", () => {
+  it("puts a mount on every hardpoint at the exact local socket transform, and draws none without a hull to dress them", () => {
     const engine = new NullEngine();
     engines.push(engine);
     const scene = new Scene(engine);
@@ -106,14 +107,86 @@ describe("ShipSocketRig fitted module mounts", () => {
     expect(mounts[1]!.scaling.asArray()).toEqual([0.65, 0.65, 0.65]);
 
     const moduleMeshes = scene.meshes.filter((mesh) => mesh.name.startsWith("hpmesh."));
-    expect(moduleMeshes).toHaveLength(2);
-    expect(moduleMeshes.every((mesh) => !mesh.isPickable)).toBe(true);
+    expect(moduleMeshes).toHaveLength(0);
 
     rig.dispose();
     expect(mounts.every((node) => node.isDisposed())).toBe(true);
-    expect(moduleMeshes.every((mesh) => mesh.isDisposed())).toBe(true);
     assets.dispose();
     scene.dispose();
+  });
+
+  const styled = (isLocal: boolean, detail = 1) => {
+    const engine = new NullEngine();
+    engines.push(engine);
+    const scene = new Scene(engine);
+    const camera = new FreeCamera("camera", new Vector3(0, 0, -10), scene);
+    scene.activeCamera = camera;
+    const parent = new TransformNode("ship", scene);
+    const hull = MeshBuilder.CreateBox("hull", {}, scene);
+    hull.material = new StandardMaterial("SKIN", scene);
+    const modules = MODULES.map((module) => ({ ...module, render: { model: `{style}/${module.family}.glb` } }));
+    const configs = { get: (_type: string, id: string) => modules.find((module) => module.id === id) } as unknown as ConfigService;
+    const ensureModule = vi.fn(async (_path: string): Promise<ModuleModel> => ({
+      parts: (["base", "head", "far"] as const).map((group) => ({ group, materialName: "SKIN", mesh: MeshBuilder.CreateBox(group, {}, scene) })),
+      pivot: Vector3.Zero(),
+      muzzles: [new Vector3(0, 0, 1)],
+    }));
+    const assets = { ensureModule } as unknown as AssetRegistry;
+    const ship: ShipConfig = { ...SHIP, render: { recipe: "x", moduleStyle: "sleek" } };
+    const juice = { ...DEFAULT_JUICE_SETTINGS, deploy: { ...DEFAULT_JUICE_SETTINGS.deploy, showMeshes: true } };
+    const rig = new ShipSocketRig(scene, configs, assets, ship, parent, ["module.laser", "module.laser"],
+      { enabled: false, budgetMultiplier: 0, maxEmitterCapacity: 0 }, juice, { hull, isLocal, moduleDetail: detail });
+    const drawn = (): string[] => scene.meshes.filter((mesh) => mesh.name.startsWith("hpmesh.") && mesh.isEnabled()).map((mesh) => mesh.name.replace("hpmesh.ship.mount-test.", ""));
+    const module = (hardpointIndex: number, cycleTimer: number) => ({ moduleId: "module.laser", hardpointIndex, state: "active", cycleTimer }) as unknown as ModuleSnapshot;
+    return { rig, camera, ensureModule, drawn, modules: [module(0, 0.1), module(1, 0.4)] };
+  };
+
+  it("dresses its modules in the ship's own style and swaps one in place", async () => {
+    const { rig, ensureModule, drawn } = styled(true);
+    await rig.mountAt(1)!.ready;
+    expect(ensureModule.mock.calls).toEqual([["sleek/laser.glb"], ["sleek/laser.glb"]]);
+    expect(drawn()).toEqual(["left.base", "left.head", "right.base", "right.head"]);
+    expect(await rig.setModule(1, "module.shield")).toBe(true);
+    expect(ensureModule).toHaveBeenLastCalledWith("sleek/shield.glb");
+    expect(await rig.setModule(0, null)).toBe(true);
+    expect(ensureModule).toHaveBeenLastCalledWith("modules/models/sleek/empty.glb");
+    expect(drawn()).toHaveLength(4);
+    rig.dispose();
+    expect(drawn()).toEqual([]);
+  });
+
+  it("draws a remote ship's modules plainer with distance, and the pilot's own always in full", async () => {
+    const remote = styled(false);
+    await remote.rig.mountAt(1)!.ready;
+    const at = (z: number, set = remote): number => {
+      set.camera.position.z = -z;
+      set.camera.computeWorldMatrix();
+      set.rig.updateModules(set.modules);
+      return set.drawn().length;
+    };
+    expect(at(20)).toBe(4);
+    expect(at(60)).toBe(2);
+    expect(remote.drawn()).toEqual(["left.far", "right.far"]);
+    expect(at(400)).toBe(0);
+    expect(at(20)).toBe(4);
+    const plain = styled(false, 0);
+    await plain.rig.mountAt(1)!.ready;
+    expect(at(20, plain)).toBe(2);
+    const own = styled(true);
+    await own.rig.mountAt(1)!.ready;
+    expect(at(400, own)).toBe(4);
+  });
+
+  it("fires from the barrel of the gun that just fired, when two are alike", async () => {
+    const { rig, modules } = styled(true);
+    await rig.mountAt(1)!.ready;
+    rig.updateModules(modules);
+    const from = new Vector3();
+    expect(rig.fireFrom(modules, "module.laser", from)).toBe(true);
+    expect(Vector3.Distance(from, rig.hardpointNode(1)!.getAbsolutePosition())).toBeLessThan(1);
+    expect(rig.fireFrom(modules, "module.laser", from, 0)).toBe(true);
+    expect(Vector3.Distance(from, rig.hardpointNode(0)!.getAbsolutePosition())).toBeLessThan(2);
+    expect(rig.fireFrom(modules, "module.not-fitted", from)).toBe(false);
   });
 });
 

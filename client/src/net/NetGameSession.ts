@@ -122,18 +122,20 @@ export {
 
 interface TimedSnapshot { time: number; snapshot: Snapshot }
 interface PendingToggle { sentAt: number; fromState: string; optimistic: "deploying" | "retracting" }
-/** The three axes of a `flight` order, as the predictor remembers them. */
+/** The steering of a `flight` order, as the predictor remembers it. */
 export interface PredictedFlight {
   throttle: number;
   turn: number;
   /**
-   * Pitch stick, -1..1 (BUBBLE.md §A). On the wire as of T2; the HUD does not
-   * produce it until T3, so it still reads 0 for a human pilot today. Stored
+   * Pitch stick, -1..1 (BUBBLE.md §A). Stored
    * unconditionally (rather than optionally, as the order carries it) because
    * the predictor is a mirror of the sim's HELD state, where an absent axis and
    * a centred stick are the same thing.
    */
   pitchStick: number;
+  /** World direction the pilot points at, in place of the two sticks. */
+  aim?: { x: number; y: number; z: number } | undefined;
+  level?: boolean | undefined;
   boost: boolean;
   /** Echoed for reconciliation even though movement prediction never reads it. */
   fire: boolean;
@@ -867,6 +869,8 @@ export class NetGameSession extends GameSession {
         throttle: order.throttle,
         turn: order.turn,
         pitchStick: order.pitchStick ?? 0,
+        aim: order.aim,
+        level: order.level,
         boost: order.boost,
         fire: order.fire,
       });
@@ -1243,6 +1247,8 @@ export class NetGameSession extends GameSession {
           throttle: held.throttle,
           turn: held.turn,
           pitchStick: held.pitchStick,
+          aim: held.aim,
+          level: held.level,
           // ONE speed multiplier, exactly as the sim composes it
           // (`NavigationSystem`): boost when asked for and granted, times
           // whatever a slowing ray is taking off this hull. The slow is

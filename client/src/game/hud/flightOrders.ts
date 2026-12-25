@@ -1,5 +1,5 @@
 import type { Order } from "@space-arena/shared";
-import type { FlightInputState } from "./flightInput.js";
+import type { Direction, FlightInputState } from "./flightInput.js";
 
 /** Thresholds/timings driving {@link FlightOrderSender} (resolved theme values). */
 export interface FlightOrderPolicy {
@@ -7,6 +7,8 @@ export interface FlightOrderPolicy {
   turnEpsilon: number;
   /** |ΔpitchStick| threshold; resolved from `turnEpsilon` when content omits it. */
   pitchEpsilon: number;
+  /** How far the aim must move (rad) to be worth an order. */
+  aimEpsilon: number;
   heartbeatMs: number;
   /** Hard floor between two sends — the server rate-limit guard. */
   minIntervalMs: number;
@@ -34,9 +36,10 @@ export function fireMinIntervalMs(policy: FlightOrderPolicy): number {
  *  - `|Δturn| > turnEpsilon`, or
  *  - `|ΔpitchStick| > pitchEpsilon` (BUBBLE.md §C — the third axis is treated
  *    exactly like turn: same −1..1 scale, same trailing-send guarantee), or
- *  - the boost flag flipped (edge-triggered, no epsilon), or
- *  - the fire flag flipped (edge-triggered, no epsilon and subject to a small
- *    sub-tick floor derived from the server order budget), or
+ *  - the aim moved more than `aimEpsilon`, appeared or went away, or
+ *  - the boost or level flag flipped (no epsilon), or
+ *  - a weapon trigger went down or up (no epsilon, and a small sub-tick floor
+ *    derived from the server order budget), or
  *  - `heartbeatMs` elapsed while the input keeps drifting inside the epsilons —
  *    which is also the TRAILING send: a slow stick return that never crosses an
  *    epsilon still lands, so the ship can never be left flying a stale state.
@@ -52,12 +55,19 @@ export function fireMinIntervalMs(policy: FlightOrderPolicy): number {
  */
 export class FlightOrderSender {
   /** Last state actually sent — the baseline every epsilon is measured against. */
-  private readonly sent: FlightInputState = { throttle: 0, turn: 0, pitchStick: 0, boost: false, fire: false, triggers: 0 };
+  private readonly sent: FlightInputState = {
+    throttle: 0,
+    turn: 0,
+    pitchStick: 0,
+    aim: null,
+    level: false,
+    boost: false,
+    triggers: 0,
+  };
   /**
    * Weapon bits that have gone DOWN since the last transmitted order.
    *
-   * A tap is now the primary way to shoot (the FIRE button is gone, 2026-08-21),
-   * and a tap shorter than the send interval would otherwise vanish: the sender
+   * A tap shorter than the send interval would otherwise vanish: the sender
    * defers the press, the release arrives, and the order that finally goes out
    * carries a mask of 0 — a shot the player made and the sim never saw. Holding
    * the rising edge here until it has actually been transmitted closes that,
@@ -122,21 +132,22 @@ export class FlightOrderSender {
     const dThrottle = Math.abs(input.throttle - this.sent.throttle);
     const dTurn = Math.abs(input.turn - this.sent.turn);
     const dPitch = Math.abs(input.pitchStick - this.sent.pitchStick);
-    const boostEdge = input.boost !== this.sent.boost;
-    // Any change to EITHER trigger source is a trigger edge: a per-weapon bit
-    // going down has to reach the sim on the same short floor a FIRE press did,
-    // or the first shot of a tap is lost.
-    const fireEdge = input.fire !== this.sent.fire || triggers !== this.sent.triggers;
+    const dAim = aimChange(input.aim, this.sent.aim);
+    const flipped = input.boost !== this.sent.boost || input.level !== this.sent.level;
+    // A trigger edge has to reach the sim on a short floor, or the first shot of a
+    // tap is lost.
+    const fireEdge = triggers !== this.sent.triggers;
     // "Differs at all" is the pending flag: `sent` IS the baseline, so nothing is
     // dropped by the floor below — an order suppressed this frame still differs
     // next frame and goes out then.
-    const differs = this.stale || dThrottle > 0 || dTurn > 0 || dPitch > 0 || boostEdge || fireEdge;
+    const differs = this.stale || dThrottle > 0 || dTurn > 0 || dPitch > 0 || dAim > 0 || flipped || fireEdge;
     const significant =
       this.stale ||
       dThrottle > this.policy.throttleEpsilon ||
       dTurn > this.policy.turnEpsilon ||
       dPitch > this.policy.pitchEpsilon ||
-      boostEdge ||
+      dAim > this.policy.aimEpsilon ||
+      flipped ||
       fireEdge;
 
     // The first order of a match is never delayed: until one arrives the sim has
@@ -167,8 +178,10 @@ export class FlightOrderSender {
     this.sent.throttle = input.throttle;
     this.sent.turn = input.turn;
     this.sent.pitchStick = input.pitchStick;
+    // A copy: the caller moves its own aim about every frame.
+    this.sent.aim = input.aim && { x: input.aim.x, y: input.aim.y, z: input.aim.z };
+    this.sent.level = input.level;
     this.sent.boost = input.boost;
-    this.sent.fire = input.fire;
     this.sent.triggers = triggers;
     this.pendingRise = 0;
     this.stale = false;
@@ -186,9 +199,19 @@ export class FlightOrderSender {
       throttle: input.throttle,
       turn: input.turn,
       pitchStick: input.pitchStick,
+      ...(this.sent.aim && { aim: this.sent.aim }),
+      level: input.level,
       boost: input.boost,
-      fire: input.fire,
+      // "Everything at once" is for bots: a pilot's weapons are named in the mask.
+      fire: false,
       triggers,
     });
   }
+}
+
+/** How far apart two aims are, in radians; an aim that came or went is as far as it gets. */
+function aimChange(a: Direction | null, b: Direction | null): number {
+  if (!a || !b) return a === b ? 0 : Infinity;
+  // The chord: the same as the angle at this size, and exactly 0 for the same aim.
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }

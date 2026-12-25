@@ -1,5 +1,6 @@
 import {
   advanceAttitude,
+  clamp,
   facingVec,
   headingOf,
   pitchOf,
@@ -42,6 +43,27 @@ export interface UpVec {
 /** A full orientation: the legacy heading/pitch spelling plus the persisted up axis. */
 export interface FrameAttitude extends Attitude {
   up: UpVec;
+}
+
+/** A direction as the pilot has it: across (the way a positive turn goes), above and ahead. */
+export interface ShipAxes {
+  across: number;
+  above: number;
+  ahead: number;
+}
+
+/** Write world direction `dir` into `out`, in the axes of a ship with attitude `s`. */
+export function toShipAxes(s: Readonly<FrameAttitude>, dir: Readonly<UpVec>, out: ShipAxes): ShipAxes {
+  const cp = Math.cos(s.pitch);
+  const nx = cp * Math.cos(s.heading);
+  const ny = Math.sin(s.pitch);
+  const nz = cp * Math.sin(s.heading);
+  const { up } = s;
+  // W = N × U
+  out.across = dir.x * (ny * up.z - nz * up.y) + dir.y * (nz * up.x - nx * up.z) + dir.z * (nx * up.y - ny * up.x);
+  out.above = dir.x * up.x + dir.y * up.y + dir.z * up.z;
+  out.ahead = dir.x * nx + dir.y * ny + dir.z * nz;
+  return out;
 }
 
 /** Threshold below which a cross/normalization is treated as degenerate. */
@@ -159,9 +181,7 @@ export function orthonormalizeUp(heading: number, pitch: number, up: UpVec): UpV
  * Level flight is bit-identical to the old model: with `U = (0, 1, 0)` the yaw
  * expressions collapse to exactly the arithmetic `advanceAttitude` ran.
  *
- * Both integrators — `flightStep` and `NavigationSystem` — call THIS, so the
- * sim and the client predictor cannot drift apart. Allocation-free; callers
- * pass a reusable `out`.
+ * Allocation-free; callers pass a reusable `out`.
  */
 export function advanceFrame(
   heading: number,
@@ -240,6 +260,40 @@ export function advanceFrame(
   out.up.z = uz;
   spellAttitude(nx, ny, nz, out.up, out);
   return out;
+}
+
+/** How fast a ship rolls itself level (rad/s), and the time the last of it eases over. */
+const LEVEL_RATE = 2.2;
+const LEVEL_SETTLE_SEC = 0.35;
+
+/**
+ * Roll the frame toward upright about its own nose, in place, for `dt` seconds.
+ *
+ * Turning while nose-up or nose-down tilts the horizon a little every time, and
+ * after a minute of fighting the ground is anywhere. This is the only roll the sim
+ * applies, and only for pilots who ask for it. It fades out toward vertical, where
+ * "upright" has no meaning.
+ */
+export function levelFrame(f: FrameAttitude, dt: number): void {
+  const cp = Math.cos(f.pitch);
+  const nx = cp * Math.cos(f.heading);
+  const ny = Math.sin(f.pitch);
+  const nz = cp * Math.sin(f.heading);
+  const { up } = f;
+  const wx = ny * up.z - nz * up.y;
+  const wy = nz * up.x - nx * up.z;
+  const wz = nx * up.y - ny * up.x;
+  // 1 in level flight, 0 pointing straight up or down.
+  const flat = Math.sqrt(wy * wy + up.y * up.y);
+  if (wy === 0 && up.y >= 0) return;
+  const most = LEVEL_RATE * flat * dt;
+  const roll = clamp((Math.atan2(wy, up.y) * dt) / LEVEL_SETTLE_SEC, -most, most);
+  const c = Math.cos(roll);
+  const s = Math.sin(roll);
+  up.x = up.x * c + wx * s;
+  up.y = up.y * c + wy * s;
+  up.z = up.z * c + wz * s;
+  spellAttitude(nx, ny, nz, up, f);
 }
 
 /**

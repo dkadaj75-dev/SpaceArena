@@ -69,9 +69,9 @@ export const REFERENCE_PATHS: Partial<Record<ConfigType, Record<string, ConfigTy
     target: ["ship", "module"],
   },
   theme: {
-    "hud.flight.fire.blockedNotification": "notification",
-    "hud.portrait.flight.fire.blockedNotification": "notification",
-    "hud.landscape.flight.fire.blockedNotification": "notification",
+    "hud.flight.reticle.blockedNotification": "notification",
+    "hud.portrait.flight.reticle.blockedNotification": "notification",
+    "hud.landscape.flight.reticle.blockedNotification": "notification",
     "juice.explosions.default": "effect",
     "juice.explosions.asteroid": "effect",
   },

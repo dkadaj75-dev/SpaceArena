@@ -1,198 +1,142 @@
-import type { ModuleConfig } from "@space-arena/shared";
+import type { ModuleConfig, ModuleFamily } from "@space-arena/shared";
 import type { HangarStatPanel } from "./hangarStats.js";
-import { buildOverlayModel, type HangarGaugeKey, type HangarGaugeTrend } from "./hangarOverlayModel.js";
+import { moduleStats, type ModuleStat } from "./moduleSummary.js";
 
 /**
- * The LOADOUT DECK's view model (owner 2026-08-22) — everything the redesigned
- * Hangar panel needs that is arithmetic or string work rather than DOM.
- *
- * The screen is a 3D viewer on the left and a deck of slot TILES on the right;
- * tapping a tile bursts a radial of the modules that socket accepts over the
- * ship. Each piece of that has a pure function here, so the interesting parts
- * (the fan geometry, the two-letter codes, the before/after readout, the power
- * pips) are testable without a DOM, a Babylon scene or a network.
+ * The hangar panel's words, order and arithmetic, without any DOM.
  *
  * Nothing here resolves stats: the compare rows are built from two
- * {@link HangarStatPanel}s the caller has already had `computeStatPanel`
- * resolve, so a preview and the fit it is compared against always come out of
- * the same resolver the sim uses.
+ * {@link HangarStatPanel}s, so a preview and the fit it is compared against
+ * always come out of the same resolver the sim uses.
  */
 
-// --- module codes -----------------------------------------------------------
+// --- names ------------------------------------------------------------------
 
-/**
- * Tokens that identify a module's TIER rather than what it is. Dropped before a
- * code is derived, so "Pulse Laser Mk I" and "Pulse Laser Mk III" both read as
- * the same weapon — the tile and the radial item print the full name beside the
- * code, which is what separates the marks.
- */
-const TIER_TOKEN = /^(?:mk|mark|purity|engineered|[ivx]+|\d+)$/i;
+/** What each inside bay is called: short enough for a 46px tile. */
+const BAY_NAMES: Readonly<Record<string, string>> = {
+  engine: "Engine",
+  generator: "Power",
+  hull: "Armour",
+  countermeasure: "Decoys",
+  sensors: "Sensors",
+  auxiliary: "Extra",
+};
 
-/**
- * The two-letter code a module is known by on the deck (spec: "module identities
- * use 2-letter mono codes"; no icon assets required).
- *
- * DERIVED, never authored: content ships no short code and the HUD's glyph set
- * (`hud/moduleIcons.ts`) answers a different question — it draws a FAMILY, so
- * every laser resolves to one picture and the deck needs the module. The rule is
- * the initials of the first two significant words, or the first two letters of a
- * one-word name; it is stable for a given name, which is what matters when the
- * same code has to mean the same module across tiles, radial items and tests.
- */
-export function moduleCode(cfg: Pick<ModuleConfig, "id" | "name"> | undefined): string {
-  if (!cfg) return "--";
-  const words = (cfg.name ?? "").split(/[^A-Za-z0-9]+/).filter((w) => w.length > 0 && !TIER_TOKEN.test(w));
-  if (words.length >= 2) return (words[0]![0]! + words[1]![0]!).toUpperCase();
-  if (words.length === 1 && words[0]!.length >= 2) return words[0]!.slice(0, 2).toUpperCase();
-  // A name that is nothing but tier tokens (or empty) still has to read as
-  // something: the id's last segment is the only other stable handle.
-  const tail = cfg.id.split(/[.\-_]/).filter((s) => s.length > 0).pop() ?? "?";
-  return tail.slice(0, 2).toUpperCase().padEnd(2, "-");
+/** A socket id as a place on the ship: `hp-wing-l` → "Left wing", `in-engine` → "Engine". */
+export function slotName(socketId: string): string {
+  const [bay, ...words] = socketId.split("-");
+  if (bay === "in") return BAY_NAMES[words[0] ?? ""] ?? capitalised(words.join(" "));
+  if (bay !== "hp") return socketId;
+  const side = { l: "left ", r: "right " }[words.at(-1) ?? ""];
+  return capitalised(side ? side + words.slice(0, -1).join(" ") : words.join(" "));
 }
 
-// --- module lines (the radial's first level) --------------------------------
-
-/**
- * Tier SUFFIXES the content overhaul settled on: `-mk1..mk4` for weapons and
- * systems, `-p1..p4` for the alloy purities, `-eng1..eng4` for the engineered
- * engine and generator ladders.
- *
- * Parsed off the ID rather than read from a field because there is no field:
- * `ModuleConfig` carries `family` (laser / kinetic / hull …) and `level`, and
- * nothing that says "these four entries are the same weapon, four marks apart"
- * — `shopModel.moduleGroups` groups by the coarse family for the same reason.
- * The id is the only place the relationship is recorded, and it is recorded
- * consistently; a module with no tier suffix is simply a line of one.
- */
-const TIER_SUFFIX = /-(?:mk|mark|p|eng)\d+$/i;
-
-/** The id every tier of one module line shares — `module.laser-mk3` → `module.laser`. */
-export function moduleLineKey(cfg: Pick<ModuleConfig, "id">): string {
-  return cfg.id.replace(TIER_SUFFIX, "");
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** The line's name: the module's own, with its tier words taken off the end. */
-export function moduleLineName(cfg: Pick<ModuleConfig, "id" | "name">): string {
-  const words = (cfg.name ?? "").split(/\s+/).filter((w) => w.length > 0);
-  // A name that is NOTHING but tier words has no line name to find, so it keeps
-  // its own rather than being stripped to a fragment of itself.
-  while (words.length > 0 && TIER_TOKEN.test(words[words.length - 1]!)) words.pop();
-  const name = words.join(" ").trim();
-  return name.length > 0 ? name : (cfg.name ?? cfg.id);
+// --- the choice of modules --------------------------------------------------
+
+/** Guns first, then what keeps the ship alive, then what helps the others. */
+const FAMILY_ORDER: readonly ModuleFamily[] = ["laser", "kinetic", "missile", "shield", "disruptor", "repair"];
+
+/**
+ * What one socket can take, split into what the pilot has and what they do not:
+ * the first is what can be fitted now, the second what there is to look forward to.
+ */
+export function moduleChoices(
+  modules: readonly ModuleConfig[],
+  accepts: readonly ModuleFamily[],
+  usable: (module: ModuleConfig) => boolean,
+): { owned: ModuleConfig[]; locked: ModuleConfig[] } {
+  const rank = (module: ModuleConfig): number => {
+    const at = FAMILY_ORDER.indexOf(module.family);
+    return at < 0 ? FAMILY_ORDER.length : at;
+  };
+  // Within a family, the ladder a pilot climbs: from what they start with to what they save for.
+  const fits = modules
+    .filter((module) => accepts.includes(module.family))
+    .sort((a, b) => rank(a) - rank(b) || a.price - b.price || (a.name ?? a.id).localeCompare(b.name ?? b.id));
+  return { owned: fits.filter(usable), locked: fits.filter((module) => !usable(module)) };
 }
 
 /**
- * The slot label under a tile, from the socket id — `hp-nose-l` → `HP-NOSE L`,
- * `in-engine` → `ENGINE`.
- *
- * The spec's `HP-NOSE` / `ENGINE` labels are representative; these are the real
- * socket ids the hulls author, uppercased and with the internal bays' `in-`
- * prefix dropped (the section heading above them already says CORE / INTERNAL,
- * so repeating it on every tile would be noise).
+ * A module's numbers as THIS hull delivers them: a ship built around lasers gets
+ * several times out of one what another ship does, and that is what the pilot is
+ * choosing on. `alone` is the hull with nothing but this module fitted.
  */
-export function slotLabel(socketId: string): string {
-  if (socketId.startsWith("in-")) return socketId.slice(3).replace(/-/g, " ").toUpperCase();
-  if (socketId.startsWith("hp-")) return `HP-${socketId.slice(3).replace(/-/g, " ")}`.toUpperCase();
-  return socketId.replace(/-/g, " ").toUpperCase();
+export function statsOnShip(module: ModuleConfig, alone: HangarStatPanel): ModuleStat[] {
+  const stats = moduleStats(module).map((stat) => (stat.label === "DPS" ? { ...stat, value: read(alone.dps) } : stat));
+  if (!module.mitigation) return stats;
+  // What a shield holds is what it can stop, so it leads.
+  return [{ label: "Shield", value: read(alone.shield) }, ...stats.filter((stat) => stat.label !== "Tank")];
 }
 
-/*
- * A note on AVAILABILITY (owner 2026-08-22). Ownership in this game is BINARY:
- * `OwnershipStore` holds a set of unlocked module ids and there are no
- * quantities anywhere in it, so the radial has no count to print and its
- * "unavailable" state means UNLOCKED-NO, never "you have run out". Whether one
- * unlocked module may sit in two sockets at once is the fitting validation's
- * question, not this file's — and today it says yes (the brawler's stock fit
- * carries the same generator twice).
- */
+/** The one number a module is chosen on; its power and its tank are what it costs, not what it does. */
+export function mainFigure(stats: readonly ModuleStat[]): string {
+  const main = stats.find((stat) => stat.label !== "Power" && stat.label !== "Tank");
+  return main ? `${main.label} ${main.value}` : "Standard";
+}
 
-// --- before / after compare -------------------------------------------------
+// --- before / after -----------------------------------------------------------
 
-export interface DeckCompareRow {
-  key: HangarGaugeKey;
-  /** Caption, e.g. `INTEGRITY`. */
+export interface FitFigure {
+  key: "hull" | "shield" | "speed" | "dps" | "power";
   label: string;
-  /** The reading for the fit as it stands. */
+  /** The reading before. */
   value: string;
-  /** The reading the candidate would produce, or null when nothing is previewed. */
-  projected: string | null;
-  /**
-   * `▲` / `▼`, or null when there is no change to point at — the DIRECTION of
-   * the move, for a reader that wants to draw it as one. The deck's own box no
-   * longer prints it: `DPS 3.2 ▲ 117.2` was read as a signed delta rather than
-   * as a projection (playtest 2026-08-23 §36), so the screen writes
-   * `3.2 → 117.2` and leaves the direction to the trend colour.
-   */
-  arrow: string | null;
-  trend: HangarGaugeTrend;
-  /** The projected fit is in the danger band (power past the rail). */
+  /** Where it lands, or null when it does not change. */
+  after: string | null;
+  trend: "none" | "better" | "worse";
+  /** The fit asks for more power than the ship has. */
   warn: boolean;
+  /** How full its bar is, 0..1, before and after. */
+  fraction: number;
+  afterFraction: number;
 }
 
-/**
- * The four rows of the SHIP SPECS — BEFORE / AFTER box, in the spec's order.
- *
- * Built on {@link buildOverlayModel} rather than beside it: that module already
- * owns which way a change counts as an improvement and when a gauge turns
- * dangerous, and having two answers to those questions on one screen is exactly
- * the bug this avoids. Only the labels and the row set are the deck's.
- */
-const COMPARE_LABELS: ReadonlyMap<HangarGaugeKey, string> = new Map([
-  ["hull", "INTEGRITY"],
-  ["speed", "SPEED"],
-  ["dps", "DPS"],
-  ["power", "POWER"],
-]);
+/** The figures where more is better, each with the value that fills its bar on a strong ship. */
+const GAINS = [
+  { key: "hull", label: "HULL", full: 350, of: (p: HangarStatPanel) => p.hullMax },
+  { key: "shield", label: "SHIELD", full: 400, of: (p: HangarStatPanel) => p.shield },
+  { key: "speed", label: "SPEED", full: 45, of: (p: HangarStatPanel) => p.nominalSpeed },
+  { key: "dps", label: "DPS", full: 250, of: (p: HangarStatPanel) => p.dps },
+] as const;
 
-export function deckCompareRows(base: HangarStatPanel, ghost: HangarStatPanel | null): DeckCompareRow[] {
-  const model = buildOverlayModel(base, ghost);
-  const byKey = new Map(model.gauges.map((g) => [g.key, g]));
-  const rows: DeckCompareRow[] = [];
-  for (const [key, label] of COMPARE_LABELS) {
-    const gauge = byKey.get(key);
-    if (!gauge) continue;
-    // A change too small to survive the reading's own rounding is not a change
-    // the pilot can see: quoting "5 / 10 ▲ 5 / 10" reads as a bug, not a
-    // preview. The gauge still knows the delta is there; the box stays quiet.
-    const changed = gauge.delta !== null && gauge.ghostValueText !== gauge.valueText;
-    rows.push({
+const read = (value: number): string => String(value < 100 ? Math.round(value * 10) / 10 : Math.round(value));
+const share = (value: number, full: number): number => Math.min(1, Math.max(0, value / full));
+
+/** The figures a fit is judged on, as they are and as they would become. */
+export function fitFigures(before: HangarStatPanel, after: HangarStatPanel | null): FitFigure[] {
+  const gains = GAINS.map(({ key, label, full, of }): FitFigure => {
+    const from = of(before);
+    const to = of(after ?? before);
+    // A change lost in rounding ("27 → 27") reads as a mistake.
+    const changed = read(to) !== read(from);
+    return {
       key,
       label,
-      value: gauge.valueText,
-      projected: changed ? gauge.ghostValueText : null,
-      arrow: changed ? (gauge.delta! > 0 ? "▲" : "▼") : null,
-      // POWER is reported NEUTRAL unless it would break the rail (spec): drawing
-      // more is the price of every module, not a regression by itself.
-      trend: key === "power" ? "none" : gauge.trend,
-      warn: gauge.ghostWarn,
-    });
-  }
-  return rows;
-}
-
-// --- power pips -------------------------------------------------------------
-
-export type DeckPipState = "filled" | "over" | "empty";
-
-export interface DeckPower {
-  used: number;
-  capacity: number;
-  /** One pip per point of capacity; a fit past the rail turns every filled pip red. */
-  pips: DeckPipState[];
-  /** `used / cap`, already rounded for display. */
-  text: string;
-  over: boolean;
-}
-
-/** Cap on how many pips are drawn — a pathological hull must not print a mile of them. */
-const MAX_PIPS = 40;
-
-export function deckPower(panel: HangarStatPanel): DeckPower {
-  const used = Math.round(panel.powerDrawTotal);
-  const capacity = Math.max(0, Math.round(panel.powerCapacity));
-  const over = used > capacity;
-  const count = Math.min(MAX_PIPS, capacity);
-  const pips: DeckPipState[] = [];
-  for (let i = 0; i < count; i++) pips.push(i < used ? (over ? "over" : "filled") : "empty");
-  return { used, capacity, pips, text: `${used} / ${capacity}`, over };
+      value: read(from),
+      after: changed ? read(to) : null,
+      trend: !changed ? "none" : to > from ? "better" : "worse",
+      warn: false,
+      // A bar is never clipped: what goes past its end stretches the scale instead.
+      fraction: share(from, Math.max(full, from, to)),
+      afterFraction: share(to, Math.max(full, from, to)),
+    };
+  });
+  const now = after ?? before;
+  const [used, uses] = [Math.round(before.powerDrawTotal), Math.round(now.powerDrawTotal)];
+  const supply = Math.round(now.powerCapacity);
+  return [...gains, {
+    key: "power",
+    label: "POWER",
+    value: uses === used ? `${used} / ${supply}` : String(used),
+    after: uses === used ? null : `${uses} / ${supply}`,
+    // Drawing more power is the price of every module, not a loss by itself.
+    trend: "none",
+    warn: now.powerOverSubscribed,
+    fraction: share(used, supply),
+    afterFraction: share(uses, supply),
+  }];
 }

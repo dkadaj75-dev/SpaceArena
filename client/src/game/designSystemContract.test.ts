@@ -110,14 +110,12 @@ const COMPOSED_AT_RUNTIME: ReadonlyMap<string, string> = new Map([
   // followed by `${variant ? ` hud-results-btn--${variant}` : ""}`. Callers pass "primary" or "".
   ["hud-button--primary", "game/hud/ResultsOverlay.ts button()"],
   ["hud-results-btn--primary", "game/hud/ResultsOverlay.ts button()"],
-  // hud/ModuleButtons.ts: classList.add(`state-${m.state}`) over the six-value
-  // ModuleState union in shared/src/sim/components.ts. Three of the six also occur
-  // literally, but only inside ModuleButtons.test.ts — a fixture is not an application.
-  ["state-retracted", "game/hud/ModuleButtons.ts (ModuleState)"],
-  ["state-deploying", "game/hud/ModuleButtons.ts (ModuleState)"],
-  ["state-active", "game/hud/ModuleButtons.ts (ModuleState)"],
-  ["state-retracting", "game/hud/ModuleButtons.ts (ModuleState)"],
-  ["state-reloading", "game/hud/ModuleButtons.ts (ModuleState)"],
+  // hud/FlightButtons.ts: flag(`state-${state}`) over the ModuleState union in
+  // shared/src/sim/components.ts. "Retracted" is how a button looks anyway.
+  ["state-deploying", "game/hud/FlightButtons.ts (ModuleState)"],
+  ["state-active", "game/hud/FlightButtons.ts (ModuleState)"],
+  ["state-retracting", "game/hud/FlightButtons.ts (ModuleState)"],
+  ["state-reloading", "game/hud/FlightButtons.ts (ModuleState)"],
 ]);
 
 /** The namespaced class selectors a stylesheet ships, taken from its selector text. */

@@ -7,7 +7,7 @@ import type {
   RenderRecipe,
   ShipConfig,
 } from "@space-arena/shared";
-import { playerShips } from "@space-arena/shared";
+import { hardpointsOf, moduleModelPath, playerShips } from "@space-arena/shared";
 import type { AssetRegistry } from "./AssetRegistry.js";
 
 /**
@@ -186,12 +186,14 @@ async function preloadShipHull(assets: AssetRegistry, ship: ShipConfig, lodBias 
   if (master) await assets.applyModelLods(master, lods, lodBias);
 }
 
-/** Every authored hardpoint/module model that can be mounted on a match ship. */
-export function moduleModelRenders(configs: ConfigService): RenderRecipe[] {
-  return configs
-    .getAll<ModuleConfig>("module")
-    .map((module) => module.render)
-    .filter((render): render is RenderRecipe => typeof render?.model === "string");
+/** The models of the modules this hull carries out of the yard; anything else a pilot fitted loads with their ship. */
+export function stockModulePaths(configs: ConfigService, ship: ShipConfig): string[] {
+  if (!ship.render.moduleStyle) return [];
+  const paths = hardpointsOf(ship).map((socket, i) => {
+    const id = ship.defaultFitting[i];
+    return moduleModelPath(ship, socket.kind, id ? configs.get<ModuleConfig>("module", id) : null);
+  });
+  return [...new Set(paths)].filter((path): path is string => path !== null);
 }
 
 /**
@@ -278,10 +280,9 @@ export function preloadMatchModels(
       shipId: null,
       run: () => assets.ensureRockSurfaces([textureSet]),
     })),
-    ...moduleModelRenders(configs).map((render) => ({
-      shipId: null,
-      run: () => assets.ensureModel(render),
-    })),
+    ...shipConfigsWithModels(configs, shipIds).flatMap((ship) =>
+      stockModulePaths(configs, ship).map((path) => ({ shipId: ship.id, run: () => assets.ensureModule(path) })),
+    ),
   ];
 
   let loaded = 0;

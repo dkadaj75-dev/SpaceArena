@@ -1,28 +1,35 @@
 import {
+  AIM_SETTLE_SEC,
   createLogger,
+  facingVec,
+  interpolateFrame,
   resolveShipStats,
+  tankReady,
   type ConfigService,
   type EntityId,
+  type FrameAttitude,
   type ModuleConfig,
   type ModuleSnapshot,
   type RepairGateSnapshot,
   type ShipConfig,
   type ShipSnapshot,
+  type SimEvent,
   type Snapshot,
   type TuningConfig,
 } from "@space-arena/shared";
+import { TURN_SIGN_FOR_SCREEN_RIGHT } from "../chaseCamera.js";
 import type { GameSession } from "../GameSession.js";
 import { findShip } from "../snapshotLookup.js";
-import { VirtualJoystick } from "./VirtualJoystick.js";
-import { ThrottleStrip } from "./ThrottleStrip.js";
-import { BoostButton, type BoostButtonState } from "./BoostButton.js";
-import { isBoostModule, resolveHudSlotCounts, type HudSlotCounts } from "./ModuleButtons.js";
-import { JettisonButton, type JettisonButtonState } from "./JettisonButton.js";
-import { CanvasFireInput } from "./CanvasFireInput.js";
+import { AimHelp } from "./AimHelp.js";
+import { Cruise } from "./Cruise.js";
+import { FlightButtons } from "./FlightButtons.js";
+import { FlightMarks } from "./FlightMarks.js";
 import { LockReticle } from "./LockReticle.js";
 import { EnemyArrows } from "./EnemyArrows.js";
+import { MouseAim, type CameraAxes } from "./MouseAim.js";
 import { SpeedReadout } from "./SpeedReadout.js";
-import { RelativeSteerInput } from "./RelativeSteerInput.js";
+import { SteerStick } from "./SteerStick.js";
+import { inputMode, type InputMode } from "./inputMode.js";
 import {
   FLIGHT_ORDER_BUDGET_SHARE,
   orderMinIntervalMs,
@@ -31,45 +38,34 @@ import {
   type FlightHudLayout,
   type ProjectedPoint,
 } from "./flightHudLayout.js";
-import {
-  flightKeyOf,
-  keyAxesFrom,
-  rampThrottle,
-  type FlightInputState,
-} from "./flightInput.js";
+import { clamp, dot, flightKeyOf, keyHeld, numberKeyOf, type Direction, type FlightInputState } from "./flightInput.js";
 import { FlightOrderSender, type FlightOrderPolicy } from "./flightOrders.js";
 
 const log = createLogger("FlightControls");
 const DEFAULT_MAX_ORDERS_PER_SEC = 20;
-/** The space bar, as {@link flightKeyOf} spells it. */
-const FIRE_KEY = " ";
-
-/** Pushed at the BOOST control by a fitting that has no boost module. */
-const NO_BOOST_FITTED: BoostButtonState = {
-  hardpointIndex: null,
-  active: false,
-  energy: 0,
-  energyCapacity: 0,
-  blocked: false,
-};
-const NO_JETTISON_FITTED: JettisonButtonState = { fitted: false, cooldownSec: 0, cooldownTotalSec: 0 };
 
 /**
- * Array index of the first fitted boost module, or -1 when this fitting has none.
- *
- * Shares {@link isBoostModule} with the slot counts on purpose: "is this the
- * afterburner" is asked once here, to decide whether the control exists, and
- * again there, to decide which slot it takes. Two different answers put BOOST on
- * top of JETTISON (see the note on that predicate).
+ * How far ahead of the ship (world units) the nose and aim marks are drawn: about the
+ * range she fights at, so a shot lands where the cross is.
  */
+const MARK_DISTANCE = 120;
+
+/** Turned back by the edge of the arena, she flies on the way it sent her for at least this long. */
+const BOUNCE_MS = 400;
+/** Skimming along the edge she touches it again and again: that long, the pilot steers between two bounces. */
+const NEXT_BOUNCE_MS = 1000;
+/** Cosine between the nose and the view once the camera has come round behind her again. */
+const VIEW_SETTLED = 0.86;
+
+/** An afterburner order needs a moment to show up in the snapshot; asking again meanwhile would undo it. */
+const BOOST_ANSWER_MS = 250;
+
+/** Array index of the first fitted module with an afterburner, or -1. */
 export function firstBoostModuleIndex(
   configs: Pick<ConfigService, "get">,
   modules: readonly ModuleSnapshot[],
 ): number {
-  for (let i = 0; i < modules.length; i++) {
-    if (isBoostModule(configs.get<ModuleConfig>("module", modules[i]!.moduleId))) return i;
-  }
-  return -1;
+  return modules.findIndex((m) => configs.get<ModuleConfig>("module", m.moduleId)?.boost !== undefined);
 }
 
 /**
@@ -106,7 +102,7 @@ export function nearestRepairGate(gates: readonly RepairGateSnapshot[], ship: Pi
  * never imports Babylon (and so every widget below stays testable in jsdom).
  */
 export interface FlightHudBinding {
-  /** Live game canvas; desktop RMB steering must begin on it. */
+  /** Live game canvas: where a click takes the mouse and a thumb steers. */
   inputSurface: HTMLElement;
   /**
    * World position → CSS px inside the HUD root, written into `out`. Returns
@@ -121,81 +117,100 @@ export interface FlightHudBinding {
   project(x: number, y: number, z: number, out: ProjectedPoint): boolean;
   /** Fill `out` with the live chase-camera geometry. Called once per frame — must not allocate. */
   cameraView(out: CameraView): void;
+  /** Fill `out` with where the camera looks. Same rule. */
+  cameraAxes(out: CameraAxes): void;
+}
+
+/** The player's own control settings. */
+export interface ControlSettings {
+  invertPitch: boolean;
+  mouseSensitivity: number;
+  touchSensitivity: number;
+  /** Pushing a stick or a key, she steadies herself on a target (see {@link AimHelp}). */
+  aimHelp: boolean;
+  /** On a touch screen the guns fire while a target is locked. */
+  autoFire: boolean;
+  /** She rolls back upright by herself. */
+  keepLevel: boolean;
 }
 
 /**
- * The flight HUD: relative steering + reusable joystick, throttle, reticle,
- * enemy arrows, desktop keys, and the `flight` order sender.
+ * Flying the ship: reads the mouse, the thumbs and the keys, turns them into `flight`
+ * orders, and draws the lock reticle, the arrows and the marks.
  *
- * It owns the *aggregation*, not the feel: every threshold, dimension and curve
- * arrives through the resolved {@link FlightHudLayout}, and the pure mapping
- * math lives in `flightInput.ts` / `flightHudLayout.ts` so the sign conventions
- * and the debounce are unit-testable without a DOM.
+ * ## The rules of it
  *
- * Input precedence is "whatever the player is touching wins": a held stick beats
- * the keys, and a dragged throttle lever ignores the W/S ramp. Nothing here
- * decides what is locked or how fast the ship turns — the sim owns that.
+ *  - **She flies forward by herself** from the moment the pilot takes the controls.
+ *    There is no throttle to mind: hold BOOST to go faster, hold BRAKE to stop, and
+ *    through a hard turn she eases off by herself ({@link Cruise}).
+ *  - **Point where you want to go.** With a mouse the ship turns to the mark you move.
+ *    With a thumb, the stick turns her as hard as you push it. Keys do the same.
+ *  - Until the pilot has the controls she waits. With a mouse that is also what
+ *    Escape does: it hands the cursor back, and the ship stops.
+ *
+ * It owns the aggregation, not the feel: thresholds and dimensions come through the
+ * resolved {@link FlightHudLayout}, and what is locked or how fast the ship turns is
+ * the sim's business.
  */
 export class FlightControls {
   private readonly container: HTMLDivElement;
-  private readonly joystick: VirtualJoystick;
-  private readonly relativeSteer: RelativeSteerInput;
-  private readonly throttleStrip: ThrottleStrip;
-  private readonly boostButton: BoostButton;
-  private readonly jettisonButton: JettisonButton;
-  private readonly canvasFire: CanvasFireInput;
+  private readonly mouse: MouseAim;
+  private readonly stick: SteerStick;
+  private readonly buttons: FlightButtons;
+  private readonly marks: FlightMarks;
   private readonly reticle: LockReticle;
   private readonly enemyArrows: EnemyArrows;
   private readonly speedReadout: SpeedReadout;
   private readonly sender: FlightOrderSender;
+  private readonly aimHelp = new AimHelp();
+  private readonly cruise = new Cruise();
 
   private layout: FlightHudLayout;
-  private enabled = true;
-  /**
-   * The left-cluster ASSIGNMENT the BOOST/JETTISON placement was last resolved
-   * for — count plus both slot indices, not the count alone. A refit can keep
-   * the total while moving which control owns which circle, and a cache that
-   * only watched the total would leave one of them on a stale (or its default)
-   * slot. `""` means "not resolved yet".
-   */
-  private utilitySlotKey = "";
-  /**
-   * The last resolved left-cluster assignment, replayed by {@link applyLayout}.
-   *
-   * A re-layout (rotation, URL-bar resize, theme hot-reload) used to hand BOOST
-   * and JETTISON their CONSTRUCTOR default — slot 01 of a one-slot cluster,
-   * which on any hull carrying a deployable is the shield's circle — and rely on
-   * the next live frame to put them back. Between those two moments both
-   * controls sat on top of the shield, and while the match was not live (dead,
-   * results, paused) there was no next live frame to correct it. Re-applying
-   * what the fitting already resolved keeps every circle stable across a resize.
-   */
-  private utilitySlots: HudSlotCounts | null = null;
-  /** Keys currently held, normalized by {@link flightKeyOf}. */
-  private readonly heldKeys = new Set<string>();
-  /** True while the sim is flying the player's ship out of its bay. */
-  private launchLocked = false;
-  /** Where the lever stood when the launch took over, to tell a touched one from an idle one. */
-  private leverAtLaunch = 0;
-  /** The throttle the launch run is flying on, which the pilot inherits. */
-  private launchThrottle = 0;
+  private mode: InputMode = inputMode();
+  private settings: ControlSettings = {
+    invertPitch: false,
+    mouseSensitivity: 1,
+    touchSensitivity: 1,
+    aimHelp: true,
+    autoFire: true,
+    keepLevel: true,
+  };
+  private enabled = false;
+  /** Keys down, by `KeyboardEvent.code`. */
+  private readonly keysDown = new Set<string>();
+  /** A finger has been on the controls this match. */
+  private touched = false;
+  private launching = false;
+  /** She points another way than the pilot left her, and the view is still coming round. */
+  private thrown = false;
+  private bouncedAt = -Infinity;
+  private seekersPulled = false;
+  /** The afterburner has been lit since the pilot's last press, and has gone out again by itself. */
+  private boostLit = false;
+  private boostSpent = false;
+  private boostAskedAt = -Infinity;
 
   // Per-frame scratch — this runs every render frame, so nothing here allocates.
   private readonly input: FlightInputState = {
     throttle: 0,
     turn: 0,
     pitchStick: 0,
+    aim: null,
+    level: true,
     boost: false,
-    fire: false,
     triggers: 0,
   };
-  private fireWasHeld = false;
-  /** First fitted boost-family module, used by the Shift convenience toggle. */
-  private boostHardpointIndex: number | null = null;
-  /** Replicated active state of that fitted boost module. */
-  private boostActive = false;
   private readonly view: CameraView = { fovRad: 0.8, betaRad: Math.PI / 2 };
+  private readonly camera: CameraAxes = {
+    right: { x: 0, y: 0, z: 1 },
+    up: { x: 0, y: 1, z: 0 },
+    forward: { x: 1, y: 0, z: 0 },
+    tanX: 1,
+    tanY: 1,
+  };
   private readonly projected: ProjectedPoint = { x: 0, y: 0, behind: false };
+  private readonly frame: FrameAttitude = { heading: 0, pitch: 0, up: { x: 0, y: 1, z: 0 } };
+  private readonly nose: Direction = { x: 1, y: 0, z: 0 };
 
   // Reticle geometry is recomputed only when one of its inputs moves (see
   // `updateZone`). Compared field by field rather than through a composite key:
@@ -205,86 +220,36 @@ export class FlightControls {
   private zoneBeta = Number.NaN;
   private zoneWidth = Number.NaN;
   private zoneHeight = Number.NaN;
-  /** Resolved `sensors.coneDeg`, cached against the fit that produced it. */
-  private coneDeg = 0;
-  private coneShipId: string | null = null;
-  private coneModuleCount = -1;
-
-  private readonly onKeyDown = (ev: KeyboardEvent): void => {
-    if (ev.repeat || isTextEntry(ev.target)) return;
-    const key = flightKeyOf(ev.key);
-    if (!key) return;
-    if (!this.enabled) {
-      // Through "3-2-1" and the respawn wait. Remembered, so a throttle key held
-      // into GO bites on GO instead of needing a second press; nothing sends an
-      // order until then. Never the trigger: a pilot does not spawn shooting.
-      if (key !== FIRE_KEY) this.heldKeys.add(key);
-      return;
-    }
-    this.heldKeys.add(key);
-    if (key === "shift" && this.boostHardpointIndex !== null) {
-      this.toggleBoost(this.boostHardpointIndex);
-    }
-    // Arrows scroll the page (and W/S can trigger browser quick-find); a flight
-    // control that also scrolls the document is not a flight control.
-    ev.preventDefault();
-  };
-
-  private readonly onKeyUp = (ev: KeyboardEvent): void => {
-    const key = flightKeyOf(ev.key);
-    if (key) this.heldKeys.delete(key);
-  };
-
-  /**
-   * Alt-tab, a focus steal or the settings overlay opening must not leave a key
-   * stuck down — a jammed "D" would fly the ship in a circle while the player is
-   * looking at another window.
-   */
-  private readonly onBlur = (): void => {
-    this.heldKeys.clear();
-  };
+  /** What the hull can do, cached against the fit that produced it (see `resolveHull`). */
+  private readonly hull = { coneDeg: 0, turnRate: 0 };
+  private hullShipId: string | null = null;
+  private hullModuleCount = -1;
 
   constructor(
-    root: HTMLElement,
+    private readonly root: HTMLElement,
     private readonly configs: ConfigService,
     private readonly session: GameSession,
     private readonly playerId: EntityId,
     private readonly binding: FlightHudBinding,
     layout: FlightHudLayout,
+    /** A missile was asked for with nothing locked. */
     private readonly onBlockedFire: (() => void) | null = null,
-    /**
-     * The weapon-trigger bitmask, read every frame from the module rail
-     * (2026-08-21). The FIRE button is gone: each weapon has its own button, and
-     * those buttons live in {@link import("./ModuleButtons.js").ModuleButtons}
-     * because that is where a fitting's buttons are built. This is the seam
-     * between the two — a getter, so neither owns the other.
-     */
-    private readonly weaponTriggers: (() => number) | null = null,
   ) {
     this.layout = layout;
-
     this.container = document.createElement("div");
-    this.container.className = "hud-flight";
+    this.container.className = "hud-flight hidden";
     root.appendChild(this.container);
 
-    this.joystick = new VirtualJoystick(this.container, layout);
-    this.relativeSteer = new RelativeSteerInput(this.container, binding.inputSurface, layout);
-    this.throttleStrip = new ThrottleStrip(this.container, layout);
-    // Same order path as the Shift shortcut below — one way to ask for boost.
-    this.boostButton = new BoostButton(this.container, layout, (hardpointIndex) =>
-      this.toggleBoost(hardpointIndex),
-    );
-    this.jettisonButton = new JettisonButton(this.container, layout, () => this.jettisonCountermeasure());
-    this.canvasFire = new CanvasFireInput(binding.inputSurface);
+    this.stick = new SteerStick(this.container, binding.inputSurface, layout);
+    this.buttons = new FlightButtons(root, configs, session, layout);
+    this.mouse = new MouseAim(binding.inputSurface);
     this.reticle = new LockReticle(this.container, layout);
     this.enemyArrows = new EnemyArrows(this.container, layout);
-    this.speedReadout = new SpeedReadout(this.container, layout);
-
-    this.sender = new FlightOrderSender(
-      (order) => this.session.order(order),
-      this.orderPolicy(layout),
-    );
+    this.speedReadout = new SpeedReadout(this.container);
+    this.marks = new FlightMarks(root);
+    this.sender = new FlightOrderSender((order) => this.session.order(order), this.orderPolicy(layout));
     session.onFlightInputLost = () => this.sender.resync();
+    this.applyLayout(layout);
 
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
@@ -294,11 +259,9 @@ export class FlightControls {
   /** Adopt a freshly resolved layout (theme hot-reload, rotation, resize). */
   applyLayout(layout: FlightHudLayout): void {
     this.layout = layout;
-    this.utilitySlotKey = "";
-    this.joystick.applyLayout(layout);
-    this.relativeSteer.applyLayout(layout);
-    this.throttleStrip.applyLayout(layout);
-    this.applyUtilitySlots(this.utilitySlots);
+    this.root.dataset["input"] = this.mode;
+    this.stick.applyLayout(layout);
+    this.buttons.applyLayout(layout, this.mode);
     this.reticle.applyLayout(layout);
     this.enemyArrows.applyLayout(layout);
     this.speedReadout.applyLayout(layout);
@@ -312,51 +275,17 @@ export class FlightControls {
    * next frame re-resolves and the reticle re-sizes itself.
    */
   refresh(): void {
-    this.coneShipId = null;
-    this.coneModuleCount = -1;
+    this.hullShipId = null;
+    this.hullModuleCount = -1;
     this.zoneCone = Number.NaN;
   }
 
-  /**
-   * Show/hide and arm/disarm the controls. Off while the match is over, so a
-   * player poking at the results screen cannot keep flying a dead ship.
-   */
-  setEnabled(enabled: boolean): void {
-    if (this.enabled === enabled) return;
-    this.enabled = enabled;
-    this.container.classList.toggle("hidden", !enabled);
-    if (enabled) {
-      // A new hull (or a new life) starts with no held input at all.
-      this.sender.resync();
-    } else {
-      // Throttle keys stay: keyup is always listened for, so whatever is in here
-      // is genuinely still held.
-      this.heldKeys.delete(FIRE_KEY);
-      this.launchLocked = false;
-      this.fireWasHeld = false;
-      this.boostHardpointIndex = null;
-      this.boostActive = false;
-      this.boostButton.clear();
-      this.jettisonButton.clear();
-      // The container is hidden anyway, but a disarmed HUD must not come back
-      // with last frame's arrows parked around a screen that has moved on.
-      this.enemyArrows.clear();
-    }
-    this.relativeSteer.setEnabled(enabled);
-    this.canvasFire.setEnabled(enabled);
-  }
-
-  /**
-   * Adopt the player's pitch-invert preference (5.8 settings, BUBBLE.md §C).
-   * Applies to the thumb and the W/S + ↑/↓ keys alike.
-   */
-  setInvertPitch(invert: boolean): void {
-    this.joystick.setInvertPitch(invert);
-    this.relativeSteer.setInvertPitch(invert);
-  }
-
-  setSteerSensitivity(mouseMultiplier: number, touchMultiplier: number): void {
-    this.relativeSteer.setSensitivityMultipliers(mouseMultiplier, touchMultiplier);
+  setSettings(settings: ControlSettings): void {
+    this.settings = settings;
+    this.mouse.setInverted(settings.invertPitch);
+    this.mouse.setSensitivity(settings.mouseSensitivity);
+    this.stick.setInverted(settings.invertPitch);
+    this.stick.setSensitivity(settings.touchSensitivity);
   }
 
   /** Orders emitted so far this match — debug overlays and the rate-limit test. */
@@ -370,92 +299,242 @@ export class FlightControls {
   }
 
   /**
-   * One render frame. `alpha` is the render-loop interpolation factor, used for
-   * the target bracket so it tracks the same interpolated ship the 3D view draws
+   * One render frame. `alpha` is the render-loop interpolation factor, used so the
+   * marks and the bracket track the same interpolated ships the 3D view draws
    * rather than juddering at the sim rate.
    */
   update(cur: Snapshot, prev: Snapshot, alpha: number, dtMs: number, nowMs: number): void {
+    if (this.mode !== inputMode()) {
+      this.mode = inputMode();
+      this.applyLayout(this.layout);
+    }
     const ship = findShip(cur, this.playerId);
-    // A dead player (or a finished match) keeps no controls: hide, and stop
-    // sending — the level-triggered FlightState the sim already holds is moot.
-    this.setEnabled(ship !== undefined && cur.phase === "live");
+    const live = cur.phase === "live";
+    // Taken during the countdown already, so GO is not spent reaching for the mouse.
+    const playing = live || cur.phase === "countdown";
+    this.mouse.setEnabled(playing);
+    this.setEnabled(ship !== undefined && live);
+    if (ship) this.buttonsFor(ship, cur, live ? this.input.triggers : 0);
+    this.marks.invite(playing && ship !== undefined && this.mode === "mouse" && !this.mouse.engaged);
     if (!this.enabled || !ship) return;
 
-    this.trackLaunch(ship);
-    const keys = keyAxesFrom(this.heldKeys);
-
-    // Throttle: the lever is authoritative; the keys ramp it while held and the
-    // value persists when they are released (same contract as the thumb).
-    if (keys.throttleRamp !== 0) {
-      this.throttleStrip.setThrottle(
-        rampThrottle(this.throttleStrip.throttle, keys.throttleRamp, this.layout.throttle.keyRampPerSec, dtMs),
-      );
-    }
-
-    // The reusable fixed stick wins when enabled/held; otherwise relative input
-    // supplies both axes.
-    const turn = this.joystick.active ? this.joystick.turn : this.relativeSteer.turn;
-
-    const pitchStick = this.joystick.active ? this.joystick.pitch : this.relativeSteer.pitchStick;
-
-    this.refreshBoostState(cur, ship);
-    this.refreshJettisonState(ship);
-    this.refreshActionArc(ship);
-    // Two trigger sources, and they mean different things (2026-08-21). `fire`
-    // is "everything at once" — the space bar and the canvas tap, which have no
-    // way to name a weapon. `triggers` is the per-weapon mask from the module
-    // rail's buttons. The sim ORs them, so a pilot may use either or both.
-    const fire = this.canvasFire.held || keys.fire;
-    const triggers = this.weaponTriggers?.() ?? 0;
-    const pulling = fire || triggers !== 0;
-    // "NO LOCK" feedback only when the pull genuinely does nothing — i.e. every
-    // fitted weapon is a homing one that still hard-requires a lock. Straight-
-    // fire weapons (laser/kinetic/beam) now shoot down the nose without a lock.
-    if (pulling && !this.fireWasHeld && !ship.locked && !this.hasStraightFireWeapon(ship)) {
-      this.reticle.flashNoLock();
-      this.onBlockedFire?.();
-    }
-    this.fireWasHeld = pulling;
-
-    this.input.throttle = this.throttleStrip.throttle;
-    this.input.turn = turn;
-    this.input.pitchStick = pitchStick;
-    this.input.boost = this.boostActive;
-    this.input.fire = fire;
-    this.input.triggers = triggers;
+    this.steer(cur, prev, alpha, ship, dtMs, nowMs);
+    const boosting = this.driveBoost(cur, ship, nowMs);
+    const braking = this.buttons.brakeHeld || keyHeld(this.keysDown, "brake");
+    const cruising = this.cruise.throttle(this.turning(ship), dtMs);
+    this.input.throttle = !this.flying || braking ? 0 : boosting ? 1 : cruising;
+    this.input.level = this.settings.keepLevel;
+    this.input.boost = boosting;
+    this.input.triggers = this.triggers(ship);
     this.sender.update(this.input, nowMs);
 
     this.reticle.updateFeedback(dtMs);
     this.updateReticle(cur, prev, alpha, ship);
     this.updateEnemyArrows(cur, prev, alpha, ship);
-    // The readout reads the ship's own replicated velocity now, so it needs
-    // neither the previous frame's ship (the `prevShip` lookup that used to sit
-    // here) nor a match-clock window — see SpeedReadout's doc. `cur.elapsed` is
-    // still passed for signature compatibility and is ignored.
-    this.speedReadout.update(ship, cur.elapsed, nowMs);
+    this.speedReadout.update(ship, nowMs);
+  }
+
+  /** Results screen and shutdown: let go of the mouse and everything held. */
+  release(): void {
+    this.mouse.setEnabled(false);
+    this.marks.invite(false);
+    this.setEnabled(false);
   }
 
   /**
-   * Hand the ship over cleanly when a hangar launch ends.
-   *
-   * Until then the sim throws our orders away and flies the hull itself, so at
-   * the hand-over it is holding ITS throttle and not the lever's: the ship
-   * cruised out of the bay at full speed under a lever reading 0 %. A lever the
-   * pilot left alone picks up the speed the ship is really doing; one they moved
-   * during the run is what they want. Either way it is then stated to the sim.
+   * Whether the pilot has the controls. A mouse has them while it is captured. Fingers
+   * take them with their first touch, and keep them: there is nothing to let go of.
    */
-  private trackLaunch(ship: ShipSnapshot): void {
-    if (ship.launchLocked) {
-      if (!this.launchLocked) this.leverAtLaunch = this.throttleStrip.throttle;
-      this.launchLocked = true;
-      this.launchThrottle = ship.throttle;
+  private get flying(): boolean {
+    return this.mode === "mouse" ? this.mouse.engaged : this.touched;
+  }
+
+  private setEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    this.container.classList.toggle("hidden", !enabled);
+    this.stick.setEnabled(enabled);
+    this.buttons.setEnabled(enabled);
+    // Nobody starts a life shooting, whatever they were holding at the end of the last.
+    this.mouse.letGo();
+    if (enabled) {
+      // A new hull (or a new life) starts with no held input at all, and from its own nose.
+      this.thrown = true;
+      this.sender.resync();
       return;
     }
-    if (!this.launchLocked) return;
-    this.launchLocked = false;
-    if (this.throttleStrip.throttle === this.leverAtLaunch) this.throttleStrip.setThrottle(this.launchThrottle);
-    this.sender.resync();
+    // Steering keys stay: keyup is always listened for, so whatever is in here is
+    // genuinely still held.
+    for (const code of this.keysDown) if (isTriggerKey(code)) this.keysDown.delete(code);
+    this.launching = false;
+    this.input.triggers = 0;
+    this.enemyArrows.clear();
+    this.marks.nose(null);
+    this.marks.aim(null);
   }
+
+  /** Where the pilot wants to go this frame, from whichever control they are using. */
+  private steer(cur: Snapshot, prev: Snapshot, alpha: number, ship: ShipSnapshot, dtMs: number, nowMs: number): void {
+    const was = findShip(prev, ship.id) ?? ship;
+    interpolateFrame(was.heading, was.pitch, was.up, ship.heading, ship.pitch, ship.up, alpha, this.frame);
+    facingVec(this.frame.heading, this.frame.pitch, this.nose);
+
+    // The sim flies her out of the bay itself and drops our orders meanwhile, so it
+    // has to be told where we stand once it lets go.
+    if (this.launching && !ship.launchLocked) this.sender.resync();
+    this.launching = ship.launchLocked === true;
+
+    const held = (key: Parameters<typeof keyHeld>[1]): number => (keyHeld(this.keysDown, key) ? 1 : 0);
+    const turn = (held("right") - held("left")) * TURN_SIGN_FOR_SCREEN_RIGHT;
+    const pitch = (held("up") - held("down")) * (this.settings.invertPitch ? -1 : 1);
+    const byKeys = turn !== 0 || pitch !== 0;
+    if (this.stick.held || (byKeys && this.mode === "touch")) this.touched = true;
+
+    this.binding.cameraAxes(this.camera);
+    if (this.thrown && nowMs - this.bouncedAt >= BOUNCE_MS) {
+      this.thrown = dot(this.camera.forward, this.nose) < VIEW_SETTLED;
+    }
+    const aiming = this.mode === "mouse" && this.mouse.engaged && !byKeys && !this.launching && !this.thrown;
+    if (aiming) {
+      this.mouse.update(this.camera);
+    } else {
+      this.mouse.recentre(this.nose);
+    }
+    this.input.aim = aiming ? this.mouse.aim : null;
+    this.input.turn = byKeys ? turn : this.stick.turn;
+    this.input.pitchStick = byKeys ? pitch : this.stick.pitch;
+    if (!aiming && this.settings.aimHelp) {
+      const target = ship.targetId === null ? undefined : findShip(cur, ship.targetId);
+      this.aimHelp.steer(this.input, ship, target, (this.resolveHull(ship).coneDeg * Math.PI) / 360, dtMs);
+    }
+
+    const x = was.pos.x + (ship.pos.x - was.pos.x) * alpha;
+    const y = was.pos.y + (ship.pos.y - was.pos.y) * alpha;
+    const z = was.pos.z + (ship.pos.z - was.pos.z) * alpha;
+    const at = (to: Direction): ProjectedPoint | null =>
+      this.binding.project(x + to.x * MARK_DISTANCE, y + to.y * MARK_DISTANCE, z + to.z * MARK_DISTANCE, this.projected)
+        ? this.projected
+        : null;
+    this.marks.nose(at(this.nose));
+    this.marks.aim(aiming ? at(this.mouse.aim) : null);
+  }
+
+  /** How hard she is told to turn, where 1 is all this hull can do. */
+  private turning(ship: ShipSnapshot): number {
+    const { aim, turn, pitchStick } = this.input;
+    if (!aim) return Math.hypot(turn, pitchStick);
+    const { turnRate } = this.resolveHull(ship);
+    return turnRate > 0 ? Math.acos(clamp(dot(aim, this.nose), -1, 1)) / (turnRate * AIM_SETTLE_SEC) : 0;
+  }
+
+  /**
+   * The edge of the arena turned her back inside. Where the pilot was pointing is outside,
+   * and the view needs a moment to come round: until it has, she flies on the way she was
+   * sent, or she would turn straight back into the wall.
+   */
+  consumeEvents(events: readonly SimEvent[], nowMs: number): void {
+    if (nowMs - this.bouncedAt < NEXT_BOUNCE_MS) return;
+    for (const event of events) {
+      if (event.type !== "boundaryHit" || event.entityId !== this.playerId) continue;
+      if (event.rule !== "bounce" && event.rule !== "damageAndBounce") continue;
+      this.bouncedAt = nowMs;
+      this.thrown = true;
+    }
+  }
+
+  /** One of the pilot's shots landed. */
+  hit(): void {
+    this.marks.hit();
+  }
+
+  /** Hardpoint bits of every weapon to fire this frame. */
+  private triggers(ship: ShipSnapshot): number {
+    const { guns, seekers } = this.buttons;
+    let mask = this.buttons.triggers;
+    if (mask !== 0) this.touched = true;
+    if (this.mouse.guns || keyHeld(this.keysDown, "guns")) mask |= guns;
+    if (this.mouse.missiles || keyHeld(this.keysDown, "missiles")) mask |= seekers;
+    // Two thumbs cannot steer, boost and shoot at once. The sim still holds fire while
+    // the target is out of range or behind a rock.
+    if (this.mode === "touch" && this.settings.autoFire && ship.locked) mask |= guns;
+    const pulled = (mask & seekers) !== 0;
+    if (pulled && !this.seekersPulled && !ship.locked) {
+      this.reticle.flashNoLock();
+      this.onBlockedFire?.();
+    }
+    this.seekersPulled = pulled;
+    return mask;
+  }
+
+  /**
+   * Hold to boost. The afterburner is a module with a switch, so this works the switch
+   * to match the pilot's finger. Returns whether it is burning.
+   *
+   * Run dry, it stays off until the next press: held down, it would otherwise cough
+   * along on every drop the tank regains.
+   */
+  private driveBoost(cur: Snapshot, ship: ShipSnapshot, nowMs: number): boolean {
+    const module = ship.modules[firstBoostModuleIndex(this.configs, ship.modules)];
+    if (!module) return false;
+    const held = this.buttons.boostHeld || keyHeld(this.keysDown, "boost");
+    const lit = module.state === "active" || module.state === "deploying";
+    if (held) this.touched = true;
+    if (!held) this.boostLit = this.boostSpent = false;
+    else if (lit) this.boostLit = true;
+    const wanted = held && !this.boostSpent && !carriesFlag(cur, ship.id);
+    if (wanted !== lit && nowMs - this.boostAskedAt >= BOOST_ANSWER_MS) {
+      if (wanted && this.boostLit) {
+        this.boostSpent = true;
+      } else if (!wanted || tankReady(module, this.configs.get<ModuleConfig>("module", module.moduleId))) {
+        this.boostAskedAt = nowMs;
+        this.session.order({ kind: "moduleToggle", hardpointIndex: module.hardpointIndex });
+      }
+    }
+    return module.state === "active";
+  }
+
+  private buttonsFor(ship: ShipSnapshot, cur: Snapshot, firing: number): void {
+    this.buttons.update(ship, {
+      firing,
+      boosting: this.input.boost,
+      boostBlocked: carriesFlag(cur, ship.id),
+      braking: this.buttons.brakeHeld || keyHeld(this.keysDown, "brake"),
+    });
+  }
+
+  private readonly onKeyDown = (ev: KeyboardEvent): void => {
+    if (isTextEntry(ev.target) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.code === "Escape") {
+      this.mouse.release();
+      return;
+    }
+    const number = numberKeyOf(ev.code);
+    if (number !== null) {
+      if (!ev.repeat) this.buttons.tap(number);
+      return;
+    }
+    if (!flightKeyOf(ev.code)) return;
+    // Arrows and Space would scroll the page, or press whatever has the focus.
+    ev.preventDefault();
+    if (ev.repeat) return;
+    // Held through "3-2-1" and the respawn wait, a key bites on GO. Never a trigger.
+    if (!this.enabled && isTriggerKey(ev.code)) return;
+    this.keysDown.add(ev.code);
+    this.mouse.engage();
+  };
+
+  private readonly onKeyUp = (ev: KeyboardEvent): void => {
+    this.keysDown.delete(ev.code);
+  };
+
+  /**
+   * Alt-tab, a focus steal or the settings overlay opening must not leave a key
+   * stuck down — a jammed "D" would fly the ship in a circle while the player is
+   * looking at another window.
+   */
+  private readonly onBlur = (): void => {
+    this.keysDown.clear();
+  };
 
   /** Zone circle + target bracket for this frame. */
   private updateReticle(cur: Snapshot, prev: Snapshot, alpha: number, ship: ShipSnapshot): void {
@@ -556,7 +635,7 @@ export class FlightControls {
    * projection is a handful of trig calls, but it also allocates a result object.
    */
   private updateZone(ship: ShipSnapshot): void {
-    const cone = this.resolveConeDeg(ship);
+    const cone = this.resolveHull(ship).coneDeg;
     const viewport = this.layout.viewport;
     // The ship pitch handed to `reticleRadiusPx` is ZERO, deliberately. It sizes the lock cone from the angle
     // between the camera axis and the nose, which it computes as
@@ -586,7 +665,7 @@ export class FlightControls {
   }
 
   /**
-   * The player's resolved `sensors.coneDeg` — ship class through the same
+   * The player's resolved lock cone and turn rate — ship class through the same
    * {@link resolveShipStats} stack the sim uses, so a module that widens the
    * sensor cone widens the drawn zone with no HUD change at all.
    *
@@ -595,116 +674,23 @@ export class FlightControls {
    * levels are deliberately not applied here — the client does not know them
    * offline, and the reticle is a zone hint, not a firing solution.
    */
-  private resolveConeDeg(ship: ShipSnapshot): number {
+  private resolveHull(ship: ShipSnapshot): { readonly coneDeg: number; readonly turnRate: number } {
     const shipId = this.session.shipConfigIdFor(this.playerId);
-    if (!shipId) return this.coneDeg;
-    if (shipId === this.coneShipId && ship.modules.length === this.coneModuleCount) return this.coneDeg;
-    this.coneShipId = shipId;
-    this.coneModuleCount = ship.modules.length;
+    if (!shipId) return this.hull;
+    if (shipId === this.hullShipId && ship.modules.length === this.hullModuleCount) return this.hull;
+    this.hullShipId = shipId;
+    this.hullModuleCount = ship.modules.length;
     const cfg = this.configs.get<ShipConfig>("ship", shipId);
     if (!cfg) {
       log.warn(`unknown ship config ${shipId} — reticle keeps its last cone`);
-      return this.coneDeg;
+      return this.hull;
     }
     const fittedModuleIds: string[] = [];
     for (let i = 0; i < ship.modules.length; i++) fittedModuleIds.push(ship.modules[i]!.moduleId);
-    this.coneDeg = resolveShipStats(cfg, this.configs, { fittedModuleIds }).sensors.coneDeg;
-    return this.coneDeg;
-  }
-
-  /**
-   * Human boost intent is the boost module's replicated toggle state. This is
-   * deliberately separate from the sim's energy eligibility check: an
-   * active module keeps requesting boost, and the sim continues to decide
-   * whether that request can work on each tick.
-   */
-  private refreshBoostState(cur: Snapshot, ship: ShipSnapshot): void {
-    this.boostHardpointIndex = null;
-    this.boostActive = false;
-    const index = firstBoostModuleIndex(this.configs, ship.modules);
-    if (index < 0) {
-      // No boost fitted: the control is not rendered at all (rather than shown
-      // dead), because there is nothing about this ship it could explain.
-      this.boostButton.update(NO_BOOST_FITTED);
-      return;
-    }
-    const module = ship.modules[index]!;
-    this.boostHardpointIndex = module.hardpointIndex;
-    this.boostActive = module.state === "active";
-    this.boostButton.update({
-      hardpointIndex: module.hardpointIndex,
-      active: this.boostActive,
-      energy: module.energy,
-      energyCapacity: module.energyCapacity,
-      blocked: carriesFlag(cur, ship.id),
-    });
-  }
-
-  /** The single boost order path: the touch control and Shift both come here. */
-  private toggleBoost(hardpointIndex: number): void {
-    this.session.order({ kind: "moduleToggle", hardpointIndex });
-  }
-
-  /** The wire order is shared by offline GameSession and NetGameSession. */
-  private jettisonCountermeasure(): void {
-    this.session.order({ kind: "jettisonCountermeasure" });
-  }
-
-  private refreshJettisonState(ship: ShipSnapshot): void {
-    for (const module of ship.modules) {
-      const jettison = this.configs.get<ModuleConfig>("module", module.moduleId)?.jettison;
-      if (!jettison) continue;
-      this.jettisonButton.update({
-        fitted: true,
-        cooldownSec: module.cycleTimer,
-        cooldownTotalSec: jettison.cooldownSec,
-      });
-      return;
-    }
-    this.jettisonButton.update(NO_JETTISON_FITTED);
-  }
-
-  /**
-   * BOOST and JETTISON take their slots in the LEFT (utility) cluster, behind
-   * the fitted deployables. The counts come from the same
-   * {@link resolveHudSlotCounts} the module rail uses, so all three components
-   * that draw the left thumb resolve one identical cluster from one snapshot.
-   */
-  private refreshActionArc(ship: ShipSnapshot): void {
-    const counts = resolveHudSlotCounts(this.configs, ship.modules);
-    const key = `${counts.utilities}:${counts.boostSlot ?? "-"}:${counts.jettisonSlot ?? "-"}`;
-    if (key === this.utilitySlotKey) return;
-    this.utilitySlotKey = key;
-    this.applyUtilitySlots(counts);
-  }
-
-  /**
-   * Place BOOST and JETTISON on the circles `resolveHudSlotCounts` gave them.
-   * `null` (no fitting resolved yet) falls back to the lone-slot default the
-   * constructors use — a control nothing is fitted to is hidden anyway.
-   */
-  private applyUtilitySlots(counts: HudSlotCounts | null): void {
-    this.utilitySlots = counts;
-    if (!counts) {
-      this.boostButton.applyLayout(this.layout);
-      this.jettisonButton.applyLayout(this.layout);
-      return;
-    }
-    if (counts.boostSlot !== null) {
-      this.boostButton.applySlotLayout(this.layout, counts.utilities, counts.boostSlot);
-    }
-    if (counts.jettisonSlot !== null) {
-      this.jettisonButton.applySlotLayout(this.layout, counts.utilities, counts.jettisonSlot);
-    }
-  }
-
-  /** Whether any fitted weapon can fire without a lock (non-homing `fire`). */
-  private hasStraightFireWeapon(ship: ShipSnapshot): boolean {
-    for (const m of ship.modules) {
-      const fire = this.configs.get<ModuleConfig>("module", m.moduleId)?.fire;
-      if (fire && fire.projectile?.turnRate === undefined) return true;
-    }
-    return false;
+    const { sensors, engine } = resolveShipStats(cfg, this.configs, { fittedModuleIds });
+    this.hull.coneDeg = sensors.coneDeg;
+    this.hull.turnRate = engine.turnRate;
+    return this.hull;
   }
 
   /**
@@ -732,17 +718,21 @@ export class FlightControls {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
-    this.joystick.dispose();
-    this.relativeSteer.dispose();
-    this.throttleStrip.dispose();
-    this.boostButton.dispose();
-    this.jettisonButton.dispose();
-    this.canvasFire.dispose();
+    this.mouse.dispose();
+    this.stick.dispose();
+    this.buttons.dispose();
+    this.marks.dispose();
     this.reticle.dispose();
     this.enemyArrows.dispose();
     this.speedReadout.dispose();
     this.container.remove();
+    delete this.root.dataset["input"];
   }
+}
+
+function isTriggerKey(code: string): boolean {
+  const key = flightKeyOf(code);
+  return key === "guns" || key === "missiles";
 }
 
 /**

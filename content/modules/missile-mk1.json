@@ -33,6 +33,10 @@
     "shortName": "Missile Mk1",
     "label": "Missile"
   },
+  "render": {
+    "model": "modules/models/{style}/missile-mk1.glb",
+    "picture": "modules/pictures/{style}/missile-mk1.webp"
+  },
   "price": 0,
   "requiresLevel": 1
 }

@@ -16,7 +16,7 @@ import {
   pursuitZoomOf,
   TURN_SIGN_FOR_SCREEN_RIGHT,
 } from "./chaseCamera.js";
-import { turnFromStick } from "./hud/flightInput.js";
+import { steerFromStick } from "./hud/flightInput.js";
 
 /** The roll-less frame for an attitude — what an unrolled ship replicates. */
 function chaseUpFor(heading: number, pitch: number, out: Vec3): Vec3 {
@@ -241,9 +241,9 @@ describe("stick-right ⇒ turn sign (FLIGHT.md §4)", () => {
     expect(TURN_SIGN_FOR_SCREEN_RIGHT).toBe(-1);
     // The mapping and the geometry must agree: turn × drift-per-heading > 0
     // means "the nose goes the way the thumb went".
-    const turn = turnFromStick(1, 0, 1);
-    expect(Math.sign(turn) * noseDriftPerHeading(0, 1.34)).toBe(1);
-    expect(Math.sign(turnFromStick(-1, 0, 1)) * noseDriftPerHeading(0, 1.34)).toBe(-1);
+    const turn = (dx: number): number => steerFromStick(dx, 0, 60, 0.1, 1, false).turn;
+    expect(Math.sign(turn(40)) * noseDriftPerHeading(0, 1.34)).toBe(1);
+    expect(Math.sign(turn(-40)) * noseDriftPerHeading(0, 1.34)).toBe(-1);
   });
 });
 

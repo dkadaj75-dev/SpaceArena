@@ -24,13 +24,14 @@ const CONTENT_ROOT = fileURLToPath(new URL("../../../content/", import.meta.url)
  * Placement counts are PINNED, not bounded: an arena's rock population is
  * authored content, so a change to it should show up as a deliberate edit here.
  *
- * Down to one entry since 2026-08-18: deep-field, lunar-crater, broken-halo and
- * twin-titans were deleted, leaving the Ring as the only asteroid arena.
+ * deep-field, lunar-crater, broken-halo and twin-titans were deleted on 2026-08-18.
+ * What is left is the Ring, and the wide Practice Range where Flight School is held.
  * (lunar-rift is the other survivor, but its cover is PROPS — it has no asteroid
  * placements at all and gets its own describe block below.)
  */
 const SHIPPED_ARENAS: readonly ShippedArena[] = [
   { name: "ring-nebula", file: "ring-nebula.json", expectedCount: 46, maxExtent: 126 },
+  { name: "practice-range", file: "practice-range.json", expectedCount: 64, maxExtent: 600 },
 ];
 /** Every shipped rock, discovered rather than listed: a new config cannot be missed. */
 const asteroidFiles = readdirSync(`${CONTENT_ROOT}asteroids/`, { withFileTypes: true })

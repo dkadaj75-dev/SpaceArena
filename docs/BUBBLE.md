@@ -44,6 +44,18 @@ as *derived from* heading/pitch is historical.
   the chase rig and 3D radar consume the replicated frame directly; boundary
   bounces transport the up with the reflected nose.
 
+## Aim and levelling (2026-12-24)
+
+Two optional fields on the flight order, both part of `flightStep`, so the sim and
+the online prediction run the same code:
+
+- `aim`: a world direction to turn the nose to, within the hull's own turn and pitch
+  rates. It is what the mouse sends. Given one, `turn` and `pitchStick` are ignored.
+- `level`: the ship rolls itself back upright as it flies (`frame.ts` `levelFrame`).
+  There is still no roll CONTROL; this only undoes the roll that steering near
+  vertical leaves behind. It fades out as the pilot pulls harder and is off at full
+  pull, so a loop still goes over the top on its back. Bots do not use it.
+
 ## HUD frame amendment (2026-07-30)
 
 The absolute top-down minimap described in the historical implementation notes
@@ -132,7 +144,7 @@ while vertical, rolled, or inverted.
   an elliptical track around the screen edge pointing along the screen-space direction
   to it. Uses the existing `project()` callback; behind-camera positions flip the
   projected direction. Arrow tint: normal enemy vs current lock candidate (reuse
-  reticle colors); optional distance fade from theme. DOM per the ModuleButtons
+  reticle colors); optional distance fade from theme. DOM per the LockReticle
   pattern, geometry in theme.hud (portrait+landscape), capped at the arena's max
   ship count, allocation-conscious update loop.
 - Quality/LOD: distances already camera-based, no changes expected beyond testing.

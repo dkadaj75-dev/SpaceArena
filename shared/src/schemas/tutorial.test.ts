@@ -65,7 +65,7 @@ describe("tutorial schema", () => {
 
   it("rejects a highlight the client has no control for", () => {
     const draft = minimal();
-    (draft["steps"] as Record<string, unknown>[])[0]!["highlight"] = ".hud-throttle-track";
+    (draft["steps"] as Record<string, unknown>[])[0]!["highlight"] = ".hud-stick";
     expect(tutorialSchema.safeParse(draft).success).toBe(false);
   });
 
@@ -161,13 +161,21 @@ describe("shipped tutorial — flight school", () => {
     expect(families).toContain("shield");
   });
 
-  it("teaches the audited gaps in order: throttle, steering, guns, energy, lock", () => {
-    const kinds = tutorial.steps.map((s) => s.condition.kind);
-    expect(kinds.indexOf("throttle-above")).toBe(0);
-    expect(kinds.indexOf("heading-changed")).toBeGreaterThan(kinds.indexOf("throttle-above"));
-    expect(kinds.indexOf("fired")).toBeGreaterThan(kinds.indexOf("heading-changed"));
-    expect(kinds.indexOf("module-toggled")).toBeGreaterThan(kinds.indexOf("fired"));
-    expect(kinds.indexOf("lock-acquired")).toBeGreaterThan(kinds.indexOf("module-toggled"));
+  it("teaches one control at a time: taking off, steering, boost, guns, energy, lock", () => {
+    const lessons = tutorial.steps.map(({ condition }) =>
+      condition.kind === "module-toggled" ? `toggled ${condition.family}` : condition.kind,
+    );
+    expect(lessons.slice(0, 6)).toEqual([
+      "throttle-above", "heading-changed", "toggled engine", "fired", "toggled shield", "lock-acquired",
+    ]);
+  });
+
+  it("tells a thumb what to do wherever it tells a mouse", () => {
+    // A key or a click in the hint means nothing on a phone.
+    for (const step of tutorial.steps) {
+      if (/click|mouse|press|shift/i.test(step.hint ?? "")) expect(step.hintTouch, step.id).toBeDefined();
+      expect(step.hintTouch ?? "", step.id).not.toMatch(/click|mouse|press|shift|key/i);
+    }
   });
 
   it("spawns the disarmed hulk first and the live drone second", () => {

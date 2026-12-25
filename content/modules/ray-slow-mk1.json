@@ -26,6 +26,10 @@
     "shortName": "Tether Ray",
     "label": "Slowing Ray"
   },
+  "render": {
+    "model": "modules/models/{style}/ray-slow-mk1.glb",
+    "picture": "modules/pictures/{style}/ray-slow-mk1.webp"
+  },
   "price": 900,
   "requiresLevel": 3
 }

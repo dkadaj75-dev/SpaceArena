@@ -1242,23 +1242,28 @@ describe("theme schema — 5.7/5.8 blocks", () => {
     expect(mutated("theme", (d) => (d["audio"] = { ...audio, cues: { playerKill: "" } }))).toBe(false);
   });
 
-  it("accepts the FIRE control and blocked-pull haptics", () => {
+  it("accepts the flight controls and blocked-pull haptics", () => {
     expect(
       mutated("theme", (d) => {
         d["hud"] = {
           flight: {
-            fire: { anchor: "bottom-right", radiusPx: 34, offsetXPx: 24, offsetYPx: 34, icon: "FIRE", blockedNotification: "notification.fire-blocked" },
-            reticle: { blockedText: "LOCK REQUIRED", blockedFlashMs: 500 },
+            stick: { radiusPx: 60, thumbRadiusPx: 26, xPx: 84, yPx: 92, deadzone: 0.1, expo: 1.4 },
+            buttons: {
+              fire: { xPx: 60, yPx: 62, sizePx: 92 },
+              modules: [{ xPx: 52, yPx: 152, sizePx: 64 }],
+              row: { sizePx: 60, gapPx: 12, yPx: 46 },
+            },
+            reticle: { blockedText: "LOCK REQUIRED", blockedFlashMs: 500, blockedNotification: "notification.fire-blocked" },
           },
-          portrait: { flight: { fire: { radiusPx: 34 } } },
-          landscape: { flight: { fire: { radiusPx: 30 } } },
+          portrait: { flight: { stick: { radiusPx: 50 } } },
+          landscape: { flight: { buttons: { brake: { xPx: 240, yPx: 44, sizePx: 60 } } } },
         };
         d["haptics"] = { enabled: true, fireBlockedPattern: [35, 35, 90] };
       }),
     ).toBe(true);
     expect(
       mutated("theme", (d) => {
-        d["hud"] = { flight: { fire: { radiusPx: 0 } } };
+        d["hud"] = { flight: { buttons: { fire: { xPx: 60, yPx: 62, sizePx: 0 } } } };
       }),
     ).toBe(false);
     expect(
@@ -1269,10 +1274,10 @@ describe("theme schema — 5.7/5.8 blocks", () => {
 
     const authored = CONFIG_SCHEMAS.theme.parse({
       ...clone(theme),
-      hud: { flight: { fire: { blockedNotification: "notification.fire-blocked" } } },
+      hud: { flight: { reticle: { blockedNotification: "notification.fire-blocked" } } },
     });
     expect(collectReferences(authored)).toContainEqual({
-      path: "hud.flight.fire.blockedNotification",
+      path: "hud.flight.reticle.blockedNotification",
       id: "notification.fire-blocked",
       expects: "notification",
     });

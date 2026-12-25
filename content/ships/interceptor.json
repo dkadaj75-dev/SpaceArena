@@ -56,16 +56,16 @@
       "id": "hp-wing-l",
       "transform": {
         "pos": [
-          -0.5684,
-          -0.0856,
-          0.0637
+          -0.583,
+          0.021,
+          -0.31
         ],
         "rot": [
+          0.0748,
           0,
-          0,
-          0
+          0.2684
         ],
-        "scale": 1
+        "scale": 0.92
       },
       "kind": "hardpoint",
       "accepts": [
@@ -81,16 +81,16 @@
       "id": "hp-wing-r",
       "transform": {
         "pos": [
-          0.5684,
-          -0.0856,
-          0.0637
+          0.583,
+          0.021,
+          -0.31
         ],
         "rot": [
+          0.0748,
           0,
-          0,
-          0
+          -0.2684
         ],
-        "scale": 1
+        "scale": 0.92
       },
       "kind": "hardpoint",
       "accepts": [
@@ -399,6 +399,7 @@
       ]
     },
     "landingGear": "ships/human_light_gear.glb",
+    "moduleStyle": "aurora-f7",
     "breakup": {
       "model": "ships/human_light_parts.glb",
       "parts": [
@@ -440,22 +441,6 @@
             0.0,
             -0.8085,
             0.0
-          ]
-        },
-        {
-          "name": "Missile_L",
-          "offset": [
-            -0.4655,
-            -0.3675,
-            0.441
-          ]
-        },
-        {
-          "name": "Missile_R",
-          "offset": [
-            0.4655,
-            -0.3675,
-            0.441
           ]
         },
         {

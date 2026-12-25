@@ -76,11 +76,11 @@ const CINEMATIC_RADIUS_LIMIT = 400;
  * The CANONICAL hangar framing — the orbit a fresh Hangar boot uses, and the
  * one {@link TacticalCamera.resetStageOrbit} snaps back to on every entry.
  * Exported so the Hangar (and its tests) name the same three numbers this rig
- * does rather than repeating literals on both sides. Low and off the bow: the
- * ship stands on its landing gear, and from above or astern the hull hides it.
+ * does rather than repeating literals on both sides. Off the bow, high enough to
+ * see the modules on top of the hull and low enough to see the legs under it.
  */
-export const HANGAR_STAGE_ALPHA = 0.95;
-export const HANGAR_STAGE_BETA = 1.3;
+export const HANGAR_STAGE_ALPHA = 1.2;
+export const HANGAR_STAGE_BETA = 1.08;
 export const HANGAR_STAGE_RADIUS = 9;
 
 /**

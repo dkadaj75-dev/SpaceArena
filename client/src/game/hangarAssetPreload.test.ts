@@ -20,7 +20,7 @@ describe("hangar priority loading", () => {
     }) } as unknown as AssetRegistry;
     const queue = new ModelLoadQueue(assets, { gapMs: 250 });
 
-    await queue.loadBlocking(hangarPriorityJobs(configs, new Set(["ship.owned"]), {}));
+    await queue.loadBlocking(hangarPriorityJobs(configs, new Set(["ship.owned"])));
     for (const background of allHangarShipJobs(configs)) void queue.enqueue(background);
     await Promise.resolve();
 

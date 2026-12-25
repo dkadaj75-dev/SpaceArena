@@ -30,6 +30,8 @@ export interface TutorialStepView {
   title: string;
   text: string;
   hint: string | undefined;
+  /** What a player using their thumbs is told instead. */
+  hintTouch: string | undefined;
   highlight: TutorialStep["highlight"];
   stage: TutorialStage;
   /** True ⇒ the mark shows its confirm button (see `needsAcknowledgement`). */
@@ -363,6 +365,7 @@ export class TutorialDirector {
       title: step.title,
       text: step.text,
       hint: step.hint,
+      hintTouch: step.hintTouch,
       highlight: step.highlight,
       stage: step.stage,
       confirmable: needsAcknowledgement(step.condition),

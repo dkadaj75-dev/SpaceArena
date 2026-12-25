@@ -15,10 +15,12 @@ import {
   evalCurve,
   evalSignal,
   hardpointsOf,
+  moduleModelPath,
   shieldShellUp,
   type ConfigService,
   type CosmeticConfig,
   type EffectConfig,
+  type FittableSocket,
   type ModuleConfig,
   type ModuleSnapshot,
   type ShipConfig,
@@ -33,6 +35,7 @@ import { getParticleTexture } from "./particleTexture.js";
 import { getSmokeTexture, getWispTexture, SMOKE_SPRITE } from "./smokeTexture.js";
 import { EnginePlumes } from "./juice/EnginePlume.js";
 import { deployProgressFor, hardpointPose } from "./juice/deployAnim.js";
+import { headMotionOf, ModuleMount } from "./moduleMount.js";
 import { DEFAULT_JUICE_SETTINGS, type JuiceSettings, type ViewRelation } from "./juice/juiceSettings.js";
 import { ShieldBubble } from "./juice/ShieldBubble.js";
 import { shieldBrokenBy } from "./juice/shieldAnim.js";
@@ -68,7 +71,7 @@ const DEFAULT_PARTICLE_QUALITY: ParticleQuality = {
   maxEmitterCapacity: 80,
 };
 
-function applySocketTransform(node: TransformNode, t: SocketTransform): void {
+export function applySocketTransform(node: TransformNode, t: SocketTransform): void {
   node.position.set(t.pos[0], t.pos[1], t.pos[2]);
   if (t.rot) node.rotation.set(t.rot[0], t.rot[1], t.rot[2]);
   if (t.scale) node.scaling.setAll(t.scale);
@@ -84,13 +87,15 @@ function hexToColor4(hex: string): Color4 {
 }
 
 interface HardpointAttachment {
-  hardpointIndex: number;
-  node: TransformNode;
-  instance: InstancedMesh | null;
-  lastState: string | null;
-  /** Last applied sweep position (0..1) — the write-on-change guard. */
-  curProgress: number;
+  readonly socket: FittableSocket;
+  readonly node: TransformNode;
+  /** Null when the hull wears its weapons inside, or its model is not loaded. */
+  mount: ModuleMount | null;
 }
+
+/** Beyond this many units a remote ship's modules are one plain piece each, then not drawn at all. */
+const MODULE_NEAR = 34;
+const MODULE_FAR = 130;
 
 interface EmitterAttachment {
   system: ParticleSystem;
@@ -190,7 +195,13 @@ export class ShipSocketRig {
     particleQuality: ParticleQuality | undefined = DEFAULT_PARTICLE_QUALITY,
     /** Deploy-sweep + shield-ripple knobs (theme `juice` block, §10 5.7). */
     juice: JuiceSettings = DEFAULT_JUICE_SETTINGS,
-    private readonly effectOptions: { isLocal?: boolean } = {},
+    private readonly effectOptions: {
+      isLocal?: boolean;
+      /** The painted hull whose materials the modules wear. Absent = modules are not drawn. */
+      hull?: Mesh;
+      /** Scales the distance at which modules lose detail; 0 keeps remote ships plain at any distance. */
+      moduleDetail?: number;
+    } = {},
     /**
      * The equipped skin, for its PROPULSION element. Propulsion is the one part
      * of a livery that is not a surface: it replaces the particle effect on the
@@ -252,57 +263,58 @@ export class ShipSocketRig {
   }
 
   private buildHardpoints(fittedModuleIds: readonly (string | null | undefined)[]): void {
-    const accent = this.ship.render.palette?.accent ?? this.ship.render.palette?.primary;
-    const palette: Record<string, string> = accent ? { primary: accent } : {};
-    // Theme kill-switch for the hardpoint meshes (placeholder-era hulls fly
-    // clean). Attachments are still built — the deploy tween simply has no
-    // instance to pose — so the state machine and HUD stay identical.
-    const showMeshes = this.juice.deploy.showMeshes;
-
     hardpointsOf(this.ship).forEach((socket, i) => {
       const node = new TransformNode(`hp.${this.ship.id}.${socket.id}`, this.scene);
       node.parent = this.root;
       applySocketTransform(node, socket.transform);
-      const baseScale = socket.transform.scale ?? 1;
-      const moduleId = fittedModuleIds[i];
-      node.scaling.setAll(baseScale);
-      const mod = moduleId ? this.configs.get<ModuleConfig>("module", moduleId) : undefined;
-      let instance: InstancedMesh | null = null;
-      let sourceMaster: Mesh | null = null;
-      if (mod && showMeshes) {
-        const master = this.assets.getModuleMaster(mod, palette);
-        sourceMaster = master;
-        instance = master.createInstance(`hpmesh.${this.ship.id}.${socket.id}`);
-        instance.isPickable = false;
-        instance.parent = node;
-      }
-
-      const attachment: HardpointAttachment = {
-        hardpointIndex: i,
-        node,
-        instance,
-        lastState: null,
-        curProgress: -1, // forces the first pose write
-      };
-      this.hardpoints.push(attachment);
-
-      if (mod?.render?.model && showMeshes) {
-        const fallback = instance;
-        void this.assets.ensureModel(mod.render).then((modelMaster) => {
-          if (!modelMaster || modelMaster === sourceMaster || this.disposed || attachment.instance !== fallback) return;
-          const replacement = modelMaster.createInstance(`hpmesh.${this.ship.id}.${socket.id}`);
-          replacement.isPickable = false;
-          replacement.parent = node;
-          if (fallback) {
-            replacement.position.copyFrom(fallback.position);
-            replacement.rotation.copyFrom(fallback.rotation);
-            replacement.scaling.copyFrom(fallback.scaling);
-            fallback.dispose();
-          }
-          attachment.instance = replacement;
-        });
-      }
+      this.hardpoints.push({ socket, node, mount: null });
+      void this.setModule(i, fittedModuleIds[i]);
     });
+  }
+
+  /** Put a module on a hardpoint, or its cover when `moduleId` is empty. Resolves once it can be seen, false if it never will. */
+  setModule(hardpointIndex: number, moduleId: string | null | undefined): Promise<boolean> {
+    const hp = this.hardpoints[hardpointIndex];
+    if (!hp) return Promise.resolve(false);
+    hp.mount?.dispose();
+    hp.mount = null;
+    const hull = this.effectOptions.hull;
+    const mod = moduleId ? this.configs.get<ModuleConfig>("module", moduleId) : null;
+    const path = moduleModelPath(this.ship, hp.socket.kind, mod);
+    if (!hull || !path) return Promise.resolve(false);
+    hp.mount = new ModuleMount(this.assets, hp.node, hull, path, headMotionOf(mod), `hpmesh.${this.ship.id}.${hp.socket.id}`);
+    return hp.mount.ready;
+  }
+
+  /** The hardpoint's place on the ship, for markers and cameras. */
+  hardpointNode(hardpointIndex: number): TransformNode | null {
+    return this.hardpoints[hardpointIndex]?.node ?? null;
+  }
+
+  mountAt(hardpointIndex: number): ModuleMount | null {
+    return this.hardpoints[hardpointIndex]?.mount ?? null;
+  }
+
+  /**
+   * Where a shot from this module leaves the ship, or false when nothing shows
+   * it. `hardpointIndex` when the caller knows it; otherwise the hardpoint that
+   * carries `moduleId` and fired last, which is the one with the longest wait
+   * ahead of its next shot.
+   */
+  fireFrom(modules: readonly ModuleSnapshot[], moduleId: string, out: Vector3, hardpointIndex?: number): boolean {
+    let at = hardpointIndex ?? -1;
+    if (at < 0) {
+      let wait = -1;
+      for (const m of modules) {
+        if (m.moduleId !== moduleId || m.cycleTimer <= wait) continue;
+        wait = m.cycleTimer;
+        at = m.hardpointIndex;
+      }
+    }
+    const mount = this.hardpoints[at]?.mount;
+    if (!mount || mount.shown === "hidden") return false;
+    if (hardpointIndex === undefined) mount.kick();
+    return mount.muzzleTo(out, hardpointIndex === undefined);
   }
 
   private buildEmitters(): void {
@@ -382,37 +394,39 @@ export class ShipSocketRig {
   }
 
   /**
-   * Hardpoint deploy/retract animation (§10 5.7), driven by module state +
-   * `stateTimer`: the turret rises out of the hull along its socket's local +Y,
-   * scales up with a back-ease overshoot and unwinds a settle-spin — the visible
-   * cost of the §2.3 deploy/retract tradeoff. Fully mounted (progress 1) while
-   * `active` (mounted, whether or not it is between shots), gone while `retracted`.
-   *
-   * Cheap — runs every render frame, but only touches Babylon transforms when
-   * the sweep position actually changed. All shaping comes from the theme's
-   * `juice.deploy` block; all timing from the module config.
+   * One frame of the fitted modules: how much of each to draw at this distance,
+   * the head turning to `target` (world space, null for straight ahead), and the
+   * deploy sweep (§10 5.7) — a head sits sunk in its base while `retracted` and
+   * rises with a settle-spin as the sim deploys it. Shaping comes from the
+   * theme's `juice.deploy` block, timing from the module config.
    */
-  updateModules(modules: readonly ModuleSnapshot[]): void {
-    for (const hp of this.hardpoints) {
-      if (!hp.instance) continue;
-      // Keyed by hardpointIndex, not array position — `modules` is sparse-safe
-      // (see spawn.ts): a fitting like {0: laser, 2: shield} only has 2 array
-      // entries whose own hardpointIndex fields are 0 and 2, so `modules[2]`
-      // would be undefined even though hardpoint 2 IS fitted.
-      const m = moduleAt(modules, hp.hardpointIndex);
-      if (!m) continue;
-
-      const cfg = this.configs.get<ModuleConfig>("module", m.moduleId);
-      const progress = deployProgressFor(m, cfg);
-      if (progress === hp.curProgress) continue;
-      hp.curProgress = progress;
+  updateModules(modules: readonly ModuleSnapshot[], target: Vector3 | null = null, dtMs = 16): void {
+    const level = this.moduleLevel();
+    for (let i = 0; i < this.hardpoints.length; i++) {
+      const mount = this.hardpoints[i]!.mount;
+      if (!mount) continue;
+      if (mount.shown !== level) mount.show(level);
+      if (level !== "near") continue;
+      // Keyed by hardpointIndex, not array position: a fitting like
+      // {0: laser, 2: shield} has 2 entries, with a gap between them.
+      const m = moduleAt(modules, i);
+      const progress = m ? deployProgressFor(m, this.configs.get<ModuleConfig>("module", m.moduleId)) : 0;
       const pose = hardpointPose(progress, this.juice.deploy);
-      // Preserve the exact socket transform on the mount node. Deploy motion
-      // is child-local visual juice and never rewrites authored socket space.
-      hp.instance.scaling.setAll(pose.scale);
-      hp.instance.position.y = pose.extend;
-      hp.instance.rotation.y = pose.spinRad;
+      mount.update(dtMs / 1000, target, pose.drop, pose.spinRad, progress);
     }
+  }
+
+  private moduleLevel(): "near" | "far" | "hidden" {
+    if (!this.juice.deploy.showMeshes) return "hidden";
+    if (this.effectOptions.isLocal) return "near";
+    const camera = this.scene.activeCamera;
+    const parent = this.root.parent as TransformNode | null;
+    if (!camera || !parent) return "near";
+    const distance = Vector3.Distance(camera.globalPosition, parent.position);
+    const detail = this.effectOptions.moduleDetail ?? 1;
+    // The gap keeps a ship hovering at the limit from flickering between the two.
+    const near = this.hardpoints[0]?.mount?.shown === "near" ? 1.15 : 1;
+    return distance < MODULE_NEAR * detail * near ? "near" : distance < MODULE_FAR ? "far" : "hidden";
   }
 
   /**
@@ -554,7 +568,7 @@ export class ShipSocketRig {
   dispose(): void {
     this.disposed = true;
     this.plumes?.dispose();
-    for (const hp of this.hardpoints) hp.instance?.dispose();
+    for (const hp of this.hardpoints) hp.mount?.dispose();
     this.hardpoints.length = 0;
     // The radial sprite is scene-shared (ships, dust and explosion pools all
     // receive the same DynamicTexture). Babylon disposes a ParticleSystem's

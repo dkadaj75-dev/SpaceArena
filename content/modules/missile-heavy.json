@@ -33,6 +33,10 @@
     "shortName": "Heavy Rack",
     "label": "Heavy Missile"
   },
+  "render": {
+    "model": "modules/models/{style}/missile-heavy.glb",
+    "picture": "modules/pictures/{style}/missile-heavy.webp"
+  },
   "price": 1450,
   "requiresLevel": 5
 }

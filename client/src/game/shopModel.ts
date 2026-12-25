@@ -235,7 +235,7 @@ export function selectionValueFor(cosmeticId: string): string {
 /** Whether the paint can be equipped anywhere yet — drives the equip row's hint. */
 export function equipHint(entry: PaintEntry): string {
   if (entry.state === "buy") return "";
-  if (entry.target.kind === "module") return "Owned module skins are stored now; module mesh rendering is forthcoming.";
+  if (entry.target.kind === "module") return "Kept in your locker: modules wear the paint of their ship.";
   if (entry.target.owned) return "";
   return `Target hull not owned: ${entry.target.shipName}.`;
 }

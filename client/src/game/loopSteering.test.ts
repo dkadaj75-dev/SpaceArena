@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advancePitch, flightStep, seedUp, wrapAngle, type FlightParams, type SteerState } from "@space-arena/shared";
-import { mapRelativeSteer } from "./hud/flightInput.js";
+import { steerFromStick } from "./hud/flightInput.js";
 import { FlightOrderSender, type FlightOrderPolicy } from "./hud/flightOrders.js";
 
 /**
@@ -8,7 +8,7 @@ import { FlightOrderSender, type FlightOrderPolicy } from "./hud/flightOrders.js
  *
  * The owner flew a loop on device and found that on reaching vertical the ship
  * kicked back the other way. This drives the REAL client steering chain —
- * screen-space drag → `mapRelativeSteer` → `FlightOrderSender` → `flightStep` —
+ * a thumb on the stick → `steerFromStick` → `FlightOrderSender` → `flightStep` —
  * with the stick held hard up across both poles, and asserts that nothing in
  * order generation or integration ever reverses.
  *
@@ -24,6 +24,7 @@ const POLICY: FlightOrderPolicy = {
   throttleEpsilon: 0.02,
   turnEpsilon: 0.05,
   pitchEpsilon: 0.05,
+  aimEpsilon: 0.003,
   heartbeatMs: 250,
   minIntervalMs: 50,
   maxOrdersPerSec: 20,
@@ -43,7 +44,7 @@ const DRAG_UP = { dx: 0, dy: -120 };
 const DRAG_DOWN = { dx: 0, dy: 120 };
 
 function runHeldDrag(drag: { dx: number; dy: number }, seconds: number) {
-  const axes = mapRelativeSteer(drag.dx, drag.dy, 8, 120, 1, false);
+  const axes = steerFromStick(drag.dx, drag.dy, 120, 0.1, 1, false);
   const sent: number[] = [];
   const sender = new FlightOrderSender((order) => {
     if (order.kind === "flight") sent.push(order.pitchStick ?? 0);
@@ -58,7 +59,7 @@ function runHeldDrag(drag: { dx: number; dy: number }, seconds: number) {
   for (let i = 0; i < seconds / DT; i++) {
     nowMs += DT * 1000;
     sender.update(
-      { throttle: 1, turn: axes.turn, pitchStick: axes.pitchStick, boost: false, fire: false, triggers: 0 },
+      { throttle: 1, turn: axes.turn, pitchStick: axes.pitchStick, aim: null, level: false, boost: false, triggers: 0 },
       nowMs,
     );
     held = { throttle: 1, turn: sender.lastSent.turn, pitchStick: sender.lastSent.pitchStick, boostMult: 1 };

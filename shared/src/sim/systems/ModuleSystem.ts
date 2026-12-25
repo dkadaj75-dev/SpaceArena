@@ -133,7 +133,7 @@ function toggle(world: World, entityId: number, m: ModuleRuntime, siblings: read
  * the same question the sim answers (a BOOST button that lights up on a tank
  * the sim will refuse is worse than no button).
  */
-export function tankReady(m: ModuleRuntime, cfg: ModuleConfig | undefined): boolean {
+export function tankReady(m: Pick<ModuleRuntime, "energy" | "energyCapacity">, cfg: ModuleConfig | undefined): boolean {
   if (m.energyCapacity <= 0 || !cfg?.energy) return true;
   return m.energy >= m.energyCapacity * cfg.energy.rearmAbove;
 }

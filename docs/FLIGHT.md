@@ -8,6 +8,18 @@ wire-quantization cap — no protocol format change), **all weapons require lock
 Design rule unchanged: NOTHING per-ship hardcoded — every knob flows through content
 configs, schemas, resolveShipStats, tuning, or theme.
 
+## Simpler controls (2026-12-24)
+
+Owner report: moving the ship was hard to understand and easy to misclick, the
+throttle most of all. The throttle lever is gone, and so are holding the right mouse
+button to steer and one trigger per weapon. §4 describes what replaced them; anything
+older in this document about a throttle strip, relative steering or an action cluster
+is historical. What the sim is told has not changed shape: a pilot's flight order
+still carries a throttle, which the client now sets by itself (`Cruise`, §4).
+
+A ship that always flies forward needs room to learn in: Flight School is held in
+`arena.practice-range` (radius 600, the pilot starting in the middle) instead of the Ring.
+
 ## Match presentation amendment (2026-08-05)
 
 Match presentation is a strict `live → outcome (3 s) → MVP → scoreboard → exit` flow. On end,
@@ -58,10 +70,10 @@ This amendment supersedes older HUD/minimap/asteroid-LOD descriptions below:
 
 ## Owner presentation amendment (2026-07-31)
 
-- **Module meshes are hidden on the hulls** while the module models are
-  placeholders: `theme.juice.deploy.showMeshes: false`. The deploy/retract
-  state machine, HUD buttons, emitters and shield are untouched; flipping the
-  flag back re-mounts the meshes with no code change.
+- **Module meshes are drawn on the hulls** (2026-12-24): every hull has its own
+  version of every module, see `tools/module-kit`. `theme.juice.deploy.showMeshes:
+  false` hides them; the deploy/retract state machine, HUD buttons, emitters and
+  shield do not depend on it.
 - **Module activation is fast**: deploy/retract times were cut roughly 3×
   across the shipped modules (lasers 0.5/0.35s, kinetics/shields 0.4/0.3s,
   missiles 0.7/0.4s, boosts 0.25s).
@@ -178,41 +190,67 @@ New ship stat block `core.sensors` (schema + all ship JSONs + resolveStats):
 
 ## 4. HUD / input (client, all theme-driven)
 
-New theme.hud blocks (portrait + landscape geometry like the module cluster), new
-HUD subcomponents per the ModuleButtons pattern (DOM, `data-hud-control` attr so
-edge palm-rejection ignores them):
+The pilot points where to go; everything else has a sensible answer of its own. Taking
+the controls is enough to fly forward, letting go of them stops the ship. Positions
+and sizes are `theme.hud.flight.stick` and `.buttons` (portrait and landscape), and all
+DOM carries `data-hud-control`, so a press on a control is never a press on the view.
 
-- **Relative steering**: desktop holds RMB on the game canvas and moves the
-  mouse; touch starts on any free area and drags from a floating origin. The
-  radial deadzone, max radius, response curve, mouse sensitivity, and feedback
-  geometry are theme-driven. Release recentres turn + pitchStick.
-- **Virtual joystick** remains a reusable component behind
-  `theme.hud.flight.joystick.enabled`; the shipped theme disables it.
-- **Throttle strip** (right edge, vertical): drag thumb 0% (bottom) → 100% (top);
-  the thumb STAYS where released (held state). Shows % readout. Emits flight orders.
-- **Bottom-right action cluster**: every fitted module button plus the dedicated
-  BOOST / JETTISON controls share the right-thumb cluster. Their corner-relative
-  slots are authored in `theme.hud.flight.actions` (with portrait/landscape
-  overrides).
+`FlightControls` reads every device once per frame and turns it into one flight order.
 
-  **There is no FIRE button (2026-08-21.)** A WEAPON's button is a momentary
-  trigger: tap to fire, hold to keep firing as fast as its `fire.cycleTime`
-  allows. The pilot's first weapon sits on the old FIRE footprint —
-  `theme.hud.flight.fire` still supplies that slot's geometry and colour. Held
-  buttons ride the flight order as `triggers`, a bitmask over hardpoint index,
-  so holding costs no extra orders; the sim ORs it with the ship-wide `fire`
-  flag, which is what the space bar and every bot still use. Weapons are no
-  longer toggleable at all, and are never shed by the power rail (a shed gun
-  would have no control that could bring it back) — a deployable that the rail
-  cannot feed is refused instead.
+- **Mouse** (`MouseAim`): a click on the view takes the mouse (pointer lock). It then
+  moves a ring, and the ship turns until its nose is on it: the order carries `aim`.
+  Left button fires every gun, right button launches at the locked target. Escape, or
+  leaving the window, gives the mouse back; the ship stops and "Click to fly" is shown.
+- **Touch** (`SteerStick`): a stick appears under the thumb wherever it lands on the
+  left half of the screen, and the ship turns the way it is pushed. Letting go flies
+  straight on.
+- **Buttons** (`FlightButtons`): FIRE for every gun at once, BOOST and BRAKE to hold,
+  and one round button per missile rack, shield and ability that is actually fitted,
+  plus DECOY. A module with nothing to press gets no button. With a mouse the same
+  buttons are a row of dials along the bottom, each showing its key.
+- **Keyboard**: W or Shift boost, S brake, A/D and arrows turn, Space fires, E launches,
+  1 to 9 the round buttons in the order shown, DECOY last. Keys are read by place, so
+  they sit the same way on every layout.
+- **Settings**: up and down swapped, mouse speed and thumb-stick speed, keeping the ship level
+  (on), aim help (on), and guns that fire by themselves at a locked target (touch only, on).
 
-  Buttons show their module GLYPH, not its name; the caption survives as
-  screen-reader-only text. A weapon's ring is its cooldown.
+The last device touched decides which of the two sets is shown (`inputMode`).
 
-  BOOST toggles the fitted boost module and its replicated `active` state drives
-  `boost: true`. JETTISON appears only for a countermeasure pod with a
-  `jettison` block, emits `jettisonCountermeasure`, and draws its replicated
-  cooldown.
+**Aim help** (`AimHelp`) is for whoever steers by pushing, with a thumb or the arrow keys.
+A ship turns up to 180° in the time a beginner needs to see it and let go, so they swing
+past every target and never hold a lock. Near the ship the sensors are working on, the
+push counts for less and the nose leans toward it. It works only while the pilot is
+pushing, and lets go of one who pushes away, or elsewhere for 0.3 s. Share of the time
+with a lock, and kills a minute, of a simulated pilot against two Solo raiders (12 fights
+of 40 s each; the beginner reacts in 0.28 s and pushes all the way at 17° off):
+
+| | beginner, mouse | beginner, thumb | …with help | good thumb | …with help | nobody, with help |
+|---|---|---|---|---|---|---|
+| Interceptor | 57%, 15 | 36%, 10 | 57%, 15 | 60%, 16 | 57%, 16 | 12%, 1 |
+| Brawler | 42%, 17 | 41%, 17 | 38%, 17 | 39%, 16 | 39%, 17 | 6%, 2 |
+| Starpiercer | 53%, 17 | 52%, 17 | 50%, 16 | 52%, 17 | 51%, 17 | 9%, 3 |
+| Talon | 42%, 27 | 1%, 1 | 36%, 26 | 36%, 27 | 41%, 29 | 9%, 4 |
+
+**The throttle** (`Cruise`) is full ahead, and drops to 30% once a hard turn has lasted a
+quarter of a second, until the turn eases off. At full speed a ship needs the room of a
+whole circle to come about, and flies round and round anything closer without ever
+pointing at it: the same beginner, who always turns toward the target, then never once
+brought down Solo's gunship in 100 s, with a mouse or a thumb. Easing off, they always do,
+in about 65 s. The table above has it switched on; without it the Interceptor's beginners
+hold a lock for 52% (mouse) and 46% (thumb with help) of the time, and the other ships are
+the same to within a few points. Boosting keeps her at full speed.
+
+**The edge of the arena** turns the nose back inside. A mouse is then still pointing
+outside, so on `boundaryHit` `FlightControls` lets go of the aim until the camera has come
+round, and starts again from the nose. Otherwise she would turn straight back into the
+wall. Online the event arrives before the turn can be seen, so she is left alone for at
+least 0.4 s.
+
+Every weapon is a momentary trigger: the held ones ride the flight order as `triggers`,
+a bitmask over hardpoint index, so holding costs no extra orders. The sim ORs it with
+the ship-wide `fire` flag, which every bot uses. Weapons are not toggleable and are
+never shed by the power rail; a deployable that the rail cannot feed is refused.
+
 - **Lock reticle**: fixed center-screen circle showing the lock zone (size derived
   from coneDeg + camera FOV, theme-styled); target bracket projected onto the
   locked/locking enemy (main.ts passes a `project(worldPos) → cssPx` callback into
@@ -224,13 +262,10 @@ edge palm-rejection ignores them):
   fire legible. Hull uses the theme hull colour, shield uses the shield colour,
   and damage taken by the player uses the danger colour near the player-edge
   convention in chase view. The same sim-event path feeds practice and online.
-- **Desktop bindings**: W/S = throttle nudge (hold to ramp), Shift = toggle the
-  first fitted boost module,
-  hold RMB + mouse movement = turn/pitch. A/D, arrows, and R/F are unbound.
-- Order sending: client keeps latest input state; sends a flight order when
-  `|Δthrottle| > 0.02`, `|Δturn| > 0.05`, boost edge, or 250ms heartbeat while
-  changing — comfortably inside maxOrdersPerSec, with a trailing send so the final
-  state always lands.
+- Order sending (`flightOrders`): the client sends when the throttle, the sticks or the
+  aim moved by more than `theme.hud.flight.orders` allows, at once on a boost, brake or
+  trigger edge, and as a heartbeat while something is held — comfortably inside
+  maxOrdersPerSec, with a trailing send so the final state always lands.
 
 ## 5. Net (online)
 

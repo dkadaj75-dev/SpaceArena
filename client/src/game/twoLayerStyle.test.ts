@@ -38,7 +38,6 @@ describe("two-layer chamfer stacking", () => {
     for (const host of [
       ".hud-frame",
       ".hud-module-btn",
-      ".hud-throttle-track",
       ".hud-results-panel",
     ]) {
       const escaped = host.replace(".", "\\.");

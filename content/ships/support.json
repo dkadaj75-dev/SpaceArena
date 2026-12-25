@@ -52,9 +52,15 @@
       "transform": {
         "pos": [
           0,
-          -0.3922,
-          2.5196
-        ]
+          -0.392,
+          2.34
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "scale": 0.8
       },
       "kind": "hardpoint",
       "accepts": [
@@ -67,19 +73,19 @@
       ]
     },
     {
-      "id": "hp-wing",
+      "id": "hp-wing-l",
       "transform": {
         "pos": [
-          -1.3774,
-          -0.2621,
-          -1.3607
+          -1.09,
+          -0.262,
+          -1.36
         ],
         "rot": [
           0,
           0,
           0
         ],
-        "scale": 1
+        "scale": 0.8
       },
       "kind": "hardpoint",
       "accepts": [
@@ -92,19 +98,19 @@
       ]
     },
     {
-      "id": "hp-support",
+      "id": "hp-wing-r",
       "transform": {
         "pos": [
-          1.3774,
-          -0.2621,
-          -1.3607
+          1.09,
+          -0.262,
+          -1.36
         ],
         "rot": [
           0,
           0,
           0
         ],
-        "scale": 1
+        "scale": 0.8
       },
       "kind": "hardpoint",
       "accepts": [
@@ -390,6 +396,7 @@
       ]
     },
     "landingGear": "ships/starpiercer_gear.glb",
+    "moduleStyle": "starpiercer",
     "breakup": {
       "model": "ships/starpiercer_parts.glb",
       "parts": [
@@ -442,14 +449,6 @@
           ]
         },
         {
-          "name": "NoseEmitter",
-          "offset": [
-            0.0,
-            0.0,
-            0.676
-          ]
-        },
-        {
           "name": "UpperHull",
           "offset": [
             0.0,
@@ -477,22 +476,6 @@
           "name": "Wing_R",
           "offset": [
             0.7436,
-            0.0,
-            0.0
-          ]
-        },
-        {
-          "name": "WingEmitter_L",
-          "offset": [
-            -1.2506,
-            0.0,
-            0.0
-          ]
-        },
-        {
-          "name": "WingEmitter_R",
-          "offset": [
-            1.2506,
             0.0,
             0.0
           ]

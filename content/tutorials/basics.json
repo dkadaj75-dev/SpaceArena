@@ -4,7 +4,7 @@
   "version": 2,
   "name": "Flight School",
   "gamemode": "gamemode.tutorial",
-  "arena": "arena.ring-nebula",
+  "arena": "arena.practice-range",
   "instructor": "ARENA COMMAND",
   "completeToast": "Flight school complete. Try not to embarrass us.",
   "pilot": {
@@ -21,29 +21,41 @@
   },
   "steps": [
     {
-      "id": "throttle",
+      "id": "take-off",
       "stage": "flight",
-      "title": "THROTTLE",
-      "text": "Arena Command here. Your engines are idle and it is embarrassing. Push the lever up.",
-      "hint": "Drag the throttle on the right — or hold W.",
-      "highlight": "throttle",
+      "title": "TAKE THE CONTROLS",
+      "text": "Arena Command here. Your engines are idle and it is embarrassing. She flies forward by herself: all you do is point her.",
+      "hint": "Click the view to take over. ESC lets go again.",
+      "hintTouch": "Put your left thumb on the screen and push.",
+      "highlight": "steer",
       "condition": { "kind": "throttle-above", "value": 0.5 }
     },
     {
       "id": "steer",
       "stage": "flight",
       "title": "STEERING",
-      "text": "Better. Now fly it. Swing that nose around and look at some space.",
-      "hint": "Drag with the RIGHT mouse button — or one finger anywhere on the view.",
-      "highlight": "steer",
+      "text": "Better. Now swing that nose around and look at some space.",
+      "hint": "Move the mouse. She turns to the blue ring, and the cross is her nose.",
+      "hintTouch": "Hold the stick to one side. Let go and she flies straight.",
       "condition": { "kind": "heading-changed", "radians": 2.2 }
+    },
+    {
+      "id": "boost",
+      "stage": "flight",
+      "title": "TWO PEDALS",
+      "text": "BOOST to get somewhere. BRAKE when you got there too fast. Hold them, there is nothing to set.",
+      "hint": "Hold SHIFT to boost, S to brake.",
+      "hintTouch": "Hold BOOST. BRAKE is right beside it.",
+      "highlight": "boost",
+      "condition": { "kind": "module-toggled", "family": "engine" }
     },
     {
       "id": "guns",
       "stage": "flight",
       "title": "GUNS",
-      "text": "Tap a WEAPON to fire it. The ring around the button is its cooldown — hold the button down and the rack fires again the instant that ring clears.",
-      "hint": "Tap the weapon button (or SPACE), then hold it and watch the ring cycle.",
+      "text": "FIRE is every gun you carry, all at once. They hit where the cross is. Hold it down and give space a piece of your mind.",
+      "hint": "Hold the LEFT mouse button, or SPACE.",
+      "hintTouch": "Hold FIRE, the big one.",
       "highlight": "fire",
       "condition": { "kind": "fired", "shots": 6 }
     },
@@ -51,7 +63,9 @@
       "id": "shields",
       "stage": "flight",
       "title": "ENERGY",
-      "text": "Tap the SHIELD. Its ring is ENERGY — it drains while the shield is up and refills while it is down. Nothing out here is free.",
+      "text": "Raise the SHIELD. Its ring is ENERGY — it drains while the shield is up and refills while it is down. Nothing out here is free.",
+      "hint": "Press 1.",
+      "hintTouch": "Tap SHIELD.",
       "highlight": "modules",
       "condition": { "kind": "module-toggled", "family": "shield" }
     },
@@ -59,13 +73,13 @@
       "id": "lock",
       "stage": "flight",
       "title": "TARGET LOCK",
-      "text": "Salvage hulk on your nose. Keep it inside the reticle until the ring closes: LOCKED.",
-      "hint": "Missiles will not launch without a lock — they flash NO LOCK at you instead.",
-      "highlight": "reticle",
+      "text": "Salvage hulk on your nose. Keep the cross on it until the ring closes: LOCKED.",
+      "hint": "Missiles will not launch without a lock. Yours are on the RIGHT mouse button, once you own some.",
+      "hintTouch": "Once a target is locked, your guns fire by themselves.",
       "spawn": {
         "role": "dummy",
         "ship": "ship.support",
-        "aheadDistance": 48,
+        "aheadDistance": 120,
         "hull": 10,
         "team": 1,
         "callsign": "DERELICT"
@@ -78,14 +92,13 @@
       "title": "WEAPONS FREE",
       "text": "It is a hulk, not a friend. Take it apart — and mind your cooldowns while you do it.",
       "condition": { "kind": "kill", "target": "dummy" },
-      "holdMs": 900
+      "holdMs": 2000
     },
     {
       "id": "kill-bot",
       "stage": "flight",
       "title": "CONTACT",
       "text": "Training drone inbound, live guns. Ours, so it is a bad shot. Same drill: lock it, close it, kill it.",
-      "highlight": "reticle",
       "spawn": {
         "role": "bot",
         "ship": "ship.interceptor",
@@ -99,7 +112,7 @@
           "module.countermeasure-flare",
           "module.sensors-common-mk1"
         ],
-        "aheadDistance": 62,
+        "aheadDistance": 130,
         "hull": 14,
         "team": 1,
         "callsign": "DRONE-7"
@@ -127,7 +140,7 @@
       "stage": "hangar",
       "title": "FITTING",
       "text": "Every socket is a decision. Pick a slot and put something in it — buy it if you have to. The first one is on us.",
-      "hint": "Tap a slot, then EQUIP. Watch the power bar move.",
+      "hint": "Pick a slot, then a module. It goes on the ship in front of you.",
       "highlight": "hangar-slots",
       "condition": { "kind": "loadout-changed" },
       "holdMs": 700

@@ -13,8 +13,7 @@ const STYLE_ID = "hud-style";
  * HUD's character from `theme.hud.style` rather than from CSS:
  *
  *  - **chamfer** — `--hud-clip` is an octagon whose corner cut is
- *    `--hud-chamfer`; `--hud-clip-hex` is the harder two-corner bevel the module
- *    buttons wear. Applied with `clip-path`, so there is no image and no extra
+ *    `--hud-chamfer`. Applied with `clip-path`, so there is no image and no extra
  *    node.
  *  - **luminous rim + translucent fill** — a framed widget paints its rim on
  *    `::before` (a filled chamfered plate) and its fill on `::after` (the same
@@ -85,9 +84,6 @@ const CSS = `
     0% calc(100% - var(--hud-chamfer)),
     0% var(--hud-chamfer)
   );
-  /* Hard two-corner bevel — the module buttons' "hex-ish" silhouette. Kept in
-     percentages so one polygon serves every themed button radius. */
-  --hud-clip-hex: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
 
   --hud-panel-fill: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) var(--hud-panel-pct), transparent);
   --hud-rim-color: color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 52%, transparent);
@@ -95,7 +91,8 @@ const CSS = `
   --hud-tick-color: color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 55%, transparent);
 }
 
-.hud-kill-feed { position:absolute; top:var(--hud-inset-top); right:var(--hud-inset-right); width:min(360px,58vw); display:flex; flex-direction:column; gap:4px; align-items:flex-end; }
+/* Beside the settings and score buttons, never over them; in portrait below them. */
+.hud-kill-feed { position:absolute; top:var(--hud-inset-top); right:calc(var(--hud-inset-right) + 68px); width:min(360px,58vw); display:flex; flex-direction:column; gap:4px; align-items:flex-end; }
 .hud-kill-feed-line { display:none; padding:5px 9px; background:color-mix(in srgb,var(--hud-bg,var(--sa-n-900)) 72%,transparent); border-right:2px solid var(--hud-muted,var(--sa-n-400)); font-size:.78rem; white-space:nowrap; }
 .hud-kill-feed-line.visible { display:block; }
 .hud-kill-feed-line.self { color:var(--hud-accent,var(--sa-white)); border-color:var(--hud-accent,var(--sa-white)); }
@@ -120,7 +117,7 @@ const CSS = `
 .hud-scoreboard tr.hud-scoreboard-local-player { background:color-mix(in srgb,var(--hud-scoreboard-team) 22%,transparent); box-shadow:inset 3px 0 var(--hud-accent,var(--sa-white)); }
 .hud-scoreboard tr.hud-scoreboard-local-player td { color:var(--hud-accent,var(--sa-white)); font-weight:700; }
 .hud-scoreboard-btn { position:absolute; top:calc(var(--hud-inset-top) + 42px); right:var(--hud-inset-right); z-index:31; pointer-events:auto; border:1px solid var(--hud-primary,var(--sa-blue-500)); background:color-mix(in srgb,var(--hud-bg,var(--sa-n-900)) 75%,transparent); color:var(--hud-text,var(--sa-white)); padding:7px 10px; font:inherit; font-size:.68rem; }
-@media (orientation:portrait) { .hud-kill-feed { top:calc(var(--hud-inset-top) + 78px); width:66vw; } .hud-scoreboard-panel { padding:10px; } .hud-scoreboard th,.hud-scoreboard td { padding:5px 3px; } }
+@media (orientation:portrait) { .hud-kill-feed { top:calc(var(--hud-inset-top) + 78px); right:var(--hud-inset-right); width:66vw; } .hud-scoreboard-panel { padding:10px; } .hud-scoreboard th,.hud-scoreboard td { padding:5px 3px; } }
 @media (orientation:portrait) { .hud-scoreboard-actions { flex-direction:column; align-items:stretch; } .hud-scoreboard-actions .hud-results-btn { width:100%; } }
 
 /* Buttons opt into the browser's low-latency tap handling. Continuous HUD
@@ -150,9 +147,6 @@ const CSS = `
  */
 .hud-frame,
 .hud-module-btn,
-.hud-throttle-track,
-.hud-boost-btn,
-.hud-jettison-btn,
 .hud-results-panel {
   isolation: isolate;
 }
@@ -160,12 +154,6 @@ const CSS = `
 .hud-frame::after,
 .hud-module-btn::before,
 .hud-module-btn::after,
-.hud-throttle-track::before,
-.hud-throttle-track::after,
-.hud-boost-btn::before,
-.hud-boost-btn::after,
-.hud-jettison-btn::before,
-.hud-jettison-btn::after,
 .hud-results-panel::before,
 .hud-results-panel::after {
   z-index: -1;
@@ -234,31 +222,26 @@ const CSS = `
   opacity: 0.52;
 }
 
-/* --- Hardpoint slot clusters (owner HUD pass, 2026-08-21) --- */
-/* Two clusters: weapons bottom-right, utilitarian skills bottom-left. The
-   container spans the viewport and is inert; each cluster is a zero-size pivot
-   pinned inside its corner's safe-area inset, and ModuleButtons writes every
-   button's pivot-relative box from slotCluster.ts. Nothing here is geometry. */
+/* --- Round buttons (FLIGHT.md §4) ---
+   The container spans the viewport and is inert; .hud-buttons is a zero-size pivot
+   in the safe bottom-right corner, and every button's place and size is written
+   inline from flightHudLayout.ts. Nothing here is geometry. */
 .hud-modules {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.hud-slot-cluster {
+.hud-buttons {
   position: absolute;
+  right: var(--hud-inset-right);
+  bottom: var(--hud-inset-bottom);
   width: 0;
   height: 0;
 }
-.hud-slot-cluster[data-anchor="bottom-right"] { right: var(--hud-inset-right); bottom: var(--hud-inset-bottom); }
-.hud-slot-cluster[data-anchor="bottom-left"] { left: var(--hud-inset-left); bottom: var(--hud-inset-bottom); }
-.hud-slot-cluster[data-anchor="top-right"] { right: var(--hud-inset-right); top: var(--hud-inset-top); }
-.hud-slot-cluster[data-anchor="top-left"] { left: var(--hud-inset-left); top: var(--hud-inset-top); }
 .hud-module-btn {
   pointer-events: auto;
   position: absolute;
   touch-action: manipulation;
-  /* border-box so the rendered box is exactly the slot diameter the cluster
-     math computed — every inline width/height comes from slotCluster.ts. */
   box-sizing: border-box;
   width: var(--hud-slot-size, 64px);
   height: var(--hud-slot-size, 64px);
@@ -268,9 +251,9 @@ const CSS = `
   display: flex;
   align-items: center;
   justify-content: center;
-  /* One typographic scale for the whole slot: the number, the TYPE caption and
-     the ammo pill are all 'em' off this, so a 44 px slot is a smaller version of
-     an 82 px one rather than the same type crammed into a smaller ring. */
+  /* One typographic scale for the whole button: the word, the seconds and the
+     rounds are all 'em' off this, so a small button is a smaller version of a big
+     one rather than the same type crammed into a smaller ring. */
   font-size: calc(var(--hud-slot-size, 64px) * 0.16);
   line-height: 1.2;
   cursor: pointer;
@@ -279,8 +262,7 @@ const CSS = `
   transition: filter 0.15s linear, opacity 0.15s linear;
   /* Restrained circular buttons (owner presentation pass 2026-07-31): a quiet
      translucent plate with a thin family-tinted ring — the family colour only
-     FILLS the button while the module is genuinely on. The old design painted
-     the whole hex in solid family colour at 90%, which shouted over the arena. */
+     FILLS the button while the module is genuinely on. */
   --hud-btn-rim: color-mix(
     in srgb,
     var(--hud-module-family-color, var(--hud-primary, var(--sa-blue-500)))
@@ -289,8 +271,10 @@ const CSS = `
   );
   --hud-btn-plate: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 66%, transparent);
   --hud-btn-fill: var(--hud-btn-plate);
-  --hud-action-color: var(--hud-module-family-color, var(--hud-primary));
 }
+.hud-module-btn[hidden] { display: none; }
+/* Held, not tapped: the thumb may wander off it without the page reacting. */
+.hud-module-btn.trigger { touch-action: none; }
 /* Rim + fill plates (same two-layer trick as .hud-frame, circular silhouette). */
 .hud-module-btn::before,
 .hud-module-btn::after {
@@ -315,43 +299,39 @@ const CSS = `
   backdrop-filter: blur(var(--hud-blur));
   -webkit-backdrop-filter: blur(var(--hud-blur));
 }
-/* State ring: a conic wedge masked to an annulus just inside the bevel, so
-   deploy/retract/cooldown progress reads as a filling arc. Its own node rather
-   than a pseudo-element because both pseudos are spent on the frame. */
+/* State ring: a conic wedge masked to an annulus just inside the bevel, a filling
+   arc that means "ready when full". Its own node rather than a pseudo-element
+   because both pseudos are spent on the frame. */
 .hud-module-btn > .ring {
   position: absolute;
   inset: calc(var(--hud-rim) * 1.5);
   z-index: 1;
   pointer-events: none;
   border-radius: 50%;
-  background: conic-gradient(var(--hud-action-color) calc(var(--ring, 0) * 1%), transparent 0);
   opacity: 0;
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--hud-action-ring-stroke, 1.5px)), #000 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - var(--hud-action-ring-stroke, 1.5px)), #000 0);
 }
 .hud-module-btn.ring-energy > .ring {
   opacity: 0.72;
+  --hud-action-ring-stroke: 3px;
   background: conic-gradient(var(--hud-primary, var(--sa-blue-500)) calc(var(--ring, 0) * 1%), transparent 0);
 }
-.hud-module-btn.ring-reload > .ring {
-  opacity: 0.9;
-  background: conic-gradient(var(--sa-white) calc(var(--ring, 0) * 1%), transparent 0);
-}
-/* Weapon cycle time and shield collapse lockout — the two countdowns. The
-   reload sweep's shape (a filling arc that means "ready when full"), drawn
-   bright and thick because since heat was deleted (2026-08-20) a weapon's
-   cooldown is the ONLY thing gating it, so it has to be readable at a glance
-   mid-dogfight rather than a muted hint that the module is unavailable. */
+/* Reload, cycle time and shield lockout — the countdowns, drawn bright and thick:
+   they are the only thing gating the button, so they must read at a glance. */
+.hud-module-btn.ring-reload > .ring,
 .hud-module-btn.ring-cooldown > .ring {
   opacity: 1;
   --hud-action-ring-stroke: 3px;
   background: conic-gradient(var(--sa-white) calc(var(--ring, 0) * 1%), transparent 0);
 }
-/* COOLING (mockup state 3): a radial PIE sweeping the whole disc as well as the
-   annulus, so the fraction is readable from the corner of the eye at slot size —
-   a 3 px arc on a 44 px button is not. It layers onto the FILL PLATE rather than
-   onto the ring: the ring is masked to an annulus, and a mask applies to a
-   pseudo-element's children too, so a pie drawn inside it would be cut away. */
+.hud-module-btn.ring-danger > .ring {
+  opacity: 0.92;
+  background: conic-gradient(var(--hud-danger, var(--sa-red-500)) calc(var(--ring, 0) * 1%), transparent 0);
+}
+/* The same fraction as a pie over the whole disc, for the corner of the eye. It
+   layers onto the FILL PLATE rather than onto the ring: the ring is masked to an
+   annulus, so a pie drawn inside it would be cut away. */
 .hud-module-btn.ring-cooldown::after,
 .hud-module-btn.ring-reload::after {
   background:
@@ -361,48 +341,26 @@ const CSS = `
     ),
     var(--hud-btn-fill);
 }
-/* Seconds remaining on whichever countdown owns the ring. */
+/* Seconds left on whichever countdown owns the ring. */
 .hud-module-btn > .cooldown-secs {
   position: absolute;
   z-index: 3;
   left: 50%;
-  top: 50%;
+  top: 44%;
   transform: translate(-50%, -50%);
   color: var(--sa-white);
-  font: 800 1.5em/1 ui-monospace, monospace;
+  font: 800 1.7em/1 ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 calc(5px * var(--hud-glow)) var(--hud-bg, var(--sa-n-900));
   pointer-events: none;
 }
-.hud-module-btn > .cooldown-secs[hidden] { display: none; }
-/* With a number in the middle the glyph would fight it; step it back further. */
+/* With a number in the middle the glyph would fight it; step it back. */
 .hud-module-btn.ring-cooldown > .icon,
 .hud-module-btn.ring-reload > .icon { opacity: 0.22; }
-.hud-module-btn.ring-danger > .ring {
-  opacity: 0.92;
-  background: conic-gradient(var(--hud-danger, var(--sa-red-500)) calc(var(--ring, 0) * 1%), transparent 0);
-}
-/* Interior stack: SLOT NUMBER at the top, glyph through the middle, TYPE word
-   at the foot. The glyph is what a pilot reads mid-turn; the number is what a
-   callout names ("dry on 02") and what the mockup leads with. */
-.hud-module-btn > .slot-num {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  top: 15%;
-  transform: translateX(-50%);
-  color: var(--sa-white);
-  font: 800 1.05em/1 ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  opacity: 0.9;
-  pointer-events: none;
-}
 .hud-module-btn > .icon {
   z-index: 2;
-  width: 40%;
-  max-width: 34px;
-  margin-top: 4%;
+  width: 44%;
+  margin-top: -14%;
   color: var(--hud-text);
   display: flex;
   align-items: center;
@@ -413,20 +371,15 @@ const CSS = `
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: 12%;
+  bottom: 17%;
   transform: translateX(-50%);
-  max-width: 84%;
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: clip;
-  color: color-mix(in srgb, var(--sa-white) 78%, transparent);
-  font: 700 0.72em/1 var(--hud-font-display, system-ui, sans-serif);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  color: color-mix(in srgb, var(--sa-white) 86%, transparent);
+  font: 700 0.84em/1 var(--hud-font-display, system-ui, sans-serif);
+  letter-spacing: 0.06em;
   pointer-events: none;
 }
-/* Ammo. Only a magazine-fed weapon has one, and it doubles as the DRY badge —
-   the same pill, so the eye finds the answer in the same place either way. */
+/* Rounds left. Only a magazine-fed weapon has any, and the same pill says DRY. */
 .hud-module-btn > .rounds {
   position: absolute;
   z-index: 3;
@@ -437,22 +390,39 @@ const CSS = `
   border: 1px solid color-mix(in srgb, var(--hud-module-family-color) 72%, var(--sa-white));
   background: color-mix(in srgb, var(--hud-bg) 92%, transparent);
   color: var(--sa-white);
-  font: 800 0.82em/1.3 ui-monospace, monospace;
+  font: 800 0.9em/1.3 ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   text-align: center;
 }
-.hud-module-btn > .rounds[hidden] { display: none; }
+/* The key that does the same, printed under the button when flying with a mouse. */
+.hud-module-btn > .key {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: calc(100% + 4px);
+  transform: translateX(-50%);
+  padding: 0 0.5em;
+  border: 1px solid color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 60%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 78%, transparent);
+  color: color-mix(in srgb, var(--sa-white) 86%, transparent);
+  font: 700 max(9px, 0.95em)/1.45 var(--hud-font-body, system-ui, sans-serif);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.hud-module-btn > .cooldown-secs:empty,
+.hud-module-btn > .rounds:empty,
+.hud-module-btn > .key:empty { display: none; }
 /* Getting low: the pill starts to speak up before it has to shout. */
 .hud-module-btn.low-ammo > .rounds {
   border-color: var(--hud-warning, var(--sa-amber-500, #F59E0B));
   color: var(--hud-warning, var(--sa-amber-500, #F59E0B));
 }
-/* DRY: out of rounds. Alert ring on the whole button, not just the pill —
-   a pilot pulling an empty trigger needs to know from the silhouette. */
-.hud-module-btn.dry {
-  --hud-btn-rim: var(--hud-danger, var(--sa-red-500));
-}
+/* DRY: an alert ring on the whole button, not just the pill — a pilot pulling an
+   empty trigger needs to know from the silhouette. */
+.hud-module-btn.dry { --hud-btn-rim: var(--hud-danger, var(--sa-red-500)); }
 .hud-module-btn.dry > .rounds {
   border-color: var(--hud-danger, var(--sa-red-500));
   background: color-mix(in srgb, var(--hud-danger, var(--sa-red-500)) 26%, var(--hud-bg));
@@ -462,270 +432,49 @@ const CSS = `
 .hud-module-btn.dry::before {
   filter: drop-shadow(0 0 calc(8px * var(--hud-glow)) var(--hud-danger, var(--sa-red-500)));
 }
-.hud-module-btn.state-retracted { filter: saturate(0.6) brightness(0.72); }
 .hud-module-btn.state-deploying { --hud-btn-rim: color-mix(in srgb, var(--hud-module-family-color) 82%, transparent); }
-.hud-module-btn.state-active {
+.hud-module-btn.state-retracting { --hud-btn-rim: color-mix(in srgb, var(--hud-module-family-color) 45%, transparent); }
+/* ON is the one state that earns the family colour as a fill — layered over the
+   dark plate so it stays a tint, not a paint bucket — and the glow with it. */
+.hud-module-btn.state-active,
+.hud-module-btn.active,
+.hud-module-btn.pressed {
   --hud-btn-rim: color-mix(in srgb, var(--hud-module-family-color) 88%, var(--sa-white));
-  /* ON is the one state that earns the family colour as a fill — layered over
-     the dark plate so it stays a tint, not a paint bucket. */
   --hud-btn-fill: color-mix(
     in srgb,
     var(--hud-module-family-color, var(--hud-primary, var(--sa-blue-500))) var(--hud-module-fill-pct, 32%),
     var(--hud-btn-plate)
   );
 }
-/* Glow only in the states that mean something — a filter on four idle buttons
-   would be compositing cost with nothing to say. */
-.hud-module-btn.state-active::before {
+.hud-module-btn.state-active::before,
+.hud-module-btn.active::before {
   filter: drop-shadow(0 0 calc(9px * var(--hud-glow)) var(--hud-module-family-color));
 }
-.hud-module-btn.state-retracting { --hud-btn-rim: color-mix(in srgb, var(--hud-module-family-color) 45%, transparent); }
 .hud-module-btn.state-reloading {
   --hud-btn-rim: color-mix(in srgb, var(--hud-module-family-color) 48%, var(--sa-white));
   filter: saturate(0.55) brightness(0.72);
 }
-.hud-module-btn.state-reloading > .icon { opacity: 0.48; }
 .hud-module-btn.state-reloading > .rounds { animation: hud-reload-pulse 0.8s ease-in-out infinite; }
+@keyframes hud-reload-pulse { 50% { opacity: 0.42; } }
 .hud-module-btn.no-energy { filter: saturate(0.42) brightness(0.7); opacity: 0.78; }
-.hud-module-btn.armed {
-  --hud-btn-rim: color-mix(in srgb, var(--hud-module-family-color) 72%, var(--sa-white));
-}
-.hud-module-btn.armed::before {
-  filter: drop-shadow(0 0 calc(11px * var(--hud-glow)) var(--hud-module-family-color));
-}
+/* Needs a lock, and there is none. */
 .hud-module-btn.unarmable {
   --hud-btn-rim: color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 60%, transparent);
   filter: saturate(0.62) brightness(0.76);
 }
-.hud-module-btn.unarmable > .icon { color: var(--sa-white); opacity: 0.86; }
-@keyframes hud-reload-pulse { 50% { opacity: 0.42; } }
-
-/* --- Flight controls (FLIGHT.md §4) ---
-   Every dimension arrives as a --hud-* custom property resolved in
-   flightHudLayout.ts, and every widget's position is written inline from the
-   same math. Nothing about the flight HUD's geometry lives here. */
-.hud-flight.hidden { display: none; }
-/* Zero-size pivots pinned to the themed anchor corner, exactly like .hud-modules. */
-.hud-joystick,
-.hud-throttle,
-.hud-boost,
-.hud-jettison {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-/* A fitting with no boost module renders no control at all. */
-.hud-boost[hidden] { display: none; }
-.hud-jettison[hidden] { display: none; }
-.hud-throttle { opacity: var(--hud-throttle-opacity, 1); }
-.hud-joystick.disabled { display: none; }
-
-/* Floating touch-steer feedback. It never receives events itself. */
-.hud-relative-steer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  display: none;
-}
-.hud-relative-steer.active { display: block; }
-.hud-relative-steer-origin,
-.hud-relative-steer-current,
-.hud-relative-steer-vector {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-  transform-origin: left center;
-}
-.hud-relative-steer-origin {
-  width: calc(var(--hud-steer-origin-radius, 7px) * 2);
-  height: calc(var(--hud-steer-origin-radius, 7px) * 2);
-  margin: calc(var(--hud-steer-origin-radius, 7px) * -1);
-  border-radius: 50%;
-  border: var(--hud-steer-vector-width, 2px) solid color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 62%, transparent);
-  background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 45%, transparent);
-}
-.hud-relative-steer-current {
-  width: calc(var(--hud-steer-current-radius, 12px) * 2);
-  height: calc(var(--hud-steer-current-radius, 12px) * 2);
-  margin: calc(var(--hud-steer-current-radius, 12px) * -1);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 32%, transparent);
-  border: var(--hud-steer-vector-width, 2px) solid color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 72%, transparent);
-}
-.hud-relative-steer-vector {
-  height: var(--hud-steer-vector-width, 2px);
-  background: color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 48%, transparent);
-}
-.hud-joystick[data-anchor="bottom-right"],
-.hud-throttle[data-anchor="bottom-right"] { right: var(--hud-inset-right); bottom: var(--hud-inset-bottom); }
-.hud-boost[data-anchor="bottom-right"],
-.hud-jettison[data-anchor="bottom-right"] { right: var(--hud-inset-right); bottom: var(--hud-inset-bottom); }
-.hud-joystick[data-anchor="bottom-left"],
-.hud-throttle[data-anchor="bottom-left"] { left: var(--hud-inset-left); bottom: var(--hud-inset-bottom); }
-.hud-boost[data-anchor="bottom-left"],
-.hud-jettison[data-anchor="bottom-left"] { left: var(--hud-inset-left); bottom: var(--hud-inset-bottom); }
-.hud-joystick[data-anchor="top-right"],
-.hud-throttle[data-anchor="top-right"] { right: var(--hud-inset-right); top: var(--hud-inset-top); }
-.hud-boost[data-anchor="top-right"],
-.hud-jettison[data-anchor="top-right"] { right: var(--hud-inset-right); top: var(--hud-inset-top); }
-.hud-joystick[data-anchor="top-left"],
-.hud-throttle[data-anchor="top-left"] { left: var(--hud-inset-left); top: var(--hud-inset-top); }
-.hud-boost[data-anchor="top-left"],
-.hud-jettison[data-anchor="top-left"] { left: var(--hud-inset-left); top: var(--hud-inset-top); }
-
-/* Steering stick: fixed base ring, spring-return thumb. */
-.hud-joystick-base {
-  pointer-events: auto;
-  position: absolute;
-  box-sizing: border-box;
-  touch-action: none;
-  width: calc(var(--hud-joy-base-radius, 62px) * 2);
-  height: calc(var(--hud-joy-base-radius, 62px) * 2);
-  border-radius: 50%;
-  border: var(--hud-rim) solid var(--hud-rim-dim);
-  background: radial-gradient(circle at center, color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 55%, transparent) 40%, transparent 100%);
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  transition: border-color 0.12s linear;
-}
-.hud-joystick-base.active { border-color: var(--hud-primary, var(--sa-blue-500)); }
-.hud-joystick-thumb {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  box-sizing: border-box;
-  width: calc(var(--hud-joy-thumb-radius, 28px) * 2);
-  height: calc(var(--hud-joy-thumb-radius, 28px) * 2);
-  border-radius: 50%;
-  border: 2px solid var(--hud-primary, var(--sa-blue-500));
-  background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 80%, transparent);
-  transform: translate(-50%, -50%);
-}
-
-/* Throttle lever: 0 % at the bottom, 100 % at the top, thumb holds on release. */
-.hud-throttle-track {
-  pointer-events: auto;
-  position: absolute;
-  box-sizing: border-box;
-  touch-action: none;
-  width: var(--hud-throttle-width, 44px);
-  height: var(--hud-throttle-height, 200px);
-  background: transparent;
-  border: 0;
-  overflow: visible;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  --hud-frame-rim: var(--hud-rim-dim);
-}
-.hud-throttle-track::before,
-.hud-throttle-track::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  clip-path: var(--hud-clip);
-  pointer-events: none;
-}
-.hud-throttle-track::before {
-  background: var(--hud-frame-rim);
-  filter: drop-shadow(0 0 calc(8px * var(--hud-glow)) var(--hud-frame-rim));
-}
-.hud-throttle-track::after {
-  inset: var(--hud-rim);
-  background: var(--hud-panel-fill);
-}
-.hud-throttle-track.active { --hud-frame-rim: var(--hud-primary, var(--sa-blue-500)); }
-.hud-throttle-fill,
-.hud-throttle-thumb,
-.hud-throttle-ticks { z-index: 1; }
-.hud-throttle-fill {
-  position: absolute;
-  left: var(--hud-rim);
-  right: var(--hud-rim);
-  bottom: var(--hud-rim);
-  height: 0%;
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 18%, transparent),
-    color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 72%, transparent)
-  );
-}
-/* Fine scale ticks on the left flank — one repeating gradient, pitch from the
-   theme's tickCount (resolved in flightHudLayout.ts). */
-.hud-throttle-ticks {
-  position: absolute;
-  left: var(--hud-rim);
-  top: 0;
-  bottom: 0;
-  width: 34%;
-  pointer-events: none;
-  opacity: var(--hud-tick-opacity, 0.34);
-  background: repeating-linear-gradient(
-    to bottom,
-    var(--hud-primary, var(--sa-blue-500)) 0,
-    var(--hud-primary, var(--sa-blue-500)) 1px,
-    transparent 1px,
-    transparent var(--hud-throttle-tick-pct, 12.5%)
-  );
-}
-.hud-throttle-thumb {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  box-sizing: border-box;
-  height: var(--hud-throttle-thumb-height, 26px);
-  border: 2px solid var(--hud-primary, var(--sa-blue-500));
-  background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 88%, transparent);
-  clip-path: polygon(0% 0%, 100% 0%, 100% 62%, 62% 100%, 0% 100%);
-}
-.hud-throttle-readout {
-  position: absolute;
-  transform: translate(-50%, -150%);
-  padding: 2px 7px;
-  font-size: 0.625em;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.1em;
-  color: var(--hud-primary, var(--sa-blue-500));
-  background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 66%, transparent);
-  clip-path: polygon(5px 0%, 100% 0%, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0% 100%, 0% 5px);
-  white-space: nowrap;
-}
-
-/* WEAPON TRIGGERS (2026-08-21). The dedicated FIRE button is gone: every weapon
-   is its own button on the module rail, and the pilot's PRIMARY weapon inherits
-   FIRE's pedestal — same footprint, same theme tokens, so a theme that dressed
-   FIRE still dresses the control that replaced it. */
-.hud-module-btn.trigger { touch-action: none; }
-/* Held: the same brightened rim + fill FIRE used, so "I am shooting" reads at a
-   glance and from the corner of the eye. */
-.hud-module-btn.trigger.firing {
+/* Shooting, whatever set it off: brighter rim and fill, for the corner of the eye. */
+.hud-module-btn.firing {
   --hud-btn-rim: color-mix(in srgb, var(--hud-module-family-color) 82%, var(--sa-white));
-  --hud-btn-fill: color-mix(in srgb, var(--hud-module-family-color) var(--hud-fire-armed-fill-pct, 52%), transparent);
-  transform: scale(0.96);
+  --hud-btn-fill: color-mix(in srgb, var(--hud-module-family-color) 52%, transparent);
 }
-.hud-module-btn.trigger.firing::before {
-  filter: drop-shadow(0 0 var(--hud-fire-armed-glow, 18px) var(--hud-module-family-color));
+.hud-module-btn.firing::before {
+  filter: drop-shadow(0 0 calc(30px * var(--hud-glow)) var(--hud-module-family-color));
 }
-/* Names are gone from the buttons (owner 2026-08-21): the glyph plus the short
-   TYPE word is what a pilot reads mid-turn, and the full fitted name under a
-   thumb-sized circle read as neither. The text stays in the DOM for assistive
-   tech, and the button's own aria-label leads with the slot number. */
-.hud-module-btn .label.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-/* A weapon the power rail could not seat. It has no toggle, so it stays cold for
-   the whole match: this is the mockup's "unfitted" language — a DASHED rim, no
-   colour, number only, and inert to the touch. */
+.hud-module-btn.pressed,
+.hud-module-btn.active,
+.hud-module-btn.firing { transform: scale(0.96); }
+/* A weapon the reactor could not feed stays cold for the whole match: a DASHED rim,
+   no colour, and inert to the touch. */
 .hud-module-btn.unpowered {
   --hud-btn-rim: transparent;
   filter: saturate(0) brightness(0.6);
@@ -740,71 +489,135 @@ const CSS = `
   mask: none;
   filter: none;
 }
-/* Number only: the glyph, the caption and the ammo pill all describe a module
-   that is not going to do anything this match. */
-.hud-module-btn.unpowered > .icon,
-.hud-module-btn.unpowered > .slot-type,
 .hud-module-btn.unpowered > .rounds { display: none; }
-.hud-module-btn.unpowered > .slot-num { top: 50%; transform: translate(-50%, -50%); }
-
-/* Gated rail (dead pilot, results screen): every button reads as unavailable,
-   and ModuleButtons.setEnabled has already released whatever was held. */
-.hud-modules.disabled { pointer-events: none; }
-.hud-modules.disabled .hud-module-btn { opacity: 0.58; filter: saturate(0.18) brightness(0.72); }
-
-/* BOOST and JETTISON wear the SHARED slot skin (.hud-module-btn.hud-slot-btn)
-   and take their slots in the left cluster alongside the fitted deployables, so
-   the left thumb reads as one cluster rather than three visual dialects. What
-   remains here is only what is specific to each action: its family tint, its
-   surge animation, and the two "refused" states. */
-.hud-boost-btn {
-  --hud-module-family-color: var(--hud-boost-color, var(--sa-blue-500));
-}
-/* ON. The module is asking for boost — whether the sim grants it this tick is
-   the ship's business, and the speed readout already tells that story. */
-.hud-boost-btn.active {
-  --hud-btn-rim: color-mix(in srgb, var(--hud-boost-color, var(--sa-white)) 92%, var(--sa-white));
-  --hud-btn-fill: color-mix(
-    in srgb,
-    var(--hud-boost-color, var(--sa-white)) var(--hud-module-fill-pct, 32%),
-    var(--hud-btn-plate)
-  );
-}
-.hud-boost-btn.active::before {
-  filter: drop-shadow(0 0 calc(16px * var(--hud-glow)) var(--hud-boost-color, var(--sa-white)));
+/* Refused for now — a flag carrier has no afterburner, a decoy pod is still being
+   refilled. Greyed, never hidden: a control that disappears teaches nothing. */
+.hud-module-btn.disabled {
+  cursor: default;
+  opacity: 0.66;
+  filter: saturate(0.25) brightness(0.68);
 }
 .hud-boost-btn.active > .icon { animation: hud-boost-surge 0.7s ease-in-out infinite; }
-.hud-boost-btn.pressed,
-.hud-jettison-btn.pressed { transform: scale(0.96); filter: brightness(1.22); }
-/* Refused by the RULES, not by the module: a flag carrier has no afterburner.
-   Greyed and inert, never hidden — the flag is picked up mid-flight, and a
-   control that disappears teaches the pilot nothing. */
-.hud-boost-btn.disabled {
-  cursor: default;
-  opacity: 0.72;
-  filter: saturate(0.22) brightness(0.62);
-  --hud-btn-rim: color-mix(in srgb, var(--hud-neutral, var(--sa-n-400)) 55%, transparent);
-}
-.hud-boost-btn.disabled::before { filter: none; }
-.hud-boost-btn.disabled > .icon { animation: none; }
 @keyframes hud-boost-surge {
   0%, 100% { transform: translateX(-7%); }
   50% { transform: translateX(7%); }
 }
+/* A dead pilot, or the results: every button reads as unavailable, and FlightButtons
+   has already let go of whatever was held. */
+.hud-modules.disabled .hud-module-btn { pointer-events: none; opacity: 0.58; filter: saturate(0.18) brightness(0.72); }
 
-/* JETTISON: a one-shot defensive action whose conic sweep is the authoritative
-   sink cooldown, drawn with the same cooling language as a weapon's cycle. */
-.hud-jettison-btn {
-  --hud-module-family-color: var(--hud-jettison-color, var(--sa-blue-500));
+/* --- Flight controls (FLIGHT.md §4) ---
+   Every dimension arrives as a --hud-* custom property resolved in flightHudLayout.ts. */
+.hud-flight.hidden { display: none; }
+/* The steering stick. It rests in the corner; under a thumb SteerStick writes left/top
+   inline, and clearing them sends it home. */
+.hud-stick {
+  position: absolute;
+  left: calc(var(--hud-inset-left) + var(--hud-stick-x, 84px));
+  top: calc(100% - var(--hud-inset-bottom) - var(--hud-stick-y, 92px));
+  box-sizing: border-box;
+  width: calc(var(--hud-stick-radius, 60px) * 2);
+  height: calc(var(--hud-stick-radius, 60px) * 2);
+  margin: calc(var(--hud-stick-radius, 60px) * -1);
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 55%, transparent);
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 58%, transparent) 40%, color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 24%, transparent) 100%);
+  pointer-events: none;
+  opacity: 0.62;
 }
-.hud-jettison-btn > .ring { opacity: 0.55; }
-.hud-jettison-btn.disabled {
-  cursor: default;
-  opacity: 0.58;
-  filter: saturate(0.25) brightness(0.72);
-  --hud-btn-rim: var(--hud-danger, var(--sa-red-500));
+.hud-stick.held { opacity: 1; border-color: var(--hud-primary, var(--sa-blue-500)); }
+.hud-stick-thumb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  box-sizing: border-box;
+  width: calc(var(--hud-stick-thumb-radius, 26px) * 2);
+  height: calc(var(--hud-stick-thumb-radius, 26px) * 2);
+  margin: calc(var(--hud-stick-thumb-radius, 26px) * -1);
+  border-radius: 50%;
+  border: 2px solid var(--hud-primary, var(--sa-blue-500));
+  background: color-mix(in srgb, var(--hud-primary, var(--sa-blue-500)) 24%, var(--hud-bg, var(--sa-n-900)));
 }
-.hud-jettison-btn.disabled::before { filter: none; }
+.hud-root[data-input="mouse"] .hud-stick { display: none; }
+
+/* How fast she goes: small, at the foot of the hull's arc, away from the buttons. */
+.hud-speed {
+  position: absolute;
+  right: calc(50% + var(--hud-vital-end-x, 100px) + 0.7em);
+  top: calc(50% + var(--hud-vital-end-y, 100px));
+  transform: translateY(-50%);
+  color: var(--hud-text, var(--sa-white));
+  font: 600 0.62em/1 var(--hud-font-display, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-shadow: 0 0 5px var(--hud-bg, var(--sa-n-900)), 0 1px 2px var(--hud-bg, var(--sa-n-900));
+  opacity: 0.86;
+}
+
+/* --- Marks over the view ---
+   FlightMarks writes each one's translate; the negative margins centre it there. */
+.hud-marks { position: absolute; inset: 0; pointer-events: none; }
+/* Where the nose points, and so where the guns hit: a cross with an open middle. */
+.hud-nose {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  --cross: var(--hud-text, var(--sa-white));
+  background:
+    linear-gradient(var(--cross) 0 0) 50% 0 / 2px 7px,
+    linear-gradient(var(--cross) 0 0) 50% 100% / 2px 7px,
+    linear-gradient(var(--cross) 0 0) 0 50% / 7px 2px,
+    linear-gradient(var(--cross) 0 0) 100% 50% / 7px 2px;
+  background-repeat: no-repeat;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 2px var(--hud-bg, var(--sa-n-900)));
+}
+/* A shot landed: the same cross again, larger and turned, for a blink. */
+.hud-nose::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  background: inherit;
+  opacity: 0;
+}
+.hud-nose.hit::after { animation: hud-hit 0.25s ease-out; }
+@keyframes hud-hit {
+  0% { opacity: 1; transform: rotate(45deg) scale(1.15); }
+  100% { opacity: 0; transform: rotate(45deg) scale(0.7); }
+}
+/* Where the mouse points: she is on her way there. */
+.hud-aim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  margin: -17px;
+  border: 2px solid var(--hud-primary, var(--sa-blue-500));
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 55%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 55%, transparent);
+}
+.hud-invite {
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  transform: translate(-50%, -50%);
+  padding: 0.6em 1.4em;
+  border-radius: 999px;
+  border: 1px solid var(--hud-primary, var(--sa-blue-500));
+  background: color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 82%, transparent);
+  color: var(--hud-text, var(--sa-white));
+  font: 700 1em/1.2 var(--hud-font-body, system-ui, sans-serif);
+  letter-spacing: 0.06em;
+  animation: hud-invite 1.6s ease-in-out infinite;
+}
+@keyframes hud-invite { 50% { border-color: transparent; } }
 
 /* Hull and shield now flank the ship as restrained side arcs. */
 .hud-vital-arcs {
@@ -855,6 +668,7 @@ const CSS = `
 .hud-vital-arcs.hull-critical .hud-vital-arc.fill.hull {
   stroke: var(--hud-danger, var(--sa-red-500));
 }
+.hud-vital-arcs.no-shield .shield { display: none; }
 .hud-vital-label {
   position: absolute;
   top: 50%;
@@ -1037,10 +851,10 @@ const CSS = `
   filter: drop-shadow(0 0 calc(6px * var(--hud-glow)) var(--hud-primary, var(--sa-blue-500)));
 }
 
-/* --- Notifications (top-center toast stack) --- */
+/* --- Notifications (top-center toast stack, under the score line) --- */
 .hud-notifications {
   position: absolute;
-  top: var(--hud-inset-top);
+  top: calc(var(--hud-inset-top) + 28px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1048,7 +862,13 @@ const CSS = `
   align-items: center;
   gap: 6px;
   pointer-events: none;
+  /* Hung from the middle, it would otherwise wrap at half the screen. */
+  width: max-content;
   max-width: calc(100vw - var(--hud-inset-left) - var(--hud-inset-right));
+}
+/* Upright, a phone has the settings and score buttons at the same height. */
+@media (orientation: portrait) {
+  .hud-notifications { max-width: calc(100vw - 2 * (var(--hud-inset-right) + 64px)); }
 }
 /* Angular banner: a parallelogram-ended plate with a colour-coded leading bar. */
 .hud-toast {
@@ -1059,6 +879,7 @@ const CSS = `
   padding: 5px 16px 5px 14px;
   max-width: 100%;
   text-align: center;
+  text-wrap: balance;
   font-size: 0.75em;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -1082,7 +903,7 @@ const CSS = `
 /* --- Match status: the BLUE vs RED team scoreboard (top-center) --- */
 .hud-match-status {
   position: absolute;
-  top: calc(var(--hud-inset-top) + 40px);
+  top: var(--hud-inset-top);
   left: 50%;
   transform: translateX(-50%);
   box-sizing: border-box;
@@ -1147,7 +968,7 @@ const CSS = `
 .hud-kill-announce {
   position: absolute;
   left: 50%;
-  top: 30%;
+  top: 22%; /* above the nose cross: the next fight may be on already */
   transform: translate(-50%, -50%);
   pointer-events: none;
   opacity: 0;
@@ -1204,30 +1025,6 @@ const CSS = `
   0% { opacity: 0.75; }
   100% { opacity: 0; }
 }
-.hud-hitmarker {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 22px;
-  height: 22px;
-  transform: translate(-50%, -50%) scale(0.6);
-  opacity: 0;
-  pointer-events: none;
-}
-.hud-hitmarker.show { animation: hud-hitmarker-pop 0.25s ease-out; }
-.hud-hitmarker::before,
-.hud-hitmarker::after {
-  content: "";
-  position: absolute;
-  background: var(--hud-text, var(--sa-white));
-}
-.hud-hitmarker::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%); }
-.hud-hitmarker::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%); }
-@keyframes hud-hitmarker-pop {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
-}
-
 /* RPG-style damage values: the node pool lives above the 3D canvas and each
    number uses both a dark outline and shadow so it survives lunar terrain. */
 .hud-floating-damage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }

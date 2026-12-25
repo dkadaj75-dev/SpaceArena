@@ -1107,7 +1107,7 @@ export class SceneBuilder {
     // Black rather than excluded: a hill still has to hide the lamps behind it.
     this.glowLayer.customEmissiveColorSelector = (_mesh, _subMesh, material, result) => {
       const lit = material as Material & { emissiveColor?: Color3; emissiveIntensity?: number; emissiveTexture?: BaseTexture | null };
-      const color = this.groundMaterials.has(material) ? undefined : lit.emissiveColor;
+      const color = this.groundMaterials.has(material) ? undefined : ((material.metadata as { glow?: Color3 } | null)?.glow ?? lit.emissiveColor);
       const level = (lit.emissiveTexture?.level ?? 1) * (lit.emissiveIntensity ?? 1);
       if (color) result.set(color.r * level, color.g * level, color.b * level, material.alpha);
       else result.set(0, 0, 0, 1);

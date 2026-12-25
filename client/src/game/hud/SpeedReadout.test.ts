@@ -1,6 +1,5 @@
-import type { ShipSnapshot, ThemeConfig } from "@space-arena/shared";
+import type { ShipSnapshot } from "@space-arena/shared";
 import { describe, expect, it } from "vitest";
-import { resolveFlightHudLayout } from "./flightHudLayout.js";
 import {
   formatHudDistance,
   roundedHudMeters,
@@ -52,17 +51,14 @@ describe("SpeedReadout", () => {
 
   it("updates at 10 Hz and reuses its text node", () => {
     const root = document.createElement("div");
-    const readout = new SpeedReadout(
-      root,
-      resolveFlightHudLayout(undefined, { width: 400, height: 800 }),
-    );
-    const value = root.querySelector<HTMLElement>(".hud-speed-value")!;
-    readout.update(ship(10), 0, 0);
+    const readout = new SpeedReadout(root);
+    const value = root.querySelector<HTMLElement>(".hud-speed")!;
+    readout.update(ship(10), 0);
     expect(value.textContent).toBe("10 m/s");
-    readout.update(ship(40), 0.1, 99); // inside the 10 Hz window: ignored
+    readout.update(ship(40), 99); // inside the 10 Hz window: ignored
     expect(value.textContent).toBe("10 m/s");
-    readout.update(ship(40), 0.1, 100);
-    expect(root.querySelector(".hud-speed-value")).toBe(value);
+    readout.update(ship(40), 100);
+    expect(root.querySelector(".hud-speed")).toBe(value);
     expect(value.textContent).toBe("40 m/s");
     readout.dispose();
   });
@@ -76,11 +72,8 @@ describe("SpeedReadout", () => {
     // which the correction cannot touch: a steady 42 u/s reads 42 on every
     // single sample, whatever the rendered position is doing.
     const root = document.createElement("div");
-    const readout = new SpeedReadout(
-      root,
-      resolveFlightHudLayout(undefined, { width: 400, height: 800 }),
-    );
-    const value = root.querySelector<HTMLElement>(".hud-speed-value")!;
+    const readout = new SpeedReadout(root);
+    const value = root.querySelector<HTMLElement>(".hud-speed")!;
     const written: string[] = [];
     for (let frame = 0; frame <= 60; frame++) {
       const nowMs = frame * 16.667;
@@ -89,7 +82,7 @@ describe("SpeedReadout", () => {
       // exactly as reconciliation produces. It must not reach the readout.
       s.pos.x = 42 * (nowMs / 1000) + Math.sin(frame) * 0.4;
       const before = value.textContent;
-      readout.update(s, nowMs / 1000, nowMs);
+      readout.update(s, nowMs);
       if (value.textContent !== before && value.textContent) written.push(value.textContent);
     }
     expect(written).toEqual(["42 m/s"]);
@@ -98,68 +91,24 @@ describe("SpeedReadout", () => {
 
   it("holds its reading through a starved buffer replaying the same snapshot", () => {
     const root = document.createElement("div");
-    const readout = new SpeedReadout(
-      root,
-      resolveFlightHudLayout(undefined, { width: 400, height: 800 }),
-    );
-    const value = root.querySelector<HTMLElement>(".hud-speed-value")!;
-    readout.update(ship(10), 0, 0);
+    const readout = new SpeedReadout(root);
+    const value = root.querySelector<HTMLElement>(".hud-speed")!;
+    readout.update(ship(10), 0);
     expect(value.textContent).toBe("10 m/s");
-    // Interpolation hold: the same snapshot served again, match clock frozen.
-    readout.update(ship(10), 0, 100);
-    readout.update(ship(10), 0, 200);
+    // Interpolation hold: the same snapshot served again.
+    readout.update(ship(10), 100);
+    readout.update(ship(10), 200);
     expect(value.textContent).toBe("10 m/s");
     readout.dispose();
   });
 
   it("scales by the theme's display-only metres-per-unit factor", () => {
     const root = document.createElement("div");
-    const layout = resolveFlightHudLayout(undefined, { width: 400, height: 800 });
-    const readout = new SpeedReadout(root, { ...layout, metersPerUnit: 2 });
-    const value = root.querySelector<HTMLElement>(".hud-speed-value")!;
-    readout.update(ship(0, 0, 30), 0, 0);
+    const readout = new SpeedReadout(root);
+    readout.applyLayout({ metersPerUnit: 2 });
+    const value = root.querySelector<HTMLElement>(".hud-speed")!;
+    readout.update(ship(0, 0, 30), 0);
     expect(value.textContent).toBe("60 m/s");
-    readout.dispose();
-  });
-
-  it("resolves beside the throttle in portrait and landscape", () => {
-    const theme = {
-      id: "theme.speed-test",
-      type: "theme",
-      version: 1,
-      colors: {},
-      hud: {
-        scale: 1,
-        flight: {
-          throttle: {
-            anchor: "bottom-right",
-            widthPx: 44,
-            heightPx: 200,
-            thumbHeightPx: 26,
-            offsetXPx: 6,
-            offsetYPx: 212,
-          },
-        },
-        landscape: {
-          scale: 0.5,
-          flight: { throttle: { heightPx: 150 } },
-        },
-      },
-    } as ThemeConfig;
-    const root = document.createElement("div");
-    const portrait = resolveFlightHudLayout(theme, { width: 400, height: 800 });
-    const readout = new SpeedReadout(root, portrait);
-    const value = root.querySelector<HTMLElement>(".hud-speed-value")!;
-    expect(root.querySelector<HTMLElement>(".hud-speed")!.dataset["anchor"]).toBe(
-      portrait.throttle.anchor,
-    );
-    expect(value.style.left).toBe("-28px");
-    expect(value.style.top).toBe("-202px");
-
-    const landscape = resolveFlightHudLayout(theme, { width: 800, height: 400 });
-    readout.applyLayout(landscape);
-    expect(value.style.left).toBe("-14px");
-    expect(value.style.top).toBe("-101px");
     readout.dispose();
   });
 });

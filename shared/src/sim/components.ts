@@ -62,6 +62,13 @@ export interface FlightState {
    * `pitchStick * engine.turnRate * tuning.pitchRateMult`.
    */
   pitchStick: number;
+  /**
+   * World direction the pilot wants the nose on. Set, it steers the ship and the two
+   * sticks are ignored. Absent for a pilot flying by stick, and for every bot.
+   */
+  aim?: { x: number; y: number; z: number } | undefined;
+  /** Roll back upright while flying (see `levelFrame`). Bots fly without it. */
+  level?: boolean | undefined;
   /** Boost request; human pilots derive it from the fitted boost module's active state. */
   boost: boolean;
   /**

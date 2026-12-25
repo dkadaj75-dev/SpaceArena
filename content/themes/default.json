@@ -54,9 +54,7 @@
   },
   "hud": {
     "scale": 1.0,
-    "moduleButtonRadiusPx": 32,
     "safeAreaInsetPx": 12,
-    "moduleButtonGapPx": 10,
     "minimapSizePx": 128,
     "minimapAltitudeTickPx": 6,
     "radar": {
@@ -103,7 +101,6 @@
       "pedestalDiameter": 9
     },
     "notificationMaxVisible": 3,
-    "thumbZoneFraction": 0.46,
     "modules": {
       "familyColors": {
         "shield": "#3B82F6",
@@ -115,70 +112,65 @@
       },
       "fillOpacity": 0.32,
       "innerBorderOpacity": 0.55,
-      "labelGapPx": 2,
-      "labelHeightPx": 8,
-      "labelMaxWidthPx": 46,
       "ringStrokePx": 1.5,
-      "ringTickGapDeg": 3,
-      "labelPlateOpacity": 0.76,
-      "labelBorderOpacity": 0.42
+      "ringTickGapDeg": 3
     },
     "flight": {
-      "joystick": {
-        "enabled": false,
-        "anchor": "bottom-left",
-        "baseRadiusPx": 62,
-        "thumbRadiusPx": 28,
-        "offsetXPx": 22,
-        "offsetYPx": 22,
-        "deadzone": 0.12,
-        "expo": 1.35
+      "stick": {
+        "radiusPx": 60,
+        "thumbRadiusPx": 26,
+        "xPx": 84,
+        "yPx": 92,
+        "deadzone": 0.1,
+        "expo": 1.4
       },
-      "relativeSteer": {
-        "maxRadiusPx": 72,
-        "deadzonePx": 9,
-        "expo": 1.35,
-        "mouseSensitivity": 0.012,
-        "originRadiusPx": 7,
-        "currentRadiusPx": 12,
-        "vectorWidthPx": 2
-      },
-      "throttle": {
-        "anchor": "bottom-right",
-        "widthPx": 44,
-        "heightPx": 200,
-        "thumbHeightPx": 26,
-        "offsetXPx": 6,
-        "offsetYPx": 240,
-        "opacity": 0.6,
-        "keyRampPerSec": 0.9,
-        "wheelStepPerNotch": 0.06,
-        "tickCount": 8
-      },
-      "fire": {
-        "anchor": "bottom-right",
-        "radiusPx": 49,
-        "offsetXPx": 4,
-        "offsetYPx": 16,
-        "icon": "FIRE",
-        "ringGapPx": 4,
-        "ringStrokePx": 1.5,
-        "ringArcDeg": 360,
-        "ringTickGapDeg": 3,
-        "color": "#EF4444",
-        "fillOpacity": 0.3,
-        "borderPx": 2,
-        "glowPx": 10,
-        "armedFillOpacity": 0.52,
-        "armedGlowPx": 18
-      },
-      "actions": {
-        "arc": {
-          "radiusPx": 127,
-          "startDeg": -102,
-          "sweepDeg": -77,
-          "buttonDiameterPx": 48,
-          "captionGapPx": 5
+      "buttons": {
+        "fire": {
+          "xPx": 60,
+          "yPx": 62,
+          "sizePx": 92
+        },
+        "boost": {
+          "xPx": 150,
+          "yPx": 46,
+          "sizePx": 68
+        },
+        "brake": {
+          "xPx": 146,
+          "yPx": 122,
+          "sizePx": 60
+        },
+        "jettison": {
+          "xPx": 52,
+          "yPx": 300,
+          "sizePx": 52
+        },
+        "modules": [
+          {
+            "xPx": 52,
+            "yPx": 152,
+            "sizePx": 64
+          },
+          {
+            "xPx": 130,
+            "yPx": 198,
+            "sizePx": 64
+          },
+          {
+            "xPx": 52,
+            "yPx": 230,
+            "sizePx": 64
+          },
+          {
+            "xPx": 130,
+            "yPx": 276,
+            "sizePx": 64
+          }
+        ],
+        "row": {
+          "sizePx": 60,
+          "gapPx": 12,
+          "yPx": 46
         }
       },
       "reticle": {
@@ -211,28 +203,15 @@
       "orders": {
         "throttleEpsilon": 0.02,
         "turnEpsilon": 0.05,
+        "aimEpsilon": 0.003,
         "heartbeatMs": 250,
-        "minIntervalMs": 120
+        "minIntervalMs": 33
       }
     },
     "portrait": {
       "flight": {
-        "fire": {
-          "anchor": "bottom-right",
-          "radiusPx": 49,
-          "offsetXPx": 4,
-          "offsetYPx": 16,
-          "icon": "FIRE",
+        "reticle": {
           "blockedNotification": "notification.fire-blocked"
-        },
-        "actions": {
-          "arc": {
-            "radiusPx": 127,
-            "startDeg": -102,
-            "sweepDeg": -77,
-            "buttonDiameterPx": 48,
-            "captionGapPx": 5
-          }
         }
       }
     },
@@ -252,32 +231,53 @@
         "offsetYPx": 4
       },
       "flight": {
-        "joystick": {
-          "baseRadiusPx": 56,
-          "thumbRadiusPx": 25,
-          "offsetXPx": 20,
-          "offsetYPx": 18
+        "stick": {
+          "xPx": 104,
+          "yPx": 100
         },
-        "throttle": {
-          "heightPx": 150,
-          "offsetYPx": 190,
-          "tickCount": 6
-        },
-        "fire": {
-          "anchor": "bottom-right",
-          "radiusPx": 42,
-          "offsetXPx": 4,
-          "offsetYPx": 5,
-          "icon": "FIRE"
-        },
-        "actions": {
-          "arc": {
-            "radiusPx": 142,
-            "startDeg": -113,
-            "sweepDeg": -80,
-            "buttonDiameterPx": 52,
-            "captionGapPx": 5
-          }
+        "buttons": {
+          "fire": {
+            "xPx": 70,
+            "yPx": 70,
+            "sizePx": 92
+          },
+          "boost": {
+            "xPx": 162,
+            "yPx": 48,
+            "sizePx": 68
+          },
+          "brake": {
+            "xPx": 240,
+            "yPx": 44,
+            "sizePx": 60
+          },
+          "jettison": {
+            "xPx": 48,
+            "yPx": 244,
+            "sizePx": 52
+          },
+          "modules": [
+            {
+              "xPx": 48,
+              "yPx": 162,
+              "sizePx": 64
+            },
+            {
+              "xPx": 128,
+              "yPx": 142,
+              "sizePx": 64
+            },
+            {
+              "xPx": 204,
+              "yPx": 122,
+              "sizePx": 64
+            },
+            {
+              "xPx": 128,
+              "yPx": 222,
+              "sizePx": 64
+            }
+          ]
         },
         "enemyArrows": {
           "ringRadiusPx": 118,
@@ -491,10 +491,10 @@
       "reflectivity": 0.55
     },
     "deploy": {
-      "extendDistance": 0.18,
+      "extendDistance": 0.035,
       "overshoot": 0.9,
       "spinDegrees": 45,
-      "showMeshes": false
+      "showMeshes": true
     },
     "bank": {
       "maxRad": 0.45,

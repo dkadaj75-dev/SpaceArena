@@ -289,3 +289,175 @@ describe("flightStep ⇄ NavigationSystem parity (FLIGHT.md §1, BUBBLE.md §A)"
     expect(world.tuning.maxPitchRad).toBeUndefined();
   });
 });
+
+describe("flying toward an aim", () => {
+  const FAST: FlightParams = { nominalSpeed: 27, accel: 18, turnRate: 3, pitchRateMult: 0.8, maxPitchRad: null };
+  const SLOW: FlightParams = { ...FAST, turnRate: 2 };
+  const TICK = 1 / 60;
+
+  const start = (heading = 0, pitch = 0): SteerState => ({
+    pos: { x: 0, y: 0, z: 0 },
+    vel: { x: 0, y: 0, z: 0 },
+    heading,
+    pitch,
+    up: { x: -Math.cos(heading) * Math.sin(pitch), y: Math.cos(pitch), z: -Math.sin(heading) * Math.sin(pitch) },
+  });
+  const direction = (heading: number, pitch: number) => ({
+    x: Math.cos(pitch) * Math.cos(heading),
+    y: Math.sin(pitch),
+    z: Math.cos(pitch) * Math.sin(heading),
+  });
+  /** Radians between the nose and `aim`. */
+  const off = (s: SteerState, aim: { x: number; y: number; z: number }): number => {
+    const n = direction(s.heading, s.pitch);
+    return Math.acos(Math.min(1, n.x * aim.x + n.y * aim.y + n.z * aim.z));
+  };
+  const fly = (s: SteerState, aim: { x: number; y: number; z: number }, seconds: number, p = FAST, level = false): void => {
+    for (let t = 0; t < seconds; t += TICK) flightStep(s, { throttle: 1, turn: 0, pitchStick: 0, aim, level, boostMult: 1 }, p, TICK);
+  };
+
+  it.each([
+    ["to the side", 1.2, 0],
+    ["up", 0, 1],
+    ["down and across", -0.9, -0.7],
+    ["almost behind", 3, 0.2],
+  ])("turns the nose onto an aim %s and holds it there", (_name, heading, pitch) => {
+    const aim = direction(heading, pitch);
+    const s = start();
+    fly(s, aim, 3);
+    expect(off(s, aim)).toBeLessThan(0.005);
+    fly(s, aim, 1);
+    expect(off(s, aim)).toBeLessThan(0.005);
+  });
+
+  it("closes in without ever swinging past", () => {
+    const aim = direction(1, 0);
+    const s = start();
+    let left = off(s, aim);
+    for (let i = 0; i < 120; i++) {
+      fly(s, aim, TICK / 2);
+      expect(off(s, aim)).toBeLessThanOrEqual(left + 1e-6);
+      expect(s.heading).toBeLessThanOrEqual(1 + 1e-9);
+      left = off(s, aim);
+    }
+  });
+
+  it("turns no faster than the hull can", () => {
+    for (const p of [FAST, SLOW]) {
+      const s = start();
+      fly(s, direction(2.5, 0), 0.5 - TICK / 2, p);
+      expect(s.heading).toBeCloseTo(p.turnRate * 0.5, 5);
+      const climbing = start();
+      fly(climbing, direction(0, 1.4), 0.25 - TICK / 2, p);
+      expect(climbing.pitch).toBeCloseTo(p.turnRate * p.pitchRateMult * 0.25, 5);
+    }
+  });
+
+  it("comes about for an aim exactly behind it", () => {
+    const s = start();
+    fly(s, { x: -1, y: 0, z: 0 }, 3);
+    expect(off(s, { x: -1, y: 0, z: 0 })).toBeLessThan(0.01);
+  });
+
+  it("flies by the sticks when the aim points nowhere", () => {
+    const a = start();
+    const b = start();
+    flightStep(a, { throttle: 1, turn: 1, pitchStick: 0.5, aim: { x: 0, y: 0, z: 0 }, boostMult: 1 }, FAST, TICK);
+    flightStep(b, { throttle: 1, turn: 1, pitchStick: 0.5, boostMult: 1 }, FAST, TICK);
+    expect(a).toEqual(b);
+  });
+
+  it("is what the sim does with a flight order that carries one", () => {
+    const world = makeWorld(configs);
+    const id = spawnShipFromConfig(world, configs, "ship.interceptor", INTERCEPTOR_FITTING, 0, { x: 2, y: 3, z: 4 }, 0.5);
+    const pred = mirrorOf(world, id);
+    const aim = direction(-1.1, 0.6);
+    world.queueOrder(id, { kind: "flight", throttle: 1, turn: 0, pitchStick: 0, aim, level: true, boost: false, fire: false });
+    for (let i = 0; i < 90; i++) {
+      navigationSystem(world, DT);
+      flightStep(pred, { throttle: 1, turn: 0, pitchStick: 0, aim, level: true, boostMult: 1 }, paramsFor(world, id), DT);
+    }
+    const tf = world.transforms.get(id)!;
+    expect({ ...pred, vel: { ...pred.vel } }).toEqual({ pos: tf.pos, vel: world.velocities.get(id), heading: tf.heading, pitch: tf.pitch, up: tf.up });
+    expect(off(pred, aim)).toBeLessThan(0.01);
+  });
+
+  it("drops an order whose aim is not a direction", () => {
+    const world = makeWorld(configs);
+    const id = spawnShipFromConfig(world, configs, "ship.interceptor", INTERCEPTOR_FITTING, 0, { x: 0, y: 0, z: 0 }, 0);
+    world.queueOrder(id, { kind: "flight", throttle: 1, turn: 0, aim: { x: Number.NaN, y: 0, z: 1 }, boost: false, fire: false });
+    navigationSystem(world, DT);
+    expect(world.flightStates.get(id)).toBeUndefined();
+    expect(Number.isFinite(world.transforms.get(id)!.heading)).toBe(true);
+  });
+});
+
+describe("staying level", () => {
+  const P: FlightParams = { nominalSpeed: 27, accel: 18, turnRate: 3, pitchRateMult: 0.8, maxPitchRad: null };
+  const TICK = 1 / 60;
+  const run = (s: SteerState, turn: number, pitchStick: number, seconds: number, level: boolean): void => {
+    for (let t = 0; t < seconds; t += TICK) flightStep(s, { throttle: 1, turn, pitchStick, level, boostMult: 1 }, P, TICK);
+  };
+  /** How upright the ship is: 1 level, 0 on its side, -1 on its back. */
+  const upright = (s: SteerState): number => s.up.y / Math.max(1e-6, Math.abs(Math.cos(s.pitch)));
+  const start = (pitch: number): SteerState => ({
+    pos: { x: 0, y: 0, z: 0 },
+    vel: { x: 0, y: 0, z: 0 },
+    heading: 0,
+    pitch,
+    up: { x: -Math.sin(pitch), y: Math.cos(pitch), z: 0 },
+  });
+
+  it("keeps the horizon through a climbing circle that would otherwise tip it over", () => {
+    const circle = (level: boolean): number => {
+      const s = start(0.5);
+      let worst = 1;
+      // Once round the compass in four seconds, nose held 0.5 rad above the horizon.
+      for (let t = 0; t < 4; t += TICK) {
+        const heading = (t / 4) * 2 * Math.PI;
+        const aim = { x: Math.cos(0.5) * Math.cos(heading), y: Math.sin(0.5), z: Math.cos(0.5) * Math.sin(heading) };
+        flightStep(s, { throttle: 1, turn: 0, pitchStick: 0, aim, level, boostMult: 1 }, P, TICK);
+        worst = Math.min(worst, upright(s));
+      }
+      return worst;
+    };
+    expect(circle(false)).toBeLessThan(-0.9);
+    expect(circle(true)).toBeGreaterThan(0.9);
+  });
+
+  it("rights a ship that came out of a loop on its back, without moving its nose", () => {
+    const s = start(0);
+    run(s, 0, 1, Math.PI / (P.turnRate * P.pitchRateMult), true);
+    expect(upright(s)).toBeLessThan(-0.95);
+    const nose = { x: Math.cos(s.pitch) * Math.cos(s.heading), y: Math.sin(s.pitch), z: Math.cos(s.pitch) * Math.sin(s.heading) };
+    run(s, 0, 0, 2.5, true);
+    expect(upright(s)).toBeGreaterThan(0.99);
+    expect(Math.cos(s.pitch) * Math.cos(s.heading)).toBeCloseTo(nose.x, 6);
+    expect(Math.sin(s.pitch)).toBeCloseTo(nose.y, 6);
+    expect(Math.cos(s.pitch) * Math.sin(s.heading)).toBeCloseTo(nose.z, 6);
+  });
+
+  it("leaves a full loop alone", () => {
+    const free = start(0);
+    const helped = start(0);
+    run(free, 0, 1, 2, false);
+    run(helped, 0, 1, 2, true);
+    expect(helped).toEqual(free);
+  });
+
+  it("does not roll a ship pointing straight up", () => {
+    const s = start(Math.PI / 2);
+    const { up } = start(Math.PI / 2);
+    run(s, 0, 0, 1, true);
+    expect(s.up.x).toBeCloseTo(up.x, 6);
+    expect(s.up.z).toBeCloseTo(up.z, 6);
+  });
+
+  it("keeps the ship's axes square however long it runs", () => {
+    const s = start(0.2);
+    for (let i = 0; i < 120; i++) run(s, Math.sin(i), Math.cos(i * 1.7), 0.5, true);
+    const n = { x: Math.cos(s.pitch) * Math.cos(s.heading), y: Math.sin(s.pitch), z: Math.cos(s.pitch) * Math.sin(s.heading) };
+    expect(Math.hypot(s.up.x, s.up.y, s.up.z)).toBeCloseTo(1, 6);
+    expect(n.x * s.up.x + n.y * s.up.y + n.z * s.up.z).toBeCloseTo(0, 6);
+  });
+});

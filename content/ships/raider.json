@@ -51,10 +51,16 @@
       "id": "hp-wing-l",
       "transform": {
         "pos": [
-          -0.3315,
-          -0.2392,
-          1.3926
-        ]
+          -1.038,
+          -0.011,
+          -1.038
+        ],
+        "rot": [
+          -0.0094,
+          0,
+          0.2869
+        ],
+        "scale": 0.9
       },
       "kind": "hardpoint",
       "accepts": [
@@ -70,10 +76,16 @@
       "id": "hp-wing-r",
       "transform": {
         "pos": [
-          0.3315,
-          -0.2392,
-          1.3926
-        ]
+          1.038,
+          -0.011,
+          -1.038
+        ],
+        "rot": [
+          -0.0094,
+          0,
+          -0.2869
+        ],
+        "scale": 0.9
       },
       "kind": "hardpoint",
       "accepts": [
@@ -375,6 +387,7 @@
       ]
     },
     "landingGear": "ships/talon_light_gear.glb",
+    "moduleStyle": "talon",
     "breakup": {
       "model": "ships/talon_light_parts.glb",
       "parts": [
@@ -424,22 +437,6 @@
             0.0,
             0.8288,
             0.0
-          ]
-        },
-        {
-          "name": "Hardpoint_L",
-          "offset": [
-            -0.4641,
-            -0.5635,
-            0.7956
-          ]
-        },
-        {
-          "name": "Hardpoint_R",
-          "offset": [
-            0.4641,
-            -0.5635,
-            0.7956
           ]
         },
         {

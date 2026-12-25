@@ -79,7 +79,8 @@ const STAT_LABELS: Record<string, string> = {
   "combat.shieldEfficiency": "Shields",
 };
 
-function passiveStats(passives: readonly StatOp[] | undefined): ModuleStat[] {
+/** What a list of stat changes does, in the words of the stat tables. */
+export function statOpStats(passives: readonly StatOp[] | undefined): ModuleStat[] {
   if (!passives?.length) return [];
   return passives.map((op) => {
     const path = op.target.startsWith("core.") ? op.target.slice("core.".length) : op.target;
@@ -115,7 +116,7 @@ export function moduleStats(cfg: ModuleConfig): ModuleStat[] {
   // row only has space for four chips. Leaving them last put an Earth Engine's
   // boost bottle in all four and cut the two stats the line is named for
   // ("Speed +15%, Power draw +10%") off the end of the row.
-  stats.push(...passiveStats(cfg.passives));
+  stats.push(...statOpStats(cfg.passives));
 
   if (cfg.boost) stats.push({ label: "Boost", value: pct(cfg.boost.speedMult) });
   if (cfg.jettison) stats.push({ label: "Jettison", value: `${num(cfg.jettison.cooldownSec)}s` });
@@ -155,11 +156,4 @@ export function moduleStats(cfg: ModuleConfig): ModuleStat[] {
   if (cfg.recharge) stats.push({ label: "Recharge", value: pct(cfg.recharge.multiplier) });
 
   return stats;
-}
-
-/** One-line summary for a module row, e.g. "DPS 17.5 · Range 95 · Power 11/s". */
-export function moduleSummaryLine(cfg: ModuleConfig): string {
-  const stats = moduleStats(cfg);
-  if (stats.length === 0) return "No active effect";
-  return stats.map((s) => `${s.label} ${s.value}`).join(" · ");
 }

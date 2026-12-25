@@ -29,6 +29,10 @@
     "shortName": "Laser Mk1",
     "label": "Laser"
   },
+  "render": {
+    "model": "modules/models/{style}/laser-mk1.glb",
+    "picture": "modules/pictures/{style}/laser-mk1.webp"
+  },
   "price": 0,
   "requiresLevel": 1
 }

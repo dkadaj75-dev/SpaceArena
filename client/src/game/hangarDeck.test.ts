@@ -1,157 +1,120 @@
 import { describe, expect, it } from "vitest";
 import type { ModuleConfig } from "@space-arena/shared";
-import {
-  deckCompareRows,
-  deckPower,
-  moduleCode,
-  moduleLineKey,
-  moduleLineName,
-  slotLabel,
-} from "./hangarDeck.js";
+import { fitFigures, mainFigure, moduleChoices, slotName, statsOnShip } from "./hangarDeck.js";
 import type { HangarStatPanel } from "./hangarStats.js";
 
-/**
- * The loadout deck's arithmetic and string work, driven without a DOM. The
- * screen's own wiring is covered in `screens/Hangar.test.ts`; everything here is
- * the part that has to be right BEFORE a pixel is drawn.
- */
+/** The hangar panel's words and numbers. The screen itself is covered in `screens/Hangar.test.ts`. */
 
-const mod = (id: string, name: string): Pick<ModuleConfig, "id" | "name"> => ({ id, name } as ModuleConfig);
+const module = (id: string, family: string, more: object = {}): ModuleConfig =>
+  ({ id, name: id, family, level: 1, price: 0, activation: { deployTime: 0, retractTime: 0 }, ...more }) as unknown as ModuleConfig;
 
-describe("module codes", () => {
-  it("takes the initials of the first two significant words", () => {
-    expect(moduleCode(mod("module.laser-mk1", "Pulse Laser Mk I"))).toBe("PL");
-    expect(moduleCode(mod("module.laser-mk3", "Pulse Laser Mk III"))).toBe("PL");
-    expect(moduleCode(mod("module.missile-heavy", "Heavy Seeker Rack"))).toBe("HS");
-    expect(moduleCode(mod("module.kinetic-longbarrel", "Long-Barrel Cannon"))).toBe("LB");
-  });
+const panel = (over: Partial<HangarStatPanel> = {}): HangarStatPanel => ({
+  hullMax: 145,
+  shield: 0,
+  nominalSpeed: 22,
+  dps: 12,
+  powerCapacity: 12,
+  powerDrawTotal: 6,
+  powerOverSubscribed: false,
+  ...over,
+});
 
-  it("drops tier tokens so a mark never becomes the code", () => {
-    // "Purity III" is the whole tail of an alloy's name; the line is the module.
-    expect(moduleCode(mod("module.alloy-lunar-p3", "Lunar Alloy Purity III"))).toBe("LA");
-    expect(moduleCode(mod("module.sensors-sharpshooter-mk2", "Sharpshooter Mark II"))).toBe("SH");
-  });
-
-  it("still answers for a one-word name, an empty one, and nothing at all", () => {
-    expect(moduleCode(mod("module.autocannon", "Autocannon"))).toBe("AU");
-    expect(moduleCode(mod("module.mystery-widget", "Mk II"))).toBe("WI");
-    expect(moduleCode(undefined)).toBe("--");
-  });
-
-  it("is stable — the same module always reads the same", () => {
-    const cfg = mod("module.shield-mk1", "Deflector Shield Mk I");
-    expect(moduleCode(cfg)).toBe(moduleCode(cfg));
+describe("slot names", () => {
+  it("says where on the ship a socket is", () => {
+    expect(slotName("hp-wing-l")).toBe("Left wing");
+    expect(slotName("hp-nose-r")).toBe("Right nose");
+    expect(slotName("hp-spine")).toBe("Spine");
+    expect(slotName("in-engine")).toBe("Engine");
+    expect(slotName("in-countermeasure")).toBe("Decoys");
+    expect(slotName("in-core")).toBe("Core");
+    expect(slotName("odd")).toBe("odd");
   });
 });
 
-describe("module lines", () => {
-  it("reads every tier suffix the content pack uses", () => {
-    expect(moduleLineKey({ id: "module.alloy-earth-p4" })).toBe("module.alloy-earth");
-    expect(moduleLineKey({ id: "module.engine-earth-eng2" })).toBe("module.engine-earth");
-    expect(moduleLineKey({ id: "module.sensors-common-mk3" })).toBe("module.sensors-common");
-    // No suffix is a line of one, not a line called "".
-    expect(moduleLineKey({ id: "module.kinetic-longbarrel" })).toBe("module.kinetic-longbarrel");
+describe("the choice of modules", () => {
+  const all = [
+    module("module.shield-mk1", "shield"),
+    module("module.laser-mk2", "laser", { price: 350 }),
+    module("module.missile-mk1", "missile"),
+    module("module.laser-burst", "laser", { price: 900 }),
+    module("module.laser-mk1", "laser"),
+    module("module.engine-mk1", "engine"),
+  ];
+  const ids = (modules: readonly ModuleConfig[]): string[] => modules.map((m) => m.id.replace("module.", ""));
+
+  it("offers only what the socket takes: guns first, each kind from cheap to dear", () => {
+    const { owned, locked } = moduleChoices(all, ["laser", "missile", "shield"], () => true);
+    expect(ids(owned)).toEqual(["laser-mk1", "laser-mk2", "laser-burst", "missile-mk1", "shield-mk1"]);
+    expect(locked).toEqual([]);
   });
 
-  it("never strips a name down to nothing", () => {
-    expect(moduleLineName({ id: "module.mystery", name: "Mk II" })).toBe("Mk II");
+  it("keeps what the pilot has apart from what they do not", () => {
+    const { owned, locked } = moduleChoices(all, ["laser", "shield"], (m) => m.id === "module.shield-mk1");
+    expect(ids(owned)).toEqual(["shield-mk1"]);
+    expect(ids(locked)).toEqual(["laser-mk1", "laser-mk2", "laser-burst"]);
   });
 });
 
-describe("slot labels", () => {
-  it("reads the real socket ids the hulls author", () => {
-    expect(slotLabel("hp-nose")).toBe("HP-NOSE");
-    expect(slotLabel("hp-wing-l")).toBe("HP-WING L");
-    // The CORE / INTERNAL heading already says which bay these are.
-    expect(slotLabel("in-engine")).toBe("ENGINE");
-    expect(slotLabel("in-countermeasure")).toBe("COUNTERMEASURE");
-    expect(slotLabel("odd_socket")).toBe("ODD_SOCKET");
+describe("a module's numbers on one ship", () => {
+  it("quotes the damage THIS ship gets out of a gun, not the one on its label", () => {
+    const gun = module("module.gun", "laser", { fire: { mode: "held", range: 80, cycleTime: 0.5, damage: 9 }, power: { draw: 2 } });
+    const stats = statsOnShip(gun, panel({ dps: 39.6 }));
+    expect(stats[0]).toEqual({ label: "DPS", value: "39.6" });
+    expect(mainFigure(stats)).toBe("DPS 39.6");
+  });
+
+  it("leads with what a shield can stop", () => {
+    const shield = module("module.shield", "shield", { mitigation: { damageReduction: 0.8 }, energy: { capacity: 60, drawPerSec: 0, rechargePerSec: 5 }, power: { draw: 3 } });
+    const stats = statsOnShip(shield, panel({ shield: 165 }));
+    expect(mainFigure(stats)).toBe("Shield 165");
+    expect(stats.map((s) => s.label)).not.toContain("Tank");
+  });
+
+  it("says what a system changes, and is plain about one that changes nothing", () => {
+    const engine = module("module.engine", "engine", { passives: [{ target: "core.engine.nominalSpeed", op: "mul", value: 1.15 }] });
+    expect(mainFigure(statsOnShip(engine, panel()))).toBe("Speed +15%");
+    expect(mainFigure(statsOnShip(module("module.stock", "generator"), panel()))).toBe("Standard");
   });
 });
 
-// --- compare rows -----------------------------------------------------------
+describe("before / after", () => {
+  const byKey = (before: HangarStatPanel, after: HangarStatPanel | null) =>
+    Object.fromEntries(fitFigures(before, after).map((figure) => [figure.key, figure]));
 
-function panel(over: Partial<HangarStatPanel> = {}): HangarStatPanel {
-  return {
-    hullMax: 145,
-    nominalSpeed: 22,
-    energyReserve: 0,
-    rechargeMult: 1,
-    dps: 12,
-    sustainedDps: 12,
-    ehpApprox: 180,
-    resistKinetic: 0.15,
-    resistEnergy: 0.2,
-    shieldEfficiency: 1,
-    powerCapacity: 12,
-    powerDrawTotal: 6,
-    powerDrawRetracted: 6,
-    powerOverSubscribed: false,
-    ...over,
-  };
-}
-
-describe("before / after compare rows", () => {
-  it("reads the fit as it stands when nothing is being considered", () => {
-    const rows = deckCompareRows(panel(), null);
-    expect(rows.map((r) => r.label)).toEqual(["INTEGRITY", "SPEED", "DPS", "POWER"]);
-    expect(rows.map((r) => r.value)).toEqual(["145", "22.0", "12.0", "6 / 12"]);
-    expect(rows.every((r) => r.projected === null && r.arrow === null)).toBe(true);
+  it("reads the fit as it stands when nothing has changed", () => {
+    const figures = fitFigures(panel(), null);
+    expect(figures.map((f) => f.label)).toEqual(["HULL", "SHIELD", "SPEED", "DPS", "POWER"]);
+    expect(figures.map((f) => f.value)).toEqual(["145", "0", "22", "12", "6 / 12"]);
+    expect(figures.every((f) => f.after === null && f.trend === "none" && !f.warn && f.fraction === f.afterFraction)).toBe(true);
   });
 
-  it("marks a candidate that helps as better and one that hurts as worse", () => {
-    const rows = deckCompareRows(panel(), panel({ hullMax: 185, dps: 9 }));
-    const byLabel = new Map(rows.map((r) => [r.label, r]));
-    expect(byLabel.get("INTEGRITY")).toMatchObject({ projected: "185", arrow: "▲", trend: "better" });
-    expect(byLabel.get("DPS")).toMatchObject({ projected: "9.0", arrow: "▼", trend: "worse" });
-    // Nothing moved SPEED, so it says nothing rather than repeating itself.
-    expect(byLabel.get("SPEED")!.projected).toBeNull();
+  it("marks a change that helps as better and one that hurts as worse", () => {
+    const { hull, dps, speed } = byKey(panel(), panel({ hullMax: 185, dps: 9 }));
+    expect(hull).toMatchObject({ after: "185", trend: "better" });
+    expect(hull!.afterFraction).toBeGreaterThan(hull!.fraction);
+    expect(dps).toMatchObject({ after: "9", trend: "worse" });
+    // Nothing moved the speed, so it says nothing rather than repeating itself.
+    expect(speed).toMatchObject({ after: null, trend: "none" });
   });
 
   it("stays quiet about a change its own rounding would hide", () => {
-    // A half-point of rail: real, but "5 / 12 ▲ 5 / 12" reads as a bug.
-    const rows = deckCompareRows(panel({ powerDrawTotal: 4.6 }), panel({ powerDrawTotal: 5.4 }));
-    expect(rows.find((r) => r.label === "POWER")!.projected).toBeNull();
+    // Real, but "5 → 5 / 12" and "22 → 22" read as mistakes.
+    const { power, speed } = byKey(panel({ powerDrawTotal: 4.6 }), panel({ powerDrawTotal: 5.4, nominalSpeed: 22.02 }));
+    expect(power!.after).toBeNull();
+    expect(speed!.after).toBeNull();
   });
 
-  it("keeps POWER neutral until the fit would break the rail", () => {
-    const within = deckCompareRows(panel(), panel({ powerDrawTotal: 9 }));
-    expect(within.find((r) => r.label === "POWER")).toMatchObject({
-      projected: "9 / 12",
-      arrow: "▲",
-      trend: "none",
-      warn: false,
-    });
-
-    const over = deckCompareRows(panel(), panel({ powerDrawTotal: 15, powerOverSubscribed: true }));
-    expect(over.find((r) => r.label === "POWER")).toMatchObject({ projected: "15 / 12", warn: true });
-  });
-});
-
-// --- power pips -------------------------------------------------------------
-
-describe("power pips", () => {
-  it("draws one pip per point of capacity, filled to the draw", () => {
-    const power = deckPower(panel({ powerCapacity: 12, powerDrawTotal: 5 }));
-    expect(power.pips).toHaveLength(12);
-    expect(power.pips.filter((p) => p === "filled")).toHaveLength(5);
-    expect(power.pips.filter((p) => p === "empty")).toHaveLength(7);
-    expect(power.text).toBe("5 / 12");
-    expect(power.over).toBe(false);
+  it("stretches a bar's scale rather than letting it run past its end", () => {
+    const { dps } = byKey(panel({ dps: 300 }), panel({ dps: 600 }));
+    expect(dps!.afterFraction).toBe(1);
+    expect(dps!.fraction).toBeCloseTo(0.5, 9);
   });
 
-  it("turns EVERY filled pip red once the fit outruns the rail", () => {
-    const power = deckPower(panel({ powerCapacity: 10, powerDrawTotal: 14, powerOverSubscribed: true }));
-    expect(power.over).toBe(true);
-    // Over-subscription is a property of the whole fit, not of the pips past the
-    // line — there are none, the bar is already full.
-    expect(power.pips).toEqual(Array.from({ length: 10 }, () => "over"));
-    expect(power.text).toBe("14 / 10");
-  });
-
-  it("survives a hull with no rail at all", () => {
-    expect(deckPower(panel({ powerCapacity: 0, powerDrawTotal: 0 })).pips).toEqual([]);
+  it("keeps POWER neutral until the fit asks for more than the ship has", () => {
+    expect(byKey(panel(), panel({ powerDrawTotal: 9 })).power).toMatchObject({ value: "6", after: "9 / 12", trend: "none", warn: false });
+    const over = panel({ powerDrawTotal: 15, powerOverSubscribed: true });
+    expect(byKey(panel(), over).power).toMatchObject({ after: "15 / 12", warn: true });
+    // …and it keeps saying so once that fit is simply the fit.
+    expect(byKey(over, null).power).toMatchObject({ value: "15 / 12", warn: true });
   });
 });
-
-// --- radial geometry --------------------------------------------------------

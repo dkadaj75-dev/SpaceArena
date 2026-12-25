@@ -1,14 +1,15 @@
 import type { ModuleConfig } from "../../schemas/index.js";
 import type { EntityId } from "../components.js";
-import { clamp, len3 } from "../math.js";
-import { advanceFrame, type FrameAttitude } from "../frame.js";
+import { clamp } from "../math.js";
+import { flightStep, type FlightInput, type FlightParams, type SteerState } from "../steering.js";
 import { pitchTuningOf } from "../tuningDefaults.js";
 import { slowMultiplierFor } from "./AbilitySystem.js";
 import { carriedFlagOf } from "./CtfSystem.js";
 import type { World } from "../World.js";
 
-/** Scratch frame — the sim loops over every ship each tick, so reuse one. */
-const scratchFrame: FrameAttitude = { heading: 0, pitch: 0, up: { x: 0, y: 1, z: 0 } };
+/** Scratch — the sim loops over every ship each tick, so reuse one of each. */
+const ship: SteerState = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, heading: 0, pitch: 0, up: { x: 0, y: 1, z: 0 } };
+const input: FlightInput = { throttle: 0, turn: 0, pitchStick: 0, aim: undefined, level: undefined, boostMult: 1 };
 
 /**
  * The tick rate `tuning.dragCoefficient` was authored against. The knob means
@@ -52,9 +53,8 @@ function resolveBoostMult(world: World, id: EntityId): number {
 /**
  * NavigationSystem (1.2) — moves ships through the arena bubble. There is exactly
  * one driver: the persistent **FlightState** (FLIGHT.md §1, BUBBLE.md §A),
- * written by `flight` orders. Stick turn, pitch and throttle are integrated every
- * tick, with no arrival concepts and no asteroid avoidance — the pilot (human or
- * bot) eats
+ * written by `flight` orders and integrated every tick by {@link flightStep}, with
+ * no arrival concepts and no asteroid avoidance — the pilot (human or bot) eats
  * `impactDamage` through CollisionSystem, which is what makes the Ring's rock
  * field (§6) a real hazard rather than scenery the sim steers around.
  *
@@ -88,6 +88,8 @@ export function navigationSystem(world: World, dt: number): void {
     // "leave the nose alone"; a present non-finite one is malformed like the rest.
     const pitchStick = order.pitchStick ?? 0;
     if (!Number.isFinite(pitchStick)) continue;
+    const { aim } = order;
+    if (aim && !(Number.isFinite(aim.x) && Number.isFinite(aim.y) && Number.isFinite(aim.z))) continue;
     const previous = world.flightStates.get(entityId);
     // A non-finite or out-of-range mask is dropped to 0 rather than dropping the
     // whole order: an axis poisons the integrator, a trigger bit only decides
@@ -100,6 +102,8 @@ export function navigationSystem(world: World, dt: number): void {
       throttle: clamp(order.throttle, 0, 1),
       turn: clamp(order.turn, -1, 1),
       pitchStick: clamp(pitchStick, -1, 1),
+      aim,
+      level: order.level,
       boost: order.boost,
       fire: (fireThisTick.get(entityId) ?? false) || order.fire,
       firePrev: previous?.firePrev ?? false,
@@ -110,7 +114,7 @@ export function navigationSystem(world: World, dt: number): void {
   }
 
   const drag = world.tuning.dragCoefficient ?? 0;
-  const { pitchRateMult, maxPitchRad: maxPitch } = pitchTuningOf(world.tuning);
+  const params: FlightParams = { nominalSpeed: 0, accel: 0, turnRate: 0, ...pitchTuningOf(world.tuning) };
 
   for (const id of world.shipIds()) {
     const core = world.shipCores.get(id)!;
@@ -138,44 +142,25 @@ export function navigationSystem(world: World, dt: number): void {
       continue;
     }
 
-    // Continuous flight (FLIGHT.md §1). MUST stay identical to `flightStep` in
-    // steering.ts — that function is the client-prediction mirror and a test
-    // asserts the two produce the same trajectory.
-    //
-    // A slowing ray (2026-08-22) rides the SAME multiplier boost does, which is
-    // what keeps that mirror honest: the predictor passes one `boostMult` and
-    // has no second concept to get wrong. It scales top speed only — see
-    // {@link slowMultiplierFor} for why acceleration is left alone.
-    const speedMult = (flight.boost ? resolveBoostMult(world, id) : 1) * slowMultiplierFor(world, id);
-    advanceFrame(
-      tf.heading,
-      tf.pitch,
-      tf.up,
-      flight.turn * core.engine.turnRate * dt,
-      flight.pitchStick * core.engine.turnRate * pitchRateMult * dt,
-      maxPitch,
-      scratchFrame,
-    );
-    tf.heading = scratchFrame.heading;
-    tf.pitch = scratchFrame.pitch;
-    tf.up.x = scratchFrame.up.x;
-    tf.up.y = scratchFrame.up.y;
-    tf.up.z = scratchFrame.up.z;
-
-    const desiredSpeed = flight.throttle * core.engine.nominalSpeed * speedMult;
-    const curSpeed = len3(vel.x, vel.y, vel.z);
-    const accelStep = core.engine.accel * dt;
-    const newSpeed =
-      curSpeed < desiredSpeed
-        ? Math.min(desiredSpeed, curSpeed + accelStep)
-        : Math.max(desiredSpeed, curSpeed - accelStep);
-
-    const cosPitch = Math.cos(tf.pitch);
-    vel.x = cosPitch * Math.cos(tf.heading) * newSpeed;
-    vel.y = Math.sin(tf.pitch) * newSpeed;
-    vel.z = cosPitch * Math.sin(tf.heading) * newSpeed;
-    tf.pos.x += vel.x * dt;
-    tf.pos.y += vel.y * dt;
-    tf.pos.z += vel.z * dt;
+    input.throttle = flight.throttle;
+    input.turn = flight.turn;
+    input.pitchStick = flight.pitchStick;
+    input.aim = flight.aim;
+    input.level = flight.level;
+    // A slowing ray (2026-08-22) rides the SAME multiplier boost does: the online
+    // predictor passes one `boostMult` and has no second concept to get wrong. It
+    // scales top speed only — see {@link slowMultiplierFor}.
+    input.boostMult = (flight.boost ? resolveBoostMult(world, id) : 1) * slowMultiplierFor(world, id);
+    params.nominalSpeed = core.engine.nominalSpeed;
+    params.accel = core.engine.accel;
+    params.turnRate = core.engine.turnRate;
+    ship.pos = tf.pos;
+    ship.vel = vel;
+    ship.up = tf.up;
+    ship.heading = tf.heading;
+    ship.pitch = tf.pitch;
+    flightStep(ship, input, params, dt);
+    tf.heading = ship.heading;
+    tf.pitch = ship.pitch;
   }
 }

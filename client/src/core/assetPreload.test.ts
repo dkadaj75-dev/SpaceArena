@@ -1,11 +1,11 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { ConfigService, EventBus, type ConfigEvents } from "@space-arena/shared";
+import { ConfigService, EventBus, type ConfigEvents, type ShipConfig } from "@space-arena/shared";
 import {
   arenaModelRenders,
-  moduleModelRenders,
   preloadArenaModels,
   preloadMatchModels,
   preloadShipModels,
+  stockModulePaths,
 } from "./assetPreload.js";
 import type { AssetRegistry } from "./AssetRegistry.js";
 
@@ -185,26 +185,38 @@ describe("ship model preloading", () => {
     expect(ensureModel.mock.calls.map(([render]) => render.model)).toEqual(["ships/b.glb"]);
   });
 
-  it("preloads match hulls, module cosmetics, asteroids, and arena prop LODs", async () => {
+  it("names the models a stock hull shows: its modules in its own style, and covers on what is empty", () => {
+    const gun = { id: "module.gun", render: { model: "modules/models/{style}/gun.glb" } };
+    const configs = { get: (_type: string, id: string) => (id === gun.id ? gun : { id }) } as unknown as ConfigService;
+    const ship = {
+      render: { recipe: "ship", moduleStyle: "sleek" },
+      sockets: [{ kind: "hardpoint" }, { kind: "hardpoint" }, { kind: "hardpoint" }, { kind: "emitter" }, { kind: "internal" }, { kind: "internal" }],
+      defaultFitting: ["module.gun", null, "module.gun", "module.engine", null],
+    } as unknown as ShipConfig;
+    expect(stockModulePaths(configs, ship)).toEqual(["modules/models/sleek/gun.glb", "modules/models/sleek/empty.glb"]);
+    expect(stockModulePaths(configs, { ...ship, render: { recipe: "ship" } })).toEqual([]);
+  });
+
+  it("preloads match hulls with their stock modules, asteroids, and arena prop LODs", async () => {
     const arenaConfig = {
       ...arena([FIXTURE_ROCK_A.id]),
       propPlacements: [{ propId: TERRAIN_PROP.id, position: { x: 0, z: 0 } }],
     };
-    const ships = [{ id: "ship.one", render: { recipe: "ship", model: "ships/one.glb" } }];
-    const modules = [{ id: "module.gun", render: { recipe: "module", model: "modules/gun.glb" } }];
+    const ships = [{ id: "ship.one", render: { recipe: "ship", model: "ships/one.glb", moduleStyle: "sleek" }, sockets: [{ kind: "hardpoint" }], defaultFitting: ["module.gun"] }];
     const configs = {
       get: vi.fn((type: string, id: string) => {
         if (type === "arena" && id === "arena.test") return arenaConfig;
         if (type === "asteroid" && id === FIXTURE_ROCK_A.id) return FIXTURE_ROCK_A;
         if (type === "prop" && id === TERRAIN_PROP.id) return TERRAIN_PROP;
+        if (type === "module") return { id, render: { model: "modules/{style}/gun.glb" } };
         return undefined;
       }),
-      getAll: vi.fn((type: string) => type === "ship" ? ships : type === "module" ? modules : []),
+      getAll: vi.fn((type: string) => type === "ship" ? ships : []),
     } as unknown as ConfigService;
     const ensureModel = vi.fn(async (_render: { model?: string }) => null);
-    const assets = { ensureModel } as unknown as AssetRegistry;
+    const ensureModule = vi.fn(async () => null);
+    const assets = { ensureModel, ensureModule } as unknown as AssetRegistry;
 
-    expect(moduleModelRenders(configs).map((render) => render.model)).toEqual(["modules/gun.glb"]);
     await preloadMatchModels(assets, configs, "arena.test").all;
 
     expect(ensureModel.mock.calls.map(([render]) => render.model)).toEqual(expect.arrayContaining([
@@ -214,8 +226,8 @@ describe("ship model preloading", () => {
       "props/terrain-lod1.glb",
       "props/terrain-lod2.glb",
       "ships/one.glb",
-      "modules/gun.glb",
     ]));
+    expect(ensureModule.mock.calls).toEqual([["modules/sleek/gun.glb"]]);
   });
 
   it("reports monotonic load progress so the launch screen can show what is left", async () => {
@@ -224,7 +236,6 @@ describe("ship model preloading", () => {
       propPlacements: [{ propId: TERRAIN_PROP.id, position: { x: 0, z: 0 } }],
     };
     const ships = [{ id: "ship.one", render: { recipe: "ship", model: "ships/one.glb" } }];
-    const modules = [{ id: "module.gun", render: { recipe: "module", model: "modules/gun.glb" } }];
     const configs = {
       get: vi.fn((type: string, id: string) => {
         if (type === "arena" && id === "arena.test") return arenaConfig;
@@ -232,7 +243,7 @@ describe("ship model preloading", () => {
         if (type === "prop" && id === TERRAIN_PROP.id) return TERRAIN_PROP;
         return undefined;
       }),
-      getAll: vi.fn((type: string) => (type === "ship" ? ships : type === "module" ? modules : [])),
+      getAll: vi.fn((type: string) => (type === "ship" ? ships : [])),
     } as unknown as ConfigService;
     const assets = { ensureModel: vi.fn(async () => null) } as unknown as AssetRegistry;
 
@@ -304,13 +315,13 @@ describe("ship model preloading", () => {
   });
 
   it("keeps the number of loads in flight bounded rather than opening one socket per model", async () => {
-    const modules = Array.from({ length: 20 }, (_, i) => ({
-      id: `module.${i}`,
-      render: { recipe: "module", model: `modules/${i}.glb` },
+    const ships = Array.from({ length: 20 }, (_, i) => ({
+      id: `ship.${i}`,
+      render: { recipe: "ship", model: `ships/${i}.glb` },
     }));
     const configs = {
       get: vi.fn(() => undefined),
-      getAll: vi.fn((type: string) => (type === "module" ? modules : [])),
+      getAll: vi.fn((type: string) => (type === "ship" ? ships : [])),
     } as unknown as ConfigService;
     let inFlight = 0;
     let peak = 0;

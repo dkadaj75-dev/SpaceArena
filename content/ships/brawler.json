@@ -45,16 +45,16 @@
       "id": "hp-nose-l",
       "transform": {
         "pos": [
-          -0.9263,
-          -0.1878,
-          1.2
+          -1.108,
+          -0.066,
+          0.877
         ],
         "rot": [
+          0.2401,
           0,
-          0,
-          0
+          0.1223
         ],
-        "scale": 1
+        "scale": 1.08
       },
       "kind": "hardpoint",
       "accepts": [
@@ -70,16 +70,16 @@
       "id": "hp-nose-r",
       "transform": {
         "pos": [
-          0.9263,
-          -0.1878,
-          1.2
+          1.108,
+          -0.066,
+          0.877
         ],
         "rot": [
+          0.2401,
           0,
-          0,
-          0
+          -0.1223
         ],
-        "scale": 0.9528
+        "scale": 1.08
       },
       "kind": "hardpoint",
       "accepts": [
@@ -96,9 +96,15 @@
       "transform": {
         "pos": [
           0,
-          0.4,
-          -0.3
-        ]
+          0.482,
+          -0.95
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1.08
       },
       "kind": "hardpoint",
       "accepts": [
@@ -465,6 +471,7 @@
       ]
     },
     "landingGear": "ships/human_medium_gear.glb",
+    "moduleStyle": "aurora-h7",
     "breakup": {
       "model": "ships/human_medium_parts.glb",
       "parts": [

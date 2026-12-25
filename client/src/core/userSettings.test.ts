@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  AIM_HELP_KEY,
+  AUTO_FIRE_KEY,
   CAMERA_DISTANCE_KEY,
   CAMERA_DISTANCE_MAX,
   CAMERA_DISTANCE_MIN,
@@ -12,6 +14,7 @@ import {
   DEFAULT_USER_SETTINGS,
   HAPTICS_KEY,
   INVERT_PITCH_KEY,
+  KEEP_LEVEL_KEY,
   MOUSE_STEER_SENS_KEY,
   PAN_SENS_MAX,
   PAN_SENS_MIN,
@@ -151,6 +154,9 @@ describe("settingsToStorage", () => {
   it("writes 'off' for disabled flags and 'on' for the opt-in one", () => {
     expect(settingsToStorage({ haptics: false })).toEqual([[HAPTICS_KEY, "off"]]);
     expect(settingsToStorage({ cameraShake: false })).toEqual([[CAMERA_SHAKE_KEY, "off"]]);
+    expect(settingsToStorage({ aimHelp: false })).toEqual([[AIM_HELP_KEY, "off"]]);
+    expect(settingsToStorage({ autoFire: false })).toEqual([[AUTO_FIRE_KEY, "off"]]);
+    expect(settingsToStorage({ keepLevel: false })).toEqual([[KEEP_LEVEL_KEY, "off"]]);
     expect(settingsToStorage({ invertPitch: true })).toEqual([[INVERT_PITCH_KEY, "on"]]);
   });
 
