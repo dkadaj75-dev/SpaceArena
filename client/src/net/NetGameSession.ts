@@ -17,6 +17,7 @@ import {
   pitchOf,
   pitchTuningOf,
   resolveShipStats,
+  seatOnPad,
   resolveStaticStep,
   spellAttitude,
   StaticWorld,
@@ -262,6 +263,16 @@ export function predictedInput(
   if (!player.launchLocked) return held;
   launchInput.throttle = player.throttle;
   return launchInput;
+}
+
+/**
+ * Whether the server is holding the ship on its launch pad. There is nothing to
+ * predict then, and something to get wrong: a pad on a team carrier moves, and a
+ * hull pulled after it by the correction blend trails it by a share of every
+ * frame, which shows as a tremble against the deck.
+ */
+export function onPad(player: Pick<ShipSnapshot, "launchLocked" | "throttle">): boolean {
+  return player.launchLocked === true && player.throttle === 0;
 }
 
 /** Scratch for {@link predictedInput} — it runs every drawn frame. */
@@ -1081,6 +1092,8 @@ export class NetGameSession extends GameSession {
       frame.projectiles = frame.projectiles.slice();
       this.kineticTracers.sample(now, frame.projectiles);
     }
+    const { carriers } = this.sim.world.gamemode;
+    if (carriers) for (const ship of frame.ships) if (onPad(ship)) seatOnPad(carriers, ship.team, frame.elapsed, ship.pos);
     this.current = frame;
     this.trackServerVelocity(a, z);
     this.applyPrediction(dt, leadMs);
@@ -1184,8 +1197,9 @@ export class NetGameSession extends GameSession {
     const cfg = this.netConfigs.get<ShipConfig>("ship", this.shipIds.get(this.playerId) ?? "");
     if (!cfg) return;
 
-    if (!this.predActive) {
-      // Seed from the first authoritative sample.
+    const pinned = onPad(player);
+    if (!this.predActive || pinned) {
+      // Seed from the first authoritative sample, and from every one on the pad.
       this.pred.pos.x = player.pos.x;
       this.pred.pos.y = player.pos.y;
       this.pred.pos.z = player.pos.z;
@@ -1198,6 +1212,10 @@ export class NetGameSession extends GameSession {
       this.pred.up.y = player.up.y;
       this.pred.up.z = player.up.z;
       this.predActive = true;
+    }
+    if (pinned) {
+      this.errX = this.errY = this.errZ = 0;
+      return;
     }
 
     // RESOLVED engine stats, never `cfg.core.engine`: a module that

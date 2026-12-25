@@ -66,6 +66,18 @@ export function toDeck(deck: DeckPose, point: { x: number; y?: number; z: number
   return { x: fz * dx - fx * dz, y: (point.y ?? 0) - deck.y, z: fx * dx + fz * dz };
 }
 
+/**
+ * Set a point beside one of a team's launch pads exactly on it, as of `elapsed`.
+ * Positions travel in steps of a tenth of a unit, which would have a ship that
+ * waits on a moving deck twitch against it.
+ */
+export function seatOnPad(rules: GamemodeCarriers, team: number, elapsed: number, point: { x: number; y: number; z: number }, reach = 1): void {
+  const deck = deckPose(rules, team, elapsed, newDeckPose());
+  const at = toDeck(deck, point);
+  const pad = rules.pads.find((spot) => Math.hypot(spot.x - at.x, (spot.y ?? 0) - at.y, spot.z - at.z) < reach);
+  if (pad) Object.assign(point, fromDeck(deck, pad));
+}
+
 /** The yaw a prop needs to stand at this pose: a prop at yaw 0 looks along +z. */
 export function deckYaw(deck: DeckPose): number {
   return Math.PI / 2 - deck.heading;

@@ -4,7 +4,7 @@ import type { ConfigService } from "../core/ConfigService.js";
 import { playerShips } from "../core/playerShips.js";
 import type { GamemodeConfig, PropConfig, ShipConfig } from "../schemas/index.js";
 import { ArenaSimulation, LAUNCH_RUN_SEC } from "./ArenaSimulation.js";
-import { deckPose, fromDeck, newDeckPose, toDeck } from "./carriers.js";
+import { deckPose, fromDeck, newDeckPose, seatOnPad, toDeck } from "./carriers.js";
 import { applyDamageToShip } from "./damage.js";
 import { INTERCEPTOR_FITTING, loadTestConfigs } from "./testutil.js";
 
@@ -52,6 +52,23 @@ describe("team carriers", () => {
       }
     }
     expect(deckPose(rules, 0, 60, newDeckPose()).angle).toBeGreaterThan(rules.startAngle + 1);
+  });
+
+  it.each(MODES)("%s: puts a position that came over the wire back on its pad, and leaves others alone", (mode) => {
+    const rules = rulesOf(mode);
+    for (const team of [0, 1]) {
+      const deck = deckPose(rules, team, 61.3, newDeckPose());
+      for (const pad of rules.pads) {
+        const exact = fromDeck(deck, pad);
+        const sent = { x: Math.round(exact.x * 10) / 10, y: Math.round(exact.y * 10) / 10, z: Math.round(exact.z * 10) / 10 };
+        seatOnPad(rules, team, 61.3, sent);
+        expect(sent).toEqual(exact);
+      }
+      const away = fromDeck(deck, { x: rules.pads[0]!.x, y: 2.8, z: 6 });
+      const before = { ...away };
+      seatOnPad(rules, team, 61.3, away);
+      expect(away).toEqual(before);
+    }
   });
 
   it("starts five a side on their own deck, clear of its walls and of each other", () => {

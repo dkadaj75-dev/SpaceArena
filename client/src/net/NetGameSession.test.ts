@@ -25,6 +25,7 @@ import {
   snapPrediction,
   FlightReconciler,
   isReplicatedPlayerAlive,
+  onPad,
   predictedInput,
   type PredictedFlight,
   NetGameSession,
@@ -557,6 +558,13 @@ describe("predictedInput", () => {
     expect(predictedInput("live", { throttle: 0 }, null)).toBeNull();
     expect(predictedInput("countdown", { launchLocked: false, throttle: 1 }, held)).toBeNull();
     expect(predictedInput("ended", { launchLocked: false, throttle: 1 }, held)).toBeNull();
+  });
+
+  it("leaves the ship to the server for as long as it is held on its pad", () => {
+    expect(onPad({ launchLocked: true, throttle: 0 })).toBe(true);
+    expect(onPad({ launchLocked: true, throttle: 1 })).toBe(false);
+    expect(onPad({ launchLocked: false, throttle: 0 })).toBe(false);
+    expect(onPad({ throttle: 0 })).toBe(false);
   });
 
   it("mirrors the server's launch run, not the stick the server is ignoring", () => {
