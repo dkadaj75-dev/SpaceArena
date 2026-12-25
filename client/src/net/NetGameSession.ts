@@ -611,7 +611,7 @@ export class NetGameSession extends GameSession {
     });
     this.previous = super.curSnapshot;
     this.current = this.previous;
-    this.arena = configs.get<ArenaConfig>("arena", arenaId)!;
+    this.arena = this.sim.world.arena; // as this mode plays it
     this.netConfigs = configs;
     // GameSession's construction already built the immutable world from this
     // arena/config snapshot. Reuse it so an online session owns exactly one BVH
@@ -975,6 +975,7 @@ export class NetGameSession extends GameSession {
     const now = performance.now();
     const snap = this.decode(state);
     this.latest = snap;
+    this.sim.world.carriers?.moveTo(snap.elapsed); // solid for the prediction and the camera
     // The buffer is spaced by the SERVER's clock, not by receive time — see
     // `stampSnapshot`. A reset means the mapping changed under us (the match went
     // live and `matchTimer` left 0; a reconnect; a restart), so everything already

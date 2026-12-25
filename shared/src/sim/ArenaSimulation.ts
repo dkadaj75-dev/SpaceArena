@@ -4,7 +4,8 @@ import type { ArenaConfig, GamemodeConfig, ShipConfig, TuningConfig } from "../s
 import type { EntityId, FlagState, ModuleState, ShipCore, TargetRef } from "./components.js";
 import type { SimEvent } from "./events.js";
 import type { Order } from "./orders.js";
-import { clamp } from "./math.js";
+import { carrierArena } from "./carriers.js";
+import { clamp, wrapAngle } from "./math.js";
 import { deriveRng } from "./rng.js";
 import { matchCountdownSecOf } from "./tuningDefaults.js";
 import { reresolveShipsUsingConfig } from "./reresolveShip.js";
@@ -434,10 +435,11 @@ export class ArenaSimulation {
     gamemodeId: string,
     seed = 1,
   ) {
-    const arena = configs.get<ArenaConfig>("arena", arenaId);
-    if (!arena) throw new Error(`unknown arena: ${arenaId}`);
+    const authored = configs.get<ArenaConfig>("arena", arenaId);
+    if (!authored) throw new Error(`unknown arena: ${arenaId}`);
     const gamemode = configs.get<GamemodeConfig>("gamemode", gamemodeId);
     if (!gamemode) throw new Error(`unknown gamemode: ${gamemodeId}`);
+    const arena = carrierArena(configs, authored, gamemode);
     const tuning = configs.getAll<TuningConfig>("tuning")[0];
     if (!tuning) throw new Error("no tuning config loaded");
 
@@ -564,6 +566,14 @@ export class ArenaSimulation {
         this.launchSequences.delete(id);
         this.world.launchProtected.delete(id);
         continue;
+      }
+      if (this.world.carriers) {
+        // The deck takes the ship along (see `tick`), and its pad with it.
+        const team = this.world.teams.get(id)!.team;
+        const pad = { x: seq.sx, z: seq.sz };
+        seq.heading = wrapAngle(seq.heading + this.world.carriers.carry(team, pad));
+        seq.sx = pad.x;
+        seq.sz = pad.z;
       }
       // A fresh spawn has no FlightState until its first order — the launch
       // run IS its first order, so create the held state the way navigation
@@ -721,6 +731,8 @@ export class ArenaSimulation {
    * turning a join into an unrelated crash.
    */
   private spawnPointsFor(team: number): ArenaConfig["spawnPoints"] {
+    const deck = this.world.carriers?.pads(team);
+    if (deck) return deck;
     const own = this.world.arena.spawnPoints.filter((spawn) => spawn.team === team);
     return own.length > 0 ? own : this.world.arena.spawnPoints;
   }
@@ -864,6 +876,11 @@ export class ArenaSimulation {
     // closed form of it (`collision/rockPose.ts`), so every system in this tick
     // must see the same pose for a given rock.
     w.matchElapsed = this.elapsed;
+    // Where they will be when this tick is over, like everything else that moves in it.
+    if (w.carriers) {
+      w.carriers.moveTo(this.elapsed + dt);
+      for (const id of w.shipIds()) w.carriers.takeAlong(w.transforms.get(id)!.pos);
+    }
     for (const id of w.shipIds()) {
       const mods = w.modules.get(id);
       if (!mods) continue;

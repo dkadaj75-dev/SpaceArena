@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { baseShape } from "./base.js";
+import { vec3 } from "./common.js";
 
 /** Extensible discriminated union of win conditions. */
 export const winCondition = z.discriminatedUnion("type", [
@@ -105,6 +106,26 @@ export const gamemodeCtf = z.object({
 });
 export type GamemodeCtf = z.infer<typeof gamemodeCtf>;
 
+/**
+ * One large ship per team, orbiting the middle of the arena: its pilots launch
+ * and respawn there, whatever spawn points the arena has. The sim's side, and
+ * the axes `pads` are in, are in `sim/carriers.ts`.
+ */
+export const gamemodeCarriers = z.object({
+  /** The ships' props, by team number. */
+  props: z.array(z.string()).min(1),
+  orbitRadius: z.number().positive(),
+  /** Height of the hangar deck. */
+  y: z.number().default(0),
+  /** Seconds once round. */
+  lapSec: z.number().positive(),
+  /** Where team 0 starts, in radians. */
+  startAngle: z.number().default(0),
+  /** Where the pilots stand, in the carrier's own space. */
+  pads: z.array(vec3).min(1),
+});
+export type GamemodeCarriers = z.infer<typeof gamemodeCarriers>;
+
 export const gamemodeSchema = z.object({
   ...baseShape("gamemode"),
   teams: z.enum(["1v1", "2v2", "5v5", "10v10"]),
@@ -165,6 +186,7 @@ export const gamemodeSchema = z.object({
   winCondition,
   /** Capture-the-flag rules; omitted ⇒ no flags, no bases, no captures. */
   ctf: gamemodeCtf.optional(),
+  carriers: gamemodeCarriers.optional(),
   /**
    * Optional HARD time cap (seconds of live match time) layered on top of any
    * `winCondition`: when it elapses the match ends immediately with the

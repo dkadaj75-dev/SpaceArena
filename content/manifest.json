@@ -19,6 +19,8 @@
     "asteroids/rock-e.json",
     "asteroids/rock-f.json",
     "props/cargo-stack.json",
+    "props/carrier-blue.json",
+    "props/carrier-red.json",
     "props/coolant-tanks.json",
     "props/field-generator.json",
     "props/flag-dais-blue.json",

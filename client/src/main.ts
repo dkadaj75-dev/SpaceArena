@@ -638,6 +638,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         },
         playerId: session.playerId,
         isStructure: (id) => session.structures.has(id),
+        carriers: session.sim.world.gamemode.carriers,
       },
     );
     const offline = !(session instanceof NetGameSession);
@@ -1737,7 +1738,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     });
     // Kicked off BEFORE the join: the map is what makes a match start slow, and
     // the queue wait is free time to spend on it.
-    const assets = beginMatchAssets(arenaId);
+    const assets = beginMatchAssets(arenaId, choice.gamemode);
     void assets.preload.all.catch(() => {
       /* Surfaced by the awaited copy below; this only marks it handled. */
     });
@@ -1819,7 +1820,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       title: configService.get<ArenaConfig>("arena", arenaId)?.name ?? arenaId,
       art: arenaArt(arenaId),
     });
-    const assets = beginMatchAssets(arenaId);
+    const assets = beginMatchAssets(arenaId, choice.gamemode);
     void assets.preload.all.catch(() => {
       /* Surfaced by the awaited copy below; this only marks it handled. */
     });
@@ -1875,7 +1876,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    * the launch screen. Callers keep the handle and await it only when the match
    * is otherwise ready to go — which is what lets the search run concurrently.
    */
-  function beginMatchAssets(arenaId: string): PendingMatchAssets {
+  function beginMatchAssets(arenaId: string, gamemodeId: string): PendingMatchAssets {
     matchAssetsActive = true;
     AssetRegistry.forgetFailedModels(scene);
     setArena(arenaId);
@@ -1887,6 +1888,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         arenaId,
         (loaded, total) => matchLoading.setAssetProgress(loaded, total),
         quality.current.scene.ships?.lodBias,
+        undefined,
+        gamemodeId,
       ),
     };
   }
@@ -1936,6 +1939,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       (loaded, total) => matchLoading.setAssetProgress(loaded, total),
       quality.current.scene.ships?.lodBias,
       shipIds,
+      session.sim.world.gamemode.id,
     ).ready();
   }
 
@@ -2027,7 +2031,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // has no sequence, and that is how the shot gets torn down.
       const { killCam } = runtime;
       if (!simPaused) killCam.update(prev, cur, alpha, dtMs, engine.getAspectRatio(tacticalCamera.camera));
-      if (!mission?.filming) runtime.launchCinematic.update(pc, playerFollow.position, dtMs);
+      if (!mission?.filming) runtime.launchCinematic.update(pc, playerFollow.position, dtMs, pc && runtime.viewManager.carriers?.deckOf(pc.team));
       const respawn = runtime.session.sim.world.gamemode.respawn;
       const waiting = killCam.deadSec !== null && respawn.enabled && cur.phase === "live";
       runtime.hud.setRespawnWait(waiting ? respawn.delay - killCam.deadSec! : null);

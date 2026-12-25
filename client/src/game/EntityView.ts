@@ -36,6 +36,7 @@ import {
   type ThemeConfig,
   type TuningConfig,
   type FrameAttitude,
+  type GamemodeCarriers,
 } from "@space-arena/shared";
 import { AssetRegistry } from "../core/AssetRegistry.js";
 import { setThrustGlow } from "../core/thrustGlow.js";
@@ -45,6 +46,7 @@ import { cosmeticIdOf, ShipPaintBank } from "./shipPaint.js";
 import { findShip } from "./snapshotLookup.js";
 import { ShipSocketRig } from "./ShipSocketRig.js";
 import { createFlagViews, type FlagViews } from "./flagView.js";
+import { CarrierViews } from "./carrierView.js";
 import { createRepairGateViews, type RepairGateViews } from "./repairGateView.js";
 import { resolveSoundId } from "../audio/soundIds.js";
 import { ExplosionFx } from "./juice/ExplosionFx.js";
@@ -151,6 +153,8 @@ export interface ViewManagerOptions {
   playerId?: EntityId;
   /** Targets in the snapshot that are not ships, and must not be drawn as one. */
   isStructure?: (id: EntityId) => boolean;
+  /** The ships each team launches from, in the modes that have them. */
+  carriers?: GamemodeCarriers;
 }
 
 interface ShipView {
@@ -371,6 +375,7 @@ export class ViewManager {
    */
   private readonly flags: FlagViews;
   private readonly repairGates: RepairGateViews;
+  readonly carriers: CarrierViews | null;
   /**
    * The team the viewer flies for. Physical flag colours are team-stable and
    * ignore it, but the SHIELD BUBBLES do not: it is what decides whether a hull
@@ -476,6 +481,7 @@ export class ViewManager {
     // Shares `viewRoot`, so `setVisible` hides the flags with everything else.
     this.flags = createFlagViews(scene, quality, this.root);
     this.repairGates = createRepairGateViews(scene, this.root);
+    this.carriers = options.carriers ? new CarrierViews(scene, this.assets, configs, options.carriers, this.root, quality.particles) : null;
 
     const tuning = configs.getAll<TuningConfig>("tuning")[0];
     this.poolSize = tuning?.projectilePoolSize ?? 64;
@@ -1024,6 +1030,7 @@ export class ViewManager {
     // Refill the ray budget first: everything downstream that wants to know
     // where a shot met the scenery spends from this one frame's ration.
     this.geometry.beginFrame();
+    this.carriers?.sync(prev.elapsed + (cur.elapsed - prev.elapsed) * alpha, frameDtMs);
     this.syncShips(prev, cur, alpha, frameDtMs);
     this.syncAsteroids(cur, frameDtMs);
     this.syncDecoys(prev, cur, alpha);
@@ -1920,6 +1927,7 @@ export class ViewManager {
     this.decoys.clear();
     this.flags.dispose();
     this.repairGates.dispose();
+    this.carriers?.dispose();
     for (const m of this.kineticPool) m.dispose();
     for (const m of this.missilePool) m.dispose();
     for (const b of this.beamPool) {

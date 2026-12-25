@@ -702,9 +702,10 @@ describe("Scripted 60s engagement (regression anchor)", () => {
 });
 
 describe("Respawn, team scoreboard and the hard time cap (owner 2026-07-31)", () => {
-  // gamemode.practice-bots authors the full ruleset: fragLimit 10, a 600 s hard
-  // cap, respawn {enabled, delay 4}, eliminationEndsMatch false.
-  const GAMEMODE = "gamemode.practice-bots";
+  // gamemode.practice-bots-1v1 authors the full ruleset: fragLimit 10, a 600 s
+  // hard cap, respawn {enabled, delay 4}, eliminationEndsMatch false, and pilots
+  // start in the open. Team Deathmatch launches them (`carriers.test.ts`).
+  const GAMEMODE = "gamemode.practice-bots-1v1";
 
   function duelSim(seed = 7) {
     const sim = new ArenaSimulation(configs, "arena.ring-nebula", GAMEMODE, seed);

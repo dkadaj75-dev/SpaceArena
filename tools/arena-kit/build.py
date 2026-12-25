@@ -1,6 +1,6 @@
-"""Build Lunar Rift, Station 33 and the menu hangar: models, baked light, collision and the arena files.
+"""Build Lunar Rift, Station 33, the menu hangar and the carriers: models, baked light, collision and the arena files.
 
-    blender -b --python tools/arena-kit/build.py -- [rift] [station] [hangar]
+    blender -b --python tools/arena-kit/build.py -- [rift] [station] [hangar] [carrier]
 
 No names means all of them. A whole map is lit as one scene, so everything shades and bounces onto
 everything else, and is then written out as terrain chunks and props. Run
@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 
 import bake
+import carrier
 import hangar
 import layout
 import props
@@ -126,8 +127,8 @@ def build_station(models=True, pictures=True, only=()):
 
 if __name__ == "__main__":
     targets = {"rift": build_rift, "station": build_station, "station-models": lambda *only: build_station(pictures=False, only=only), "station-pictures": lambda *only: build_station(models=False, only=only),
-               "hangar": hangar.build}
+               "hangar": hangar.build, "carrier": lambda *teams: [carrier.write(team) for team in teams or TEAMS]}
     wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for target in wanted or ("rift", "station", "hangar"):
+    for target in wanted or ("rift", "station", "hangar", "carrier"):
         name, _, some = target.partition("=")
         targets[name](*some.split(",") if some else ())

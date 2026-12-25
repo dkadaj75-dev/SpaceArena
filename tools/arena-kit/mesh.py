@@ -99,7 +99,7 @@ class Mesh:
             nrm = np.repeat(n[None], len(pos), 0)
         self.add(mat, pos, nrm, uv, tri)
 
-    def poly(self, pts, row="steel", normal=None, scale=0.12):
+    def poly(self, pts, row="steel", normal=None, u0=0.0):
         """A flat convex polygon wearing one row, for caps."""
         pts = np.asarray(pts, float)
         n = unit(normal) if normal is not None else -unit(np.cross(pts[1] - pts[0], pts[2] - pts[0]))
@@ -110,7 +110,7 @@ class Mesh:
         x, y = p @ right, p @ up
         top, px = ROWS[row]
         span = max(np.ptp(y), 1e-6)
-        uv = np.stack([x * (px / SHEET) / span, (top + px * (0.08 + 0.84 * (y.max() - y) / span)) / SHEET], 1)
+        uv = np.stack([u0 + x * (px / SHEET) / span, (top + px * (0.08 + 0.84 * (y.max() - y) / span)) / SHEET], 1)
         tri = []
         for k in range(1, len(pts) - 1):
             t = [0, k, k + 1]
@@ -313,6 +313,9 @@ def place(x=0.0, y=0.0, z=0.0, yaw=0.0, scale=1.0):
 # ---- writers ----
 MATERIALS = {
     "KIT": {"set": "kit", "glow": True, "metallic": 1.0, "normal": 1.0},
+    # The kit sheet again, for rooms the arena's sun does not reach (carrier.py). The client draws
+    # it unlit: all its light is baked, and bare metal would have none to mirror.
+    "HALL": {"set": "kit", "glow": True, "metallic": 0.0, "normal": 1.0},
     "ROCK": {"set": "rock", "glow": False, "metallic": 0.0, "normal": 1.1},
     "GROUND": {"set": "ground", "glow": False, "metallic": 0.0, "normal": 0.8},
     # The kit sheet through a coloured filter: solar cells, and the foil on things that fly.
@@ -446,11 +449,13 @@ def collision(mesh):
             "bounds": {"min": axes(lo - 5e-4), "max": axes(hi + 5e-4)}}, len(tri)
 
 
-def write_prop(slug, name, category, mesh, light=None, impact=0, lods=None):
+def write_prop(slug, name, category, mesh, light=None, impact=0, lods=None, exhaust=None):
     size = write_glb(os.path.join(PROPS, f"{slug}.glb"), slug.upper().replace("-", "_"), mesh, light)
     render = {"recipe": "model.static", "model": f"props/{slug}.glb"}
     if lods:
         render["lods"] = lods
+    if exhaust:
+        render["exhaust"] = exhaust
     doc = {"id": f"prop.{slug}", "type": "prop", "version": 1, "name": name, "category": category, "impactDamage": impact, "render": render}
     solid = collision(mesh)
     if solid:

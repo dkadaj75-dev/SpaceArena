@@ -1,4 +1,4 @@
-import { facingVec, type ShipSnapshot } from "@space-arena/shared";
+import { facingVec, fromDeck, toDeck, type DeckPose, type ShipSnapshot } from "@space-arena/shared";
 import { HANGAR_LAUNCH_SOUNDS } from "../audio/soundIds.js";
 import type { TacticalCamera } from "./TacticalCamera.js";
 
@@ -140,7 +140,7 @@ export function launchShotPose(
  * the push-in's, which is decoration.
  */
 export class LaunchCinematic {
-  /** Captured pad position; null when no sequence is running. */
+  /** Captured pad position, on a carrier in its own space; null when no sequence is running. */
   private pad: Vec3 | null = null;
   private heading = 0;
   private sec = 0;
@@ -155,9 +155,10 @@ export class LaunchCinematic {
   /**
    * `ship` is the local pilot's entry in the current snapshot (absent while
    * dead), `shipPos` its interpolated render position, which is what the shot
-   * aims at so the pan is as smooth as the hull the player is watching.
+   * aims at so the pan is as smooth as the hull the player is watching. `deck`
+   * is the carrier the pad is on, if it is on one: the shot sails along with it.
    */
-  update(ship: ShipSnapshot | null | undefined, shipPos: Vec3, dtMs: number): void {
+  update(ship: ShipSnapshot | null | undefined, shipPos: Vec3, dtMs: number, deck: DeckPose | null = null): void {
     if (!ship?.launchLocked) {
       this.stop();
       return;
@@ -166,7 +167,7 @@ export class LaunchCinematic {
       // Rising edge. The sim has the ship pinned to its pad right now, so this
       // pose IS the pad pose — no separate spawn-point lookup, and it works the
       // same for a client that only ever sees replicated state.
-      this.pad = { x: ship.pos.x, y: ship.pos.y, z: ship.pos.z };
+      this.pad = deck ? toDeck(deck, ship.pos) : { x: ship.pos.x, y: ship.pos.y, z: ship.pos.z };
       this.heading = ship.heading;
       this.sec = 0;
       this.thrustCued = false;
@@ -178,7 +179,7 @@ export class LaunchCinematic {
       this.thrustCued = true;
       this.playSound?.(HANGAR_LAUNCH_SOUNDS.thrust);
     }
-    launchShotPose(this.pad, this.heading, shipPos, this.sec, this.pose);
+    launchShotPose(deck ? fromDeck(deck, this.pad) : this.pad, deck?.heading ?? this.heading, shipPos, this.sec, this.pose);
     this.camera.setCinematicShot(this.pose.eye, this.pose.target);
   }
 

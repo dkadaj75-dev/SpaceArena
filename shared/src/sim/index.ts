@@ -8,6 +8,7 @@ export * from "./events.js";
 export * from "./MatchStats.js";
 export * from "./orders.js";
 export * from "./World.js";
+export * from "./carriers.js";
 export * from "./spawn.js";
 export * from "./asteroidCollision.js";
 export * from "./asteroidSurface.js";

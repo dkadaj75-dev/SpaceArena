@@ -258,6 +258,9 @@ export function collectReferences(config: AnyConfig): ConfigRef[] {
       (config.arenaPool ?? []).forEach((arenaId, i) => {
         refs.push({ path: `arenaPool[${i}]`, id: arenaId, expects: "arena" });
       });
+      (config.carriers?.props ?? []).forEach((propId, i) => {
+        refs.push({ path: `carriers.props[${i}]`, id: propId, expects: "prop" });
+      });
       if (config.bots) {
         refs.push({ path: "bots.defaultProfile", id: config.bots.defaultProfile, expects: "botprofile" });
         if (config.bots.defaultShip) refs.push({ path: "bots.defaultShip", id: config.bots.defaultShip, expects: "ship" });

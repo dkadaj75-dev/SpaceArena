@@ -161,7 +161,7 @@ export const exhaustPreset = z.enum(["ion", "afterburner", "plasma", "fusion", "
 export type ExhaustPreset = z.infer<typeof exhaustPreset>;
 
 /**
- * SHIPS ONLY: the model's own engine flame, one ray-marched plume per nozzle.
+ * The model's own engine flame, one ray-marched plume per nozzle.
  * Positions share the emitter sockets' ship space; the flame leaves along −Z.
  * The particle trail is separate and stays on the emitter sockets.
  */
@@ -220,7 +220,7 @@ export const renderRecipe = z.object({
   lods: z.array(z.object({ model: z.string().min(1), distance: z.number().positive() })).optional(),
   /** Signal-driven emissive light on one of the model's material slots. */
   emissiveGlow: emissiveGlow.optional(),
-  /** SHIPS ONLY: engine flames. Absent = no flame, only the emitter particles. */
+  /** Engine flames, on a ship or a team carrier. Absent = no flame, only the emitter particles. */
   exhaust: exhaust.optional(),
   /** SHIPS ONLY: debris parts. Absent = generic shards on destruction. */
   breakup: breakup.optional(),

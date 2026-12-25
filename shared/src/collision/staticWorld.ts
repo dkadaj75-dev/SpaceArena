@@ -46,6 +46,16 @@ export class StaticWorld {
     return this.built.find((p) => p.index === placementIndex)?.config;
   }
 
+  /** Put a placement somewhere else. Of everything solid only the team carriers move. */
+  move(placementIndex: number, position: Point3, yaw: number): void {
+    const placement = this.built.find((p) => p.index === placementIndex);
+    if (!placement) return;
+    const { config, scale } = placement;
+    placement.position = { x: position.x, y: position.y, z: position.z };
+    placement.rotation = yawPitchRoll(yaw, 0, 0);
+    Object.assign(placement, transformedBounds(config.collision!.bounds, placement.position, placement.rotation, scale));
+  }
+
   raycast(from: Point3, to: Point3): StaticRayHit | null {
     let best: StaticRayHit | null = null;
     for (const p of this.built) {

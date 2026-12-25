@@ -6,7 +6,8 @@ import { INTERCEPTOR_FITTING, loadTestConfigs } from "./testutil.js";
 
 const DT = 1 / 30;
 const ARENA = "arena.ring-nebula";
-const RESPAWN_MODE = "gamemode.practice-bots";
+// Respawns on the arena's own pads; the carriers bring theirs (`carriers.test.ts`).
+const RESPAWN_MODE = "gamemode.practice-bots-1v1";
 
 let configs: ConfigService;
 beforeAll(async () => {
