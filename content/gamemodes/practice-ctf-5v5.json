@@ -18,7 +18,7 @@
   "eliminationEndsMatch": false,
   "respawn": {
     "enabled": true,
-    "delay": 4
+    "delay": 5
   },
   "boundaryRule": {
     "type": "damageAndBounce",

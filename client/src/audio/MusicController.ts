@@ -56,6 +56,15 @@ export class MusicController {
     void this.reconcile();
   }
 
+  /** Have a screen's track ready, for a screen that has to start in step with its music. Never rejects. */
+  async preload(screen: MusicScreen): Promise<void> {
+    const id = this.settings.screens[screen];
+    const track = id ? this.settings.tracks[id] : undefined;
+    if (!id || !track || !this.settings.enabled || this.audio.effectiveMusicVolume <= 0) return;
+    const ctx = this.audio.acquireContext();
+    if (ctx) await this.bufferFor(id, track, ctx).catch(() => undefined);
+  }
+
   /** Apply a hot-reloaded theme block without losing the desired screen. */
   applySettings(settings: MusicSettings): void {
     this.settings = settings;

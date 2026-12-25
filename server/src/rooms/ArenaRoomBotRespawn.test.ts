@@ -113,7 +113,7 @@ describe("ArenaRoom bot drivers across a respawn (owner 2026-08-16)", () => {
     await advance(room, 1);
     expect(internal.botDrivers.has(botId)).toBe(true);
 
-    // Wait out `respawn.delay` (4 s in this mode); the sim rebuilds the ship
+    // Wait out `respawn.delay` (5 s in this mode); the sim rebuilds the ship
     // under the same id. Budget in seconds of sim time.
     for (let tick = 0; tick < 8 * SIM_TICK_RATE && !internal.sim.hasShip(botId); tick++) await advance(room, 1);
     expect(internal.sim.hasShip(botId)).toBe(true);

@@ -6,7 +6,7 @@
   "gamemode": "gamemode.solo",
   "arena": "arena.station-33",
   "instructor": "Control",
-  "completeToast": "Station 33 stands. For tonight.",
+  "completeToast": "The reactor is still running, and Station 33 is still here.",
   "menu": {
     "label": "Solo",
     "blurb": "Defend Station 33"
@@ -23,7 +23,7 @@
       "module.sensors-common-mk1"
     ],
     "spawnPoint": "sp-blue-1",
-    "lostText": "There was one pilot on the night shift. There was only ever going to be one try."
+    "lostText": "Station 33 had one fighter, and it was yours. The reactor did not last long without it."
   },
   "rift": {
     "position": {
@@ -42,14 +42,172 @@
     },
     "radius": 18,
     "hull": 900,
-    "lostText": "The reactor field went down, and the yard went with it. Nobody saw the rift close."
+    "lostText": "The reactor was destroyed, and the station went dark. Nobody was left to see the rift close."
   },
   "steps": [
     {
+      "id": "earthrise",
+      "stage": "flight",
+      "title": "Above the far side of the Moon · 2187",
+      "speaker": "",
+      "text": "That small light is Earth. For most of our history, everyone who ever lived was born there.",
+      "orbit": {
+        "side": "far-side",
+        "from": {
+          "lon": 172.5,
+          "lat": -19.5,
+          "km": 3250
+        },
+        "to": {
+          "lon": 175.6,
+          "lat": -23.4,
+          "km": 3000
+        },
+        "lookAt": {
+          "lon": 95,
+          "lat": -72,
+          "km": -70
+        },
+        "lookTo": {
+          "lon": 92,
+          "lat": -73,
+          "km": 0
+        },
+        "up": "horizon",
+        "fov": 21,
+        "fovTo": 19
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 9.5
+      }
+    },
+    {
+      "id": "three-worlds",
+      "stage": "flight",
+      "title": "",
+      "speaker": "",
+      "text": "Now there are cities on the Moon, on Mars, and under the ice of Europa.",
+      "more": [
+        {
+          "atSec": 9,
+          "text": "We built them alone. In a hundred and forty years, we never met anyone else."
+        }
+      ],
+      "cards": [
+        {
+          "atSec": 2,
+          "title": "The Moon",
+          "lines": [
+            "First city 2047",
+            "6 million people"
+          ]
+        },
+        {
+          "atSec": 3.6,
+          "title": "Mars",
+          "lines": [
+            "First city 2068",
+            "11 million people"
+          ]
+        },
+        {
+          "atSec": 5.2,
+          "title": "Europa",
+          "lines": [
+            "First city 2131",
+            "240,000 people"
+          ]
+        }
+      ],
+      "orbit": {
+        "side": "near-side",
+        "from": {
+          "lon": 11,
+          "lat": 3,
+          "km": 6500
+        },
+        "to": {
+          "lon": 20,
+          "lat": 6,
+          "km": 5500
+        },
+        "lookAt": {
+          "lon": -75,
+          "lat": 2,
+          "km": -1150
+        },
+        "fov": 37
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 16.5
+      }
+    },
+    {
+      "id": "signs",
+      "stage": "flight",
+      "title": "",
+      "speaker": "",
+      "text": "Then, this spring, something called to us from under Europa's ice.",
+      "more": [
+        {
+          "atSec": 7.5,
+          "text": "Last month, lights crossed the sky over Mars. They were not our ships."
+        },
+        {
+          "atSec": 15,
+          "text": "Each sign has been closer to Earth than the one before. Next on the way is the Moon."
+        }
+      ],
+      "orbit": {
+        "side": "near-side",
+        "from": {
+          "lon": 2,
+          "lat": -36,
+          "km": 2700
+        },
+        "to": {
+          "lon": 17,
+          "lat": -26,
+          "km": 2150
+        },
+        "lookAt": {
+          "lon": 9,
+          "lat": 2,
+          "km": 0
+        },
+        "lookTo": {
+          "lon": 22,
+          "lat": 8,
+          "km": 0
+        },
+        "up": "horizon",
+        "fov": 36,
+        "fovTo": 32,
+        "flickerSec": [
+          1.2,
+          9,
+          10.1,
+          19.5
+        ],
+        "exposure": 1.45,
+        "glint": {
+          "lon": 29,
+          "lat": 7,
+          "atSec": 17
+        }
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 23
+      }
+    },
+    {
       "id": "night-shift",
       "stage": "flight",
-      "title": "Station 33 · Night shift · 03:12",
-      "text": "Thirty-three years we have pulled helium out of this crater. Nothing ever happens on the night shift.",
+      "title": "Station 33 · Sea of Tranquility · 03:12",
+      "text": "Station 33, night report. The reactor is steady and the helium is flowing. Nothing else to report.",
       "shot": {
         "from": {
           "x": 74,
@@ -81,7 +239,8 @@
       "id": "rising-dust",
       "stage": "flight",
       "title": "Reactor yard · 03:13",
-      "text": "Control to yard, is anyone else seeing this? The dust is falling up.",
+      "speaker": "Yard crew",
+      "text": "Control, this is the yard. The dust is rising off the ground by itself. Do you see that?",
       "rift": "stir",
       "shot": {
         "from": {
@@ -114,7 +273,7 @@
       "id": "the-rift",
       "stage": "flight",
       "title": "Reactor yard · 03:13",
-      "text": "That is not a shadow. There is nothing up there to cast one.",
+      "text": "We see it. Something is opening in the sky, right above the reactor. Get everyone inside, now.",
       "rift": "open",
       "shot": {
         "from": {
@@ -147,7 +306,7 @@
       "id": "arrivals",
       "stage": "flight",
       "title": "Reactor yard · 03:13",
-      "text": "Contacts. They did not come from anywhere. They came out of it.",
+      "text": "Two contacts, coming out of it. Those are not our ships.",
       "arrivals": {
         "ship": "ship.raider",
         "count": 2
@@ -178,10 +337,10 @@
       "id": "face-to-face",
       "stage": "flight",
       "title": "Reactor yard · 03:13",
-      "text": "No markings. No windows. Control, I think it is looking at me.",
+      "text": "No answer on any channel. They are heading for the reactor.",
       "arrivals": {
         "ship": "ship.raider",
-        "count": 3,
+        "count": 2,
         "to": {
           "x": -6,
           "y": 44,
@@ -224,35 +383,142 @@
       "id": "scramble",
       "stage": "flight",
       "title": "Launch bay · 03:13",
-      "text": "Everyone else, get below. Pilot, you are all we have. Go.",
+      "text": "Pilot, you are our only fighter tonight.",
       "sound": "sounds/sfx/base_alarm.mp3",
+      "takeoff": {
+        "rise": [
+          0,
+          0
+        ],
+        "gear": [
+          0,
+          0
+        ]
+      },
       "shot": {
         "from": {
-          "x": -2.6,
-          "y": 9.4,
-          "z": -211
+          "x": -3.4,
+          "y": 5.75,
+          "z": -209.6
         },
         "to": {
-          "x": -2.0,
-          "y": 8.9,
-          "z": -211.6
+          "x": -1.9,
+          "y": 5.6,
+          "z": -209.4
         },
         "lookAt": {
           "x": 0,
-          "y": 8.2,
+          "y": 5.85,
           "z": -214
-        }
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 5.85,
+          "z": -213.8
+        },
+        "fov": 32,
+        "fovTo": 27
       },
       "condition": {
         "kind": "dwell",
-        "seconds": 4.5
+        "seconds": 5
+      }
+    },
+    {
+      "id": "wheels-up",
+      "stage": "flight",
+      "title": "Launch bay · 03:14",
+      "text": "Clamps off. Bay doors are open.",
+      "sound": "sounds/sfx/lift_off.mp3",
+      "takeoff": {
+        "rise": [
+          0,
+          0.5
+        ],
+        "gear": [
+          0,
+          0.6
+        ]
+      },
+      "shot": {
+        "from": {
+          "x": 2.5,
+          "y": 5.55,
+          "z": -211.6
+        },
+        "to": {
+          "x": 2.3,
+          "y": 5.75,
+          "z": -211.9
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 5.6,
+          "z": -213.7
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 6.5,
+          "z": -213.8
+        },
+        "fov": 34,
+        "fovTo": 34
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4
+      }
+    },
+    {
+      "id": "lift-off",
+      "stage": "flight",
+      "title": "Launch bay · 03:14",
+      "text": "Protect that reactor. Go!",
+      "takeoff": {
+        "rise": [
+          0.5,
+          1
+        ],
+        "gear": [
+          0.6,
+          1
+        ]
+      },
+      "shot": {
+        "from": {
+          "x": -4.6,
+          "y": 6.0,
+          "z": -216.4
+        },
+        "to": {
+          "x": -3.2,
+          "y": 8.45,
+          "z": -219.6
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 6.9,
+          "z": -213.6
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 8.1,
+          "z": -211.5
+        },
+        "fov": 46,
+        "fovTo": 52
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4
       }
     },
     {
       "id": "launch",
       "stage": "flight",
-      "title": "SCRAMBLE",
-      "text": "Doors are open. Hold on to something.",
+      "title": "Launch bay · 03:14",
+      "text": "If we lose the reactor, we lose the station.",
+      "away": true,
       "wave": [
         {
           "role": "raider",
@@ -305,7 +571,7 @@
       "id": "intercept",
       "stage": "flight",
       "title": "INTERCEPT",
-      "text": "They are cutting into the reactor field. Straight down the lane, as fast as she goes.",
+      "text": "They are firing on the reactor. Fly straight at them, as fast as you can.",
       "hint": "Click the view, then point where you want to go. Hold SHIFT to boost.",
       "hintTouch": "Steer with your left thumb. Hold BOOST to hurry.",
       "highlight": "steer",
@@ -318,7 +584,7 @@
       "id": "take-aim",
       "stage": "flight",
       "title": "TAKE AIM",
-      "text": "Follow the red markers. Put the cross on one and keep it there until the ring closes.",
+      "text": "Follow the red markers to one of them. Keep it in your crosshair until the ring closes. That is a lock.",
       "hint": "She turns to where the mouse points. S slows her down, and slower turns tighter.",
       "hintTouch": "Lift your thumb and she flies straight. Slower turns tighter.",
       "condition": {
@@ -329,7 +595,7 @@
       "id": "weapons-free",
       "stage": "flight",
       "title": "WEAPONS FREE",
-      "text": "Hold the laser on it. The missile goes where the lock is.",
+      "text": "You have a lock. Hold the laser on it and send a missile. The missile follows the lock.",
       "hint": "LEFT mouse for the laser. Hold RIGHT for the missile.",
       "hintTouch": "FIRE for the laser. Hold MISSILE for the missile.",
       "highlight": "fire",
@@ -343,7 +609,7 @@
       "id": "clear-the-yard",
       "stage": "flight",
       "title": "CLEAR THE YARD",
-      "text": "It breaks like anything else. Three more coming through, get them off the reactor.",
+      "text": "One down, so they can be beaten. Three more are coming through. Keep them off the reactor.",
       "wave": [
         {
           "role": "raider",
@@ -403,8 +669,8 @@
       "id": "patch-up",
       "stage": "flight",
       "title": "PATCH UP",
-      "text": "Lit rings, out past the yard. Fly through one and the arms will close up your hull. Give it a moment between visits.",
-      "hint": "Repair gates are the plus signs on the radar.",
+      "text": "The yard is clear. If your ship is damaged, fly through one of the lit rings outside the yard. It repairs your hull.",
+      "hint": "The rings are the plus signs on the radar. After each repair, a ring needs a short rest.",
       "highlight": "minimap",
       "condition": {
         "kind": "dwell",
@@ -415,7 +681,7 @@
       "id": "still-open",
       "stage": "flight",
       "title": "STILL OPEN",
-      "text": "It is not closing. The needles down here have all swung round to point at it.",
+      "text": "The rift is still open. Stay close to the reactor. I do not think they are finished.",
       "condition": {
         "kind": "dwell",
         "seconds": 4.5
@@ -424,8 +690,8 @@
     {
       "id": "wider",
       "stage": "flight",
-      "title": "Reactor yard · 03:13",
-      "text": "Oh no. It is getting wider.",
+      "title": "Reactor yard · 03:19",
+      "text": "It is growing. Something much bigger is coming through.",
       "rift": "swell",
       "shot": {
         "from": {
@@ -459,8 +725,8 @@
     {
       "id": "the-big-one",
       "stage": "flight",
-      "title": "Reactor yard · 03:13",
-      "text": "Something is pushing through. Something big.",
+      "title": "Reactor yard · 03:19",
+      "text": "That is a warship. Nothing we have can stop it, except you.",
       "arrivals": {
         "ship": "ship.gunship",
         "count": 1,
@@ -504,8 +770,8 @@
     {
       "id": "the-eye",
       "stage": "flight",
-      "title": "Reactor yard · 03:13",
-      "text": "That is not a ship. That is an eye.",
+      "title": "Reactor yard · 03:19",
+      "text": "See that eye? Its beams fire from the front. Do not stay in front of it.",
       "arrivals": {
         "ship": "ship.gunship",
         "count": 1,
@@ -551,7 +817,7 @@
       "id": "the-gunship",
       "stage": "flight",
       "title": "BRING IT DOWN",
-      "text": "Everything it has is pointed at the reactor. Get behind it, stay out of the way of that eye.",
+      "text": "It is going for the reactor. Get behind it, where its beams cannot reach you, and keep firing.",
       "hint": "Cannot keep your nose on it? Press S: slower turns tighter.",
       "hintTouch": "Cannot keep your nose on it? Slow down, and she turns tighter.",
       "wave": [
@@ -571,7 +837,7 @@
             "module.sensors-common-mk1"
           ],
           "team": 1,
-          "callsign": "UNKNOWN 33",
+          "callsign": "UNKNOWN WARSHIP",
           "at": {
             "x": 0,
             "y": 64,
@@ -620,8 +886,8 @@
     {
       "id": "collapse",
       "stage": "flight",
-      "title": "Reactor yard · 03:13",
-      "text": "It is closing. No. Something is closing it.",
+      "title": "Reactor yard · 03:26",
+      "text": "The warship is gone, and the rift is closing after it. You did it, pilot.",
       "rift": "shut",
       "shot": {
         "from": {
@@ -646,10 +912,10 @@
       }
     },
     {
-      "id": "again",
+      "id": "all-worlds",
       "stage": "flight",
-      "title": "Station 33 · Night shift · 03:12",
-      "text": "Station 33 to anyone listening. We are still here. The clock in the reactor hall says it is 03:12 again.",
+      "title": "Station 33 · Sea of Tranquility · 03:31",
+      "text": "Station 33 to Earth, Mars and Europa. They came to the Moon tonight. We stopped them, but now they know where we are.",
       "shot": {
         "from": {
           "x": 52,

@@ -2,7 +2,7 @@ import { Mesh, TransformNode, type Observer, type Scene } from "@babylonjs/core"
 import { hardpointsOf, moduleModelPath, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
 import { AssetRegistry } from "../core/AssetRegistry.js";
 import { headMotionOf, ModuleMount } from "../game/moduleMount.js";
-import { applySocketTransform } from "../game/ShipSocketRig.js";
+import { seatModule } from "../game/ShipSocketRig.js";
 import type { EditorHost, EditorPanel } from "./EditorShell.js";
 import { ShipManager } from "./ShipManager.js";
 
@@ -19,6 +19,7 @@ export class ShipManagerModules implements EditorPanel {
   private readonly assets: AssetRegistry;
   private readonly toggle = document.createElement("button");
   private readonly mounted: ModuleMount[] = [];
+  private readonly nodes: TransformNode[] = [];
   private hull: Mesh | null = null;
   private showFittedModules = true;
   private readonly beforeRender: Observer<Scene>;
@@ -57,11 +58,10 @@ export class ShipManagerModules implements EditorPanel {
   }
 
   private clear(): void {
-    for (const mount of this.mounted) {
-      mount.dispose();
-      mount.socket.dispose();
-    }
+    for (const mount of this.mounted) mount.dispose();
+    for (const node of this.nodes) node.dispose();
     this.mounted.length = 0;
+    this.nodes.length = 0;
   }
 
   private sync(force: boolean): void {
@@ -81,8 +81,10 @@ export class ShipManagerModules implements EditorPanel {
       if (!path) return;
       const node = new TransformNode(`shipPreviewModule.${socket.id}`, this.host.scene);
       node.parent = nextHull;
-      applySocketTransform(node, socket.transform);
-      this.mounted.push(new ModuleMount(this.assets, node, nextHull, path, headMotionOf(module), node.name));
+      this.nodes.push(node);
+      for (const seat of seatModule(ship, socket, node)) {
+        this.mounted.push(new ModuleMount(this.assets, seat, nextHull, path, headMotionOf(module), seat.name));
+      }
     });
   }
 

@@ -30,6 +30,7 @@ import { RecoveryController } from "./recovery.js";
 import { decideFire, type FireDecisionReason } from "./fireDiscipline.js";
 import { planModuleOrders, type ModuleDecision } from "./moduleDiscipline.js";
 import type { StaticWorld } from "../collision/staticWorld.js";
+import type { Carriers } from "../sim/carriers.js";
 import type { NavRoute } from "./navRoute.js";
 
 /**
@@ -128,6 +129,8 @@ export interface BotDriverOptions {
   visualRadius?: number;
   /** Session-shared static terrain queries. */
   staticWorld?: StaticWorld;
+  /** The team carriers, which are too big to dodge by reflex. */
+  carriers?: Pick<Carriers, "wayRound">;
   /** Session-shared precomputed arena navigation. */
   navRoute?: NavRoute;
 }
@@ -186,6 +189,8 @@ const CLAMP_PINNED_EPSILON = 1e-9;
  * artefact, not the hull.
  */
 const CALIBRATION_MAX_ROTATION = Math.PI / 2;
+/** Kept between a bot's hull and a team carrier's (the ship, not a flag carrier). */
+const CARRIER_ROOM = 3;
 const CARRIER_STUCK_MS = 5_000;
 const CARRIER_COMMIT_MS = 3_000;
 /** A carrier-vs-carrier home standoff needs a prompt break on the larger CTF map. */
@@ -219,7 +224,7 @@ const calibrationNextNose = { x: 0, y: 0, z: 0 };
  * does not carry. The driver therefore *measures* both (see
  * {@link BotDriver.calibrate}): each axis integrates as exactly
  * `axis * rate * dt`, so one tick of a known non-zero stick reveals the rate
- * exactly, and it then tracks modules/upgrades that change it for free.
+ * exactly, and it then tracks modules that change it for free.
  *
  * Cadence, jitter, ranges, weights, stick feel and thresholds all come from the
  * profile. Nothing bot-specific and nothing per-ship is hardcoded here.
@@ -238,6 +243,7 @@ export class BotDriver {
   private readonly visualRadius: number | undefined;
   private readonly staticWorld: StaticWorld | undefined;
   private readonly navRoute: NavRoute | undefined;
+  private readonly carriers: BotDriverOptions["carriers"];
 
   private nextDecisionMs = 0;
   private started = false;
@@ -309,6 +315,7 @@ export class BotDriver {
     this.visualRadius = options.visualRadius;
     this.staticWorld = options.staticWorld;
     this.navRoute = options.navRoute;
+    this.carriers = options.carriers;
     this.recovery = new RecoveryController({
       floorY: options.floorY,
       arenaBounds: options.arenaBounds,
@@ -435,7 +442,7 @@ export class BotDriver {
    * `pitch = clamp(pitch + pitchStick * turnRate * pitchRateMult * dt)`, and
    * nothing else rotates a ship, so each quotient is that axis's rate exactly —
    * no estimator, no smoothing, and it re-measures every tick, which is what keeps
-   * a module/upgrade that changes `turnRate` mid-match working with zero extra
+   * a module that changes `turnRate` mid-match working with zero extra
    * code. The two axes are measured INDEPENDENTLY rather than deriving pitch as
    * `turnRate × tuning.pitchRateMult`: measuring what the hull did is the same
    * trick that already makes the yaw axis free of ship stats, and it survives a
@@ -682,6 +689,10 @@ export class BotDriver {
       bestPlan = this.behaviors.get(bestKey)!.plan(ctx, params);
     }
     bestPlan = this.commitStuckCarrier(snapshot, self, bestPlan, nowMs);
+    const detour = bestPlan?.aim && this.carriers?.wayRound(aimPoint(self.pos), aimPoint(bestPlan.aim), (self.colliderRadius ?? 0) + CARRIER_ROOM);
+    if (bestPlan && detour) {
+      bestPlan = { ...bestPlan, aim: detour, throttle: Math.max(bestPlan.throttle, 0.7), engaged: false, arrive: false, boost: false };
+    }
     // L0 outranks everything below it: the recovery controller sees the plan the
     // layers above chose and replaces it whenever the hull is not making progress
     // against a physical constraint.

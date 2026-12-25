@@ -138,15 +138,15 @@ through the Balance Workbench and the Tuning panel.
 - `tuning.lockDecayMult` 1.5 → **1.2**. With shorter warm-ups a lock is cheaper to
   re-earn, so a slightly softer break keeps a turning fight continuous instead of
   strobing. Content, `content/tuning/default.json`.
-- `sensors.*` already flow through `resolveShipStats`, so a module or upgrade that
+- `sensors.*` already flow through `resolveShipStats`, so a module that
   shortens lock time keeps working, and the HUD ring stays correct — it normalizes
   against the ship's own resolved value (`ArenaSimulation.ts:502-506`).
 - **Note the asymmetry** for the later balance pass: `STAT_PATHS`
   (`shared/src/sim/resolveStats.ts:21-34`) carries the three `sensors.*` entries but
   **no `fire.*` entries**, so weapon damage/range/cycle are read raw from the module
-  JSON and cannot be touched by an upgrade or a utility passive. Targeting is
+  JSON and cannot be touched by a utility passive. Targeting is
   tunable per fitting; weapons are not. Out of scope here, worth knowing before
-  someone tries to balance this with an upgrade track.
+  someone tries to balance this with a passive.
 
 ## 5. Wire & sim changes
 

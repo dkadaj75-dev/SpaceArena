@@ -43,8 +43,8 @@ const BEAM_HIT = Object.freeze({ weapon: "beam" as const });
  * Firing marks the module worked-this-tick for EnergySystem.
  *
  * `fire.mode: "continuous"` weapons take a separate path ({@link channelStep}):
- * no cycle timer, no shots, no per-tick events — while the trigger is held and
- * the same gates pass they apply `fire.damage * dt` every tick.
+ * no cycle timer, no shots, no per-tick events — while the trigger is held they
+ * burn, and while the same gates pass they apply `fire.damage * dt` every tick.
  */
 export function combatSystem(world: World, dt: number): void {
   for (const id of world.shipIds()) {
@@ -131,6 +131,7 @@ export function combatSystem(world: World, dt: number): void {
           world.emit({
             type: "projectileFired",
             ownerId: id,
+            hardpointIndex: m.hardpointIndex,
             moduleId: m.moduleId,
             kind: "beam",
             targetId: hit?.isStatic ? null : hit?.id ?? null,
@@ -153,6 +154,7 @@ export function combatSystem(world: World, dt: number): void {
           world.emit({
             type: "projectileFired",
             ownerId: id,
+            hardpointIndex: m.hardpointIndex,
             moduleId: m.moduleId,
             kind: "kinetic",
             projectileId: pid,
@@ -187,6 +189,7 @@ export function combatSystem(world: World, dt: number): void {
         world.emit({
           type: "projectileFired",
           ownerId: id,
+          hardpointIndex: m.hardpointIndex,
           moduleId: m.moduleId,
           kind: "beam",
           targetId,
@@ -212,6 +215,7 @@ export function combatSystem(world: World, dt: number): void {
         world.emit({
           type: "projectileFired",
           ownerId: id,
+          hardpointIndex: m.hardpointIndex,
           moduleId: m.moduleId,
           kind,
           projectileId: pid,
@@ -338,39 +342,46 @@ interface ChannelCtx {
 }
 
 /**
- * One tick of a `continuous` weapon. Every gate is the SAME gate the discrete
- * path applies — active state, trigger, lock (FLIGHT.md §2), live target, 3D
- * range, LoS — evaluated fresh each tick, which is exactly what makes a
- * channel stop INSTANTLY on release or lock loss: there is no in-flight ordnance
- * and no timer to run down, the next tick simply applies nothing.
+ * One tick of a `continuous` weapon. The beam burns while the module is up and
+ * its trigger is held; what it DAMAGES passes the same gates as the discrete path
+ * — lock (FLIGHT.md §2), live target, 3D range, LoS — evaluated fresh each tick,
+ * which is exactly what makes damage stop INSTANTLY on release or lock loss:
+ * there is no in-flight ordnance and no timer to run down, the next tick simply
+ * applies nothing.
  */
 function channelStep(world: World, ctx: ChannelCtx): void {
   const { id, m, cfg, dt } = ctx;
   const fire = cfg.fire!;
-  const targetId = channelTarget(world, ctx);
-  if (targetId === null) {
+  if (m.state !== "active" || !ctx.firing) {
     stopChannel(world, id, m);
     return;
   }
-
+  // The beam burns for as long as the trigger is held, on target or not, exactly
+  // as every other gun fires into empty space: a held trigger that shows nothing
+  // reads as a gun that does not work.
+  const lit = m.channeling;
   m.channeling = true;
   m.workedThisTick = true;
 
-  // A rising edge announces itself once, so the existing beam fire event (and
-  // with it the module's `onFire` actions/sound) still fires exactly once per
-  // trigger pull instead of 30 times a second.
-  if (m.channel === null || m.channel.targetId !== targetId) {
-    if (m.channel !== null) flushChannel(world, id, m); // target switch: bank belongs to the old ship
-    m.channel = { targetId, hull: 0, absorbed: new Map(), avoided: new Map(), eventTimer: 0 };
+  const targetId = channelTarget(world, ctx);
+  // A target switch: what is banked belongs to the old ship.
+  if (m.channel !== null && m.channel.targetId !== targetId) releaseTarget(world, id, m);
+
+  // Announced once when it lights and once per ship it finds, so the beam's
+  // `onFire` actions and sound run per trigger pull instead of 30 times a second.
+  if (!lit || (targetId !== null && m.channel === null)) {
     world.emit({
       type: "projectileFired",
       ownerId: id,
+      hardpointIndex: m.hardpointIndex,
       moduleId: m.moduleId,
       kind: "beam",
       targetId,
       actions: cfg.onFire,
     });
   }
+  if (targetId === null) return;
+  m.channel ??= { targetId, hull: 0, absorbed: new Map(), avoided: new Map(), eventTimer: 0 };
   const channel = m.channel;
 
   // `fire.damage` is DPS for continuous modules (see moduleSchema), so the tick
@@ -404,10 +415,8 @@ function channelStep(world: World, ctx: ChannelCtx): void {
  * not chew them: the banked-damage ledger is ship-shaped).
  */
 function channelTarget(world: World, ctx: ChannelCtx): EntityId | null {
-  const { id, m, cfg, ref, firing, myTf } = ctx;
+  const { id, cfg, ref, myTf } = ctx;
   const fire = cfg.fire!;
-  if (m.state !== "active") return null;
-  if (!firing) return null;
   const targetId = lockedLiveTarget(world, ref);
   if (targetId === null) {
     const myTeam = world.teams.get(id)!.team;
@@ -421,9 +430,14 @@ function channelTarget(world: World, ctx: ChannelCtx): EntityId | null {
   return targetId;
 }
 
-/** Stop a channel, flushing whatever damage it banked since the last window. */
+/** Put the beam out, flushing whatever damage it banked since the last window. */
 function stopChannel(world: World, ownerId: EntityId, m: ModuleRuntime): void {
   m.channeling = false;
+  releaseTarget(world, ownerId, m);
+}
+
+/** Let go of the ship the beam was on. */
+function releaseTarget(world: World, ownerId: EntityId, m: ModuleRuntime): void {
   if (m.channel === null) return;
   flushChannel(world, ownerId, m);
   m.channel = null;

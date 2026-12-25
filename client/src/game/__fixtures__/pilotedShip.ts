@@ -27,7 +27,6 @@ const SHIP = {
     engine: { nominalSpeed: 27, accel: 18, turnRate: 3 },
     sensors: { lockRange: 195, lockTimeSec: 0.7, coneDeg: 90 },
   },
-  upgradeTracks: {},
 } as unknown as ShipConfig;
 
 export const PILOT_CONFIGS = {

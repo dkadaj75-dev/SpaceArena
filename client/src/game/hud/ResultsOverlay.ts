@@ -343,10 +343,8 @@ export class ResultsOverlay {
 
   /** The banner text for the completed match. */
   private outcome(cur: Snapshot): MatchOutcome {
-    const playerTeam = this.session.teamOf(this.playerId);
     if (cur.winnerTeam === null) return "DRAW";
-    if (cur.winnerTeam !== playerTeam) return "DEFEAT";
-    return "VICTORY";
+    return cur.winnerTeam === this.session.teamOf(this.playerId) ? "VICTORY" : "DEFEAT";
   }
 
   /** Renders the reward summary and starts the count-up; called from `main.ts`. */

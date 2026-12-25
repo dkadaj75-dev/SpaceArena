@@ -337,6 +337,12 @@
           "volume": 1,
           "loop": true,
           "license": "Placeholder \u2014 NOT cleared for commercial use; replace/upgrade before commercial release"
+        },
+        "opening": {
+          "src": "content/sounds/Opening.mp3",
+          "volume": 1,
+          "loop": false,
+          "license": "Made for the game by tools/sounds/build_sounds.py"
         }
       },
       "screens": {
@@ -344,6 +350,7 @@
         "menu": "main-menu",
         "hangar": "main-menu",
         "shop": "main-menu",
+        "opening": "opening",
         "match": "arenas"
       }
     },

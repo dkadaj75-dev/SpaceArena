@@ -43,7 +43,6 @@ function scene(
     0,
     { x: 0, z: 0 },
     self.heading ?? 0,
-    undefined,
     self.pitch ?? 0,
   );
   world.flightStates.set(me, {

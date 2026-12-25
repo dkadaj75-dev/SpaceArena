@@ -1,6 +1,6 @@
 import { FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, TransformNode, Vector3, type ParticleSystem } from "@babylonjs/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ConfigService, EffectConfig, ModuleConfig, ModuleSnapshot, ShipConfig, ShipSnapshot } from "@space-arena/shared";
+import type { ConfigService, EffectConfig, Exhaust, ModuleConfig, ModuleSnapshot, ShipConfig, ShipSnapshot } from "@space-arena/shared";
 import { AssetRegistry, type ModuleModel } from "../core/AssetRegistry.js";
 import { DEFAULT_JUICE_SETTINGS } from "./juice/juiceSettings.js";
 import { ShipSocketRig, shouldBuildShipEmitter } from "./ShipSocketRig.js";
@@ -8,6 +8,7 @@ import { ShipSocketRig, shouldBuildShipEmitter } from "./ShipSocketRig.js";
 const MODULES: ModuleConfig[] = [
   moduleConfig("module.laser", "laser"),
   moduleConfig("module.shield", "shield"),
+  moduleConfig("module.engine", "engine"),
 ];
 
 function moduleConfig(id: string, family: ModuleConfig["family"]): ModuleConfig {
@@ -40,7 +41,6 @@ const SHIP = {
     energyStore: { multiplier: 1 },
     sensors: { lockRange: 1, lockTimeSec: 1, coneDeg: 1 },
   },
-  upgradeTracks: { hull: "u.h", engine: "u.e", energy: "u.c" },
   sockets: [
     {
       id: "left",
@@ -115,7 +115,7 @@ describe("ShipSocketRig fitted module mounts", () => {
     scene.dispose();
   });
 
-  const styled = (isLocal: boolean, detail = 1) => {
+  const styled = (isLocal: boolean, detail = 1, hullWith?: { sockets: ShipConfig["sockets"]; exhaust: Exhaust }) => {
     const engine = new NullEngine();
     engines.push(engine);
     const scene = new Scene(engine);
@@ -127,12 +127,16 @@ describe("ShipSocketRig fitted module mounts", () => {
     const modules = MODULES.map((module) => ({ ...module, render: { model: `{style}/${module.family}.glb` } }));
     const configs = { get: (_type: string, id: string) => modules.find((module) => module.id === id) } as unknown as ConfigService;
     const ensureModule = vi.fn(async (_path: string): Promise<ModuleModel> => ({
-      parts: (["base", "head", "far"] as const).map((group) => ({ group, materialName: "SKIN", mesh: MeshBuilder.CreateBox(group, {}, scene) })),
+      parts: (_path.includes("engine") ? (["base", "far"] as const) : (["base", "head", "far"] as const)).map((group) => ({ group, materialName: "SKIN", mesh: MeshBuilder.CreateBox(group, {}, scene) })),
       pivot: Vector3.Zero(),
       muzzles: [new Vector3(0, 0, 1)],
     }));
     const assets = { ensureModule } as unknown as AssetRegistry;
-    const ship: ShipConfig = { ...SHIP, render: { recipe: "x", moduleStyle: "sleek" } };
+    const ship: ShipConfig = {
+      ...SHIP,
+      sockets: hullWith?.sockets ?? SHIP.sockets,
+      render: { recipe: "x", moduleStyle: "sleek", ...(hullWith && { exhaust: hullWith.exhaust }) },
+    };
     const juice = { ...DEFAULT_JUICE_SETTINGS, deploy: { ...DEFAULT_JUICE_SETTINGS.deploy, showMeshes: true } };
     const rig = new ShipSocketRig(scene, configs, assets, ship, parent, ["module.laser", "module.laser"],
       { enabled: false, budgetMultiplier: 0, maxEmitterCapacity: 0 }, juice, { hull, isLocal, moduleDetail: detail });
@@ -153,6 +157,23 @@ describe("ShipSocketRig fitted module mounts", () => {
     expect(drawn()).toHaveLength(4);
     rig.dispose();
     expect(drawn()).toEqual([]);
+  });
+
+  it("puts an engine around every nozzle, sized to each, and takes it off all of them", async () => {
+    const { rig, drawn } = styled(true, 1, {
+      sockets: [...SHIP.sockets, { id: "bay", kind: "internal", accepts: ["engine"], transform: { pos: [0, 0, -1] } }],
+      exhaust: { preset: "ion", nozzles: [{ pos: [-1, 0.5, -2], radius: 0.2, length: 2 }, { pos: [1, 0.5, -2], radius: 0.1, length: 2 }] },
+    });
+    const engine = 2;
+    expect(rig.mountAt(engine)).toBeNull();
+    expect(rig.hardpointNode(engine)!.position.asArray()).toEqual([0, 0.5, -2]);
+    expect(await rig.setModule(engine, "module.engine")).toBe(true);
+    expect(drawn().filter((name) => name.startsWith("bay"))).toEqual(["bay.base", "bay.1.base"]);
+    const seats = rig.hardpointNode(engine)!.getChildTransformNodes(true);
+    expect(seats.map((seat) => [seat.getAbsolutePosition().x, seat.scaling.x])).toEqual([[-1, 1], [1, 0.5]]);
+    await rig.setModule(engine, null);
+    expect(drawn().filter((name) => name.startsWith("bay"))).toEqual([]);
+    rig.dispose();
   });
 
   it("draws a remote ship's modules plainer with distance, and the pilot's own always in full", async () => {
@@ -177,16 +198,22 @@ describe("ShipSocketRig fitted module mounts", () => {
     expect(at(400, own)).toBe(4);
   });
 
-  it("fires from the barrel of the gun that just fired, when two are alike", async () => {
+  it("fires from the barrel of the gun that fired, and kicks that one back, when two are alike", async () => {
     const { rig, modules } = styled(true);
     await rig.mountAt(1)!.ready;
     rig.updateModules(modules);
-    const from = new Vector3();
-    expect(rig.fireFrom(modules, "module.laser", from)).toBe(true);
-    expect(Vector3.Distance(from, rig.hardpointNode(1)!.getAbsolutePosition())).toBeLessThan(1);
-    expect(rig.fireFrom(modules, "module.laser", from, 0)).toBe(true);
-    expect(Vector3.Distance(from, rig.hardpointNode(0)!.getAbsolutePosition())).toBeLessThan(2);
-    expect(rig.fireFrom(modules, "module.not-fitted", from)).toBe(false);
+    const kicks = [0, 1].map((i) => vi.spyOn(rig.mountAt(i)!, "kick"));
+    const left = new Vector3();
+    const right = new Vector3();
+    expect(rig.muzzleTo(0, left, true)).toBe(true);
+    expect(rig.muzzleTo(1, right, true)).toBe(true);
+    expect(Vector3.Distance(left, rig.hardpointNode(0)!.getAbsolutePosition())).toBeLessThan(2);
+    expect(Vector3.Distance(right, rig.hardpointNode(1)!.getAbsolutePosition())).toBeLessThan(1);
+    expect(kicks.map((kick) => kick.mock.calls.length)).toEqual([1, 1]);
+    // A beam that keeps burning asks every frame, and must not shake its gun.
+    expect(rig.muzzleTo(1, right, false)).toBe(true);
+    expect(kicks[1]).toHaveBeenCalledTimes(1);
+    expect(rig.muzzleTo(7, right, true)).toBe(false);
   });
 });
 

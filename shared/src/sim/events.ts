@@ -77,6 +77,8 @@ export type SimEvent =
   | {
       type: "projectileFired";
       ownerId: EntityId;
+      /** Which mount fired: two guns of one kind on a ship share a `moduleId`, and often a tick. */
+      hardpointIndex: number;
       moduleId: string;
       kind: "beam" | "kinetic" | "missile";
       projectileId?: EntityId;

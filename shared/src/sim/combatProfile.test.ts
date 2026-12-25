@@ -21,7 +21,7 @@ import type { World } from "./World.js";
  *   - a knob scales what it says it scales, and nothing else;
  *   - a HYBRID hit is scaled per LEAF, so a kinetic specialist boosts exactly
  *     the kinetic half of a missile;
- *   - the resolver holds the post-upgrade value inside the authorable band.
+ *   - the resolver holds the post-passive value inside the authorable band.
  *
  * The light hull (`ship.interceptor`) is the fixture throughout: 0 energy
  * resist, 0.1 kinetic resist.

@@ -44,6 +44,7 @@ export function createBotDriver(
     floorY: bounds.shape === "sphere" ? bounds.floorY : undefined,
     staticWorld: world.staticWorld,
     navRoute: world.navRoute,
+    carriers: world.carriers ?? undefined,
     visualRadius: visualRadiusOf(ship),
   });
 }

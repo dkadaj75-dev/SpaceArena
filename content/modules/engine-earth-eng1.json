@@ -23,6 +23,10 @@
     "shortName": "E-Engine I",
     "label": "Engine"
   },
+  "render": {
+    "model": "modules/models/{style}/engine-earth-eng1.glb",
+    "picture": "modules/pictures/{style}/engine-earth-eng1.webp"
+  },
   "price": 0,
   "requiresLevel": 1
 }

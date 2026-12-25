@@ -35,10 +35,10 @@ import {
   type FireEventMessage,
   type SimEventMessage,
 } from "@space-arena/shared";
-import type { HardpointMap, ModuleConfig, UpgradeLevels } from "@space-arena/shared";
+import type { HardpointMap, ModuleConfig } from "@space-arena/shared";
 import { getConfigService } from "../configService.js";
 import { verifyAccessToken } from "../auth/tokens.js";
-import { fittingsRepo, ownedModulesRepo, profilesRepo, selectedCosmeticsRepo, shipUpgradesRepo } from "../db/repos.js";
+import { fittingsRepo, ownedModulesRepo, profilesRepo, selectedCosmeticsRepo } from "../db/repos.js";
 import { ownedCosmeticIds } from "../api/ownership.js";
 import { hardpointMapToFitting, pruneStaleFitting, validateFitting } from "../api/fittingValidation.js";
 import { finalizeMatch, type Participant } from "../progression/service.js";
@@ -332,10 +332,8 @@ export class ArenaRoom extends Room<ArenaState> {
     if (!ship) throw new Error(`no ship config available (wanted ${shipId})`);
 
     const team = this.assignTeam();
-    // Apply the player's persisted upgrade purchases to their spawned stats.
-    const upgradeLevels = this.loadUpgradeLevels(userId, shipId);
     const cosmeticId = this.resolveCosmetic(configs, userId, shipId, options);
-    const entityId = this.sim.spawnPlayer(shipId, fitting, team, upgradeLevels, cosmeticId);
+    const entityId = this.sim.spawnPlayer(shipId, fitting, team, cosmeticId);
 
     const ps = new PlayerState();
     ps.entityId = entityId;
@@ -509,18 +507,6 @@ export class ArenaRoom extends Room<ArenaState> {
     return { owned, level: 1 };
   }
 
-  /**
-   * Load a user's persisted per-track upgrade purchase counts for `shipId`.
-   * Anonymous joins (no userId) or ships never upgraded resolve to all-zero
-   * (base stats). Counts feed the shared stat resolver at spawn.
-   */
-  private loadUpgradeLevels(userId: string | null, shipId: string): UpgradeLevels {
-    if (!userId) return { hull: 0, engine: 0, energy: 0 };
-    const row = shipUpgradesRepo.get(userId, shipId);
-    if (!row) return { hull: 0, engine: 0, energy: 0 };
-    return { hull: row.hull_lvl, engine: row.engine_lvl, energy: row.energy_lvl };
-  }
-
   private resolveDisplayName(userId: string | null, options: JoinOptions): string {
     if (userId) {
       const profile = profilesRepo.byUser(userId);
@@ -654,7 +640,7 @@ export class ArenaRoom extends Room<ArenaState> {
         // rather than drawn from `rosterRng`: dressing them must not shift the
         // stream that picks their hulls and fittings.
         const botCosmetic = resolveCosmeticFor(configs, botShipId, botCosmeticFor(configs, botShipId, this.seed, spawned));
-        const entityId = this.sim.spawnPlayer(botShipId, botFitting, team, undefined, botCosmetic);
+        const entityId = this.sim.spawnPlayer(botShipId, botFitting, team, botCosmetic);
         const key = `bot-${entityId}`;
         const ps = new PlayerState();
         ps.entityId = entityId;
@@ -997,6 +983,7 @@ export class ArenaRoom extends Room<ArenaState> {
         if (ev.kind === "beam" || ev.kind === "kinetic") {
           const msg: FireEventMessage = {
             type: ev.kind,
+            hardpointIndex: ev.hardpointIndex,
             moduleId: ev.moduleId,
             shooterEntityId: ev.ownerId,
             targetEntityId: ev.targetId,

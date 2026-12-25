@@ -41,7 +41,7 @@ export interface FitMetrics {
   shieldPool: number;
 }
 
-/** Resolve a fit's core stats via the shared 4.1 resolver (level-0 upgrades). */
+/** Resolve a fit's core stats via the shared 4.1 resolver. */
 export function resolveFitCore(ship: ShipConfig, configs: ConfigLookup, moduleIds: readonly (string | null)[]): ShipCore {
   return resolveShipStats(ship, configs as ConfigService, { fittedModuleIds: moduleIds });
 }

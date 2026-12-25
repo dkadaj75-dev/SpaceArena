@@ -131,6 +131,7 @@ describe("module mounts", () => {
     expect(headMotionOf({ fire: {} } as unknown as ModuleConfig)).toBe("aim");
     expect(headMotionOf({ slow: {} } as unknown as ModuleConfig)).toBe("aim");
     expect(headMotionOf({ shield: {} } as unknown as ModuleConfig)).toBe("spin");
+    expect(headMotionOf({ family: "engine" } as unknown as ModuleConfig)).toBe("still");
   });
 });
 
@@ -154,7 +155,7 @@ describe("shipped module models", () => {
 
   it("has a look for every hull a player can fly", () => {
     expect(ships.map((ship) => ship.id).sort()).toEqual(["ship.brawler", "ship.interceptor", "ship.raider", "ship.support", "ship.talon"]);
-    expect(modules).toHaveLength(21);
+    expect(modules).toHaveLength(25);
   });
 
   it.each(ships.map((ship) => [ship.id, ship] as const))("%s has a light, complete model of every module, in its own materials", (_id, ship) => {
@@ -172,10 +173,20 @@ describe("shipped module models", () => {
       expect(triangles("far"), file).toBeLessThan(1500);
       for (const { name } of model.materials) if (!name.startsWith("GLOW_")) expect(paint, file).toContain(name);
       if (!module) continue;
-      expect(triangles("head"), file).toBeGreaterThan(0);
+      // An engine is bolted on; everything else turns.
+      if (module.family === "engine") expect(triangles("head"), file).toBe(0);
+      else expect(triangles("head"), file).toBeGreaterThan(0);
       if (module.fire || module.slow) expect(model.nodes.some((n) => n.name === "muzzle.0"), file).toBe(true);
       expect(existsSync(path.join(content, modulePicturePath(ship, module)!)), file).toBe(true);
     }
+  });
+
+  it("puts every engine on the nozzles of every hull that shows one, each with a stronger flame than the last", () => {
+    const engines = modules.filter((module) => module.family === "engine").sort((a, b) => a.level - b.level);
+    expect(engines).toHaveLength(4);
+    for (const ship of ships) for (const engine of engines) expect(existsSync(path.join(content, moduleModelPath(ship, "internal", engine)!))).toBe(true);
+    const lengths = engines.map((engine) => engine.render!.flame?.length ?? 1);
+    expect(lengths).toEqual([...new Set(lengths)].sort((a, b) => a - b));
   });
 
   it("puts nothing on a socket inside the hull, nor on a hull that has its own guns", () => {

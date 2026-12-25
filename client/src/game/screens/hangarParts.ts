@@ -1,10 +1,10 @@
-import type { ModuleConfig, ShipConfig, StatOp, UpgradeConfig } from "@space-arena/shared";
+import type { ModuleConfig, ShipConfig } from "@space-arena/shared";
 import { mainFigure, slotName, type FitFigure } from "../hangarDeck.js";
 import type { HangarSlot } from "../hangarFitting.js";
 import type { HangarSkinEntry } from "../hangarSkins.js";
-import { statOpStats, type ModuleStat } from "../moduleSummary.js";
+import type { ModuleStat } from "../moduleSummary.js";
 import { priceLabel } from "../shopModel.js";
-import { modulePicture } from "./modulePicture.js";
+import { modulePicture, moduleSymbol } from "./modulePicture.js";
 
 /** The pieces the hangar screen is made of. Each builds one element; none of them holds state. */
 
@@ -48,8 +48,17 @@ export function moduleCard(
   return card;
 }
 
-/** What is in one socket now, rewritten in place so the tile keeps its focus. */
-export function fillSlotTile(tile: HTMLButtonElement, ship: ShipConfig, slot: HangarSlot, module: ModuleConfig | undefined): void {
+/**
+ * What is in one socket now, rewritten in place so the tile keeps its focus. A
+ * system inside the ship also shows its mark, out of the `marks` its family has.
+ */
+export function fillSlotTile(
+  tile: HTMLButtonElement,
+  ship: ShipConfig,
+  slot: HangarSlot,
+  module: ModuleConfig | undefined,
+  marks: number,
+): void {
   const place = slotName(slot.socketId);
   const fitted = module ? (module.name ?? module.id) : "Empty";
   tile.classList.toggle("filled", !!module);
@@ -58,7 +67,13 @@ export function fillSlotTile(tile: HTMLButtonElement, ship: ShipConfig, slot: Ha
   tile.setAttribute("aria-label", tile.title);
   const words = el("span", "hangar-slot-words");
   words.append(el("span", "hangar-slot-place", place), el("span", "hangar-slot-label", fitted));
-  tile.replaceChildren(module ? modulePicture(ship, module, "hangar-pic") : el("span", "hangar-pic symbol", "+"), words);
+  // The tiles of the systems inside are too small for a picture.
+  const look = slot.kind === "internal" ? moduleSymbol : modulePicture;
+  tile.replaceChildren(module ? look(ship, module, "hangar-pic") : el("span", "hangar-pic symbol", "+"), words);
+  if (slot.kind !== "internal") return;
+  const pips = el("span", "hangar-pips");
+  for (let mark = 1; mark <= marks; mark++) pips.append(el("i", mark <= (module?.level ?? 0) ? "filled" : ""));
+  tile.append(pips);
 }
 
 export interface HangarMark {
@@ -119,35 +134,4 @@ export function skinCard(skin: HangarSkinEntry, onPick: () => void): HTMLButtonE
   card.append(el("span", "hangar-skin-swatch"), el("span", "hangar-skin-name", skin.name), el("span", "hangar-skin-state", state));
   card.disabled = skin.equipped;
   return card;
-}
-
-/** What the next level of an upgrade brings, over a ship that was never upgraded. */
-function upgradeEffect(config: UpgradeConfig | undefined, next: number): string {
-  const level = config?.levels[next];
-  if (!level) return "Fully upgraded";
-  const ops = [
-    ...Object.entries(level.add ?? {}).map(([target, value]) => ({ target: `core.${target}`, op: "add", value }) as StatOp),
-    ...Object.entries(level.mul ?? {}).map(([target, value]) => ({ target: `core.${target}`, op: "mul", value }) as StatOp),
-  ].filter((op) => op.value !== (op.op === "mul" ? 1 : 0));
-  return statOpStats(ops).map(({ label, value }) => `${label} ${value}`).join(", ") || "Unlocks the next levels";
-}
-
-export function upgradeRow(
-  label: string,
-  config: UpgradeConfig | undefined,
-  level: number,
-  affordable: (price: number) => boolean,
-  onBuy: () => void,
-): HTMLElement {
-  const row = el("div", "hangar-upgrade-row");
-  const words = el("div", "hangar-upgrade-words");
-  words.append(el("strong", "", label), el("span", "", upgradeEffect(config, level)));
-  const pips = el("span", "hangar-pips");
-  for (let i = 0; i < (config?.levels.length ?? 1); i++) pips.append(el("i", i < level ? "filled" : ""));
-  const next = config?.levels[level];
-  const buy = button("hangar-btn", next ? priceLabel(next.price) : "MAX", onBuy);
-  buy.disabled = !next || !affordable(next.price);
-  if (next) buy.setAttribute("aria-label", `Upgrade ${label} to level ${level + 1}, ${buy.textContent}`);
-  row.append(words, pips, buy);
-  return row;
 }

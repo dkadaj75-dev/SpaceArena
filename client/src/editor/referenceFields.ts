@@ -20,9 +20,6 @@ import type { ConfigType } from "@space-arena/shared";
  */
 export const REFERENCE_PATHS: Partial<Record<ConfigType, Record<string, ConfigType | readonly ConfigType[]>>> = {
   ship: {
-    "upgradeTracks.hull": "upgrade",
-    "upgradeTracks.engine": "upgrade",
-    "upgradeTracks.energy": "upgrade",
     // An empty entry is an intentionally empty slot, so "— none —" is valid here.
     "defaultFitting.*": "module",
     "sockets.*.effect": "effect",

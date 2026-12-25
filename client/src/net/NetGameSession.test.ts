@@ -15,7 +15,6 @@ import {
   type ShipConfig,
   type SteerState,
   type TuningConfig,
-  type UpgradeLevels,
 } from "@space-arena/shared";
 import {
   boostMult,
@@ -26,11 +25,27 @@ import {
   snapPrediction,
   FlightReconciler,
   isReplicatedPlayerAlive,
+  onPad,
   predictedInput,
   type PredictedFlight,
+  NetGameSession,
 } from "./NetGameSession.js";
 
 describe("replicated respawn roster", () => {
+  it("knows a pilot's side while they wait for a new ship", () => {
+    const session = Object.create(NetGameSession.prototype) as NetGameSession;
+    Object.assign(session, {
+      net: {}, shipIds: new Map(), displayNames: new Map(), sides: new Map(), botEntities: new Set(), playerId: 7,
+      current: { ships: [] },
+    });
+    const pilot = { entityId: 7, team: 1, shipId: "ship.talon", displayName: "Nova", alive: true };
+    const read = (alive: boolean): void => session["cachePlayerIdentities"]({ players: new Map([["a", { ...pilot, alive }]]) });
+    read(true);
+    read(false);
+    // Both of these said "team 0" of a dead pilot, so the results of a won match read DEFEAT.
+    expect([session.teamOf(7), session.playerTeam]).toEqual([1, 1]);
+  });
+
   it("excludes a dead roster entry from render snapshots until the server revives it", () => {
     expect(isReplicatedPlayerAlive({ alive: false })).toBe(false);
     expect(isReplicatedPlayerAlive({ alive: true })).toBe(true);
@@ -336,6 +351,10 @@ const SHIP_ID = "ship.interceptor";
 const RUN_TICKS = Math.round(1.5 * SIM_TICK_RATE);
 const START = { x: 0, z: -49 };
 
+const STOCK_ENGINE = "module.engine-earth-eng1";
+/** A better engine is faster, not quicker to get there: 2.5 s is where the two come apart. */
+const ENGINE_RUN_TICKS = Math.round(2.5 * SIM_TICK_RATE);
+
 /**
  * Fly the REAL sim and the client's `flightStep` predictor side by side from the
  * same start state and the same held flight input, and report the final gap.
@@ -344,18 +363,19 @@ const START = { x: 0, z: -49 };
  * point of the resolved-stats requirement is that the answer changes.
  */
 function driftOverRun(
-  upgradeLevels: UpgradeLevels,
+  engineModule: string,
   predictorStats: "resolved" | "base",
   input: { throttle: number; turn: number; pitchStick?: number; boost: boolean } = {
     throttle: 1,
     turn: 0.25,
     boost: false,
   },
+  ticks = RUN_TICKS,
 ): { drift: number; hits: number; climb: number; pitch: number; pitchDrift: number } {
   const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.practice-bots-1v1", 1);
   const cfg = configs.get<ShipConfig>("ship", SHIP_ID)!;
-  const fitting = [...cfg.defaultFitting];
-  const id = sim.spawnPlayer(SHIP_ID, fitting, 0, upgradeLevels);
+  const fitting = cfg.defaultFitting.map((module) => (module === STOCK_ENGINE ? engineModule : module));
+  const id = sim.spawnPlayer(SHIP_ID, fitting, 0);
 
   // Fly a clear lower-latitude corridor beneath ring-nebula's volumetric rock
   // clusters. Collisions and boundary rules are server-side events prediction
@@ -379,10 +399,7 @@ function driftOverRun(
     up: seedUp(0, 0),
   };
   const fittedModuleIds = fitting.filter((m): m is string => m !== null);
-  const core = resolveShipStats(cfg, configs, {
-    fittedModuleIds,
-    upgradeLevels: predictorStats === "resolved" ? upgradeLevels : undefined,
-  });
+  const core = resolveShipStats(cfg, configs, { fittedModuleIds });
   const engine = predictorStats === "resolved" ? core.engine : cfg.core.engine;
   const tuning = configs.getAll<TuningConfig>("tuning")[0]!;
 
@@ -391,7 +408,7 @@ function driftOverRun(
   sim.applyOrder(id, { kind: "flight", ...input, fire: false });
 
   let hits = 0;
-  for (let i = 0; i < RUN_TICKS; i++) {
+  for (let i = 0; i < ticks; i++) {
     sim.tick(DT);
     for (const ev of sim.getEvents()) if (ev.type === "damage" || ev.type === "boundaryHit") hits++;
     flightStep(
@@ -421,31 +438,30 @@ function driftOverRun(
 }
 
 describe("flight prediction vs the server sim (FLIGHT.md §5)", () => {
-  it("tracks an un-upgraded ship with effectively zero drift", () => {
-    const { drift, hits } = driftOverRun({ hull: 0, engine: 0, energy: 0 }, "resolved");
+  it("tracks a stock ship with effectively zero drift", () => {
+    const { drift, hits } = driftOverRun(STOCK_ENGINE, "resolved");
     expect(hits).toBe(0); // nothing but flight happened, so the gap is pure prediction error
     expect(drift).toBeLessThan(1e-9);
   });
 
-  it("still tracks exactly when the player's ENGINE upgrades change the stats", () => {
+  it("still tracks exactly when the player's ENGINE module changes the stats", () => {
     // The reason prediction must resolve stats rather than read `cfg.core.engine`:
     // under continuous flight a stat error is applied every tick and compounds,
     // instead of being a transient the correction blend can absorb.
-    const levels: UpgradeLevels = { hull: 0, engine: 5, energy: 0 };
-    const resolved = driftOverRun(levels, "resolved");
+    const resolved = driftOverRun("module.engine-earth-eng4", "resolved", undefined, ENGINE_RUN_TICKS);
     expect(resolved.hits).toBe(0);
     expect(resolved.drift).toBeLessThan(1e-9);
 
-    // Control: the same run predicted from BASE stats is metres out in 1.5 s —
+    // Control: the same run predicted from BASE stats is metres out in 2.5 s —
     // far past SNAP_DISTANCE (3), i.e. a permanent rubber-band for the player.
-    const base = driftOverRun(levels, "base");
+    const base = driftOverRun("module.engine-earth-eng4", "base", undefined, ENGINE_RUN_TICKS);
     expect(base.drift).toBeGreaterThan(3);
   });
 
   it("holds a level-triggered input across the whole run without re-sending it", () => {
     // One order, 45 ticks: the predictor keeps integrating the held state exactly
     // as the sim's stored FlightState does (that is what makes it a mirror).
-    const { drift, hits } = driftOverRun({ hull: 0, engine: 2, energy: 0 }, "resolved", {
+    const { drift, hits } = driftOverRun("module.engine-earth-eng2", "resolved", {
       throttle: 0.6,
       turn: -0.1,
       boost: false,
@@ -463,7 +479,7 @@ describe("flight prediction vs the server sim (FLIGHT.md §5)", () => {
     // prediction error, not a collision course. BUBBLE.md §E's authored
     // corridor leaves room through the volumetric placement field.
     const { drift, hits, climb, pitch, pitchDrift } = driftOverRun(
-      { hull: 0, engine: 0, energy: 0 },
+      STOCK_ENGINE,
       "resolved",
       { throttle: 1, turn: 0.15, pitchStick: 0.6, boost: false },
     );
@@ -480,7 +496,7 @@ describe("flight prediction vs the server sim (FLIGHT.md §5)", () => {
     // full-frame body coupling bends a pitched turn differently (flight-frame
     // handoff) and the old corridor now clips a ring-nebula rock. The run's
     // point is prediction error, so it is placed where nothing else happens.
-    const { drift, hits, climb, pitch } = driftOverRun({ hull: 0, engine: 3, energy: 0 }, "resolved", {
+    const { drift, hits, climb, pitch } = driftOverRun("module.engine-earth-eng2", "resolved", {
       throttle: 0.8,
       turn: -0.1,
       pitchStick: -0.5,
@@ -499,7 +515,7 @@ describe("flight prediction vs the server sim (FLIGHT.md §5)", () => {
     // ±π one tick late would put the two ships on opposite sides of a loop.
     const tuning = configs.getAll<TuningConfig>("tuning")[0]!;
     expect(pitchTuningOf(tuning).maxPitchRad).toBeNull();
-    const { drift, hits, pitch, pitchDrift } = driftOverRun({ hull: 0, engine: 0, energy: 0 }, "resolved", {
+    const { drift, hits, pitch, pitchDrift } = driftOverRun(STOCK_ENGINE, "resolved", {
       throttle: 1,
       turn: 0,
       pitchStick: 1,
@@ -542,6 +558,13 @@ describe("predictedInput", () => {
     expect(predictedInput("live", { throttle: 0 }, null)).toBeNull();
     expect(predictedInput("countdown", { launchLocked: false, throttle: 1 }, held)).toBeNull();
     expect(predictedInput("ended", { launchLocked: false, throttle: 1 }, held)).toBeNull();
+  });
+
+  it("leaves the ship to the server for as long as it is held on its pad", () => {
+    expect(onPad({ launchLocked: true, throttle: 0 })).toBe(true);
+    expect(onPad({ launchLocked: true, throttle: 1 })).toBe(false);
+    expect(onPad({ launchLocked: false, throttle: 0 })).toBe(false);
+    expect(onPad({ throttle: 0 })).toBe(false);
   });
 
   it("mirrors the server's launch run, not the stick the server is ignoring", () => {

@@ -1,4 +1,4 @@
-// Phase 3b — the owned hull: slot tiles, the module sheet, skins, upgrades,
+// Phase 3b — the owned hull: slot tiles, the module sheet, skins,
 // then buying a free hull and making it main.
 import { launch, close, shot, sleep, bootToLobby, parkPointer } from "./lib.mjs";
 
@@ -178,39 +178,6 @@ await step("skins", async () => {
   // back to the first
   await skins.nth(0).click();
   await sleep(1500);
-});
-
-// --- upgrades ---
-await step("upgrades", async () => {
-  await shot(page, "hangar-upgrades-visible");
-  console.log(
-    "upgrade rows:",
-    JSON.stringify(
-      await page.evaluate(() =>
-        [...document.querySelectorAll(".hangar-upgrade-row")].map((r) => ({
-          text: r.textContent.trim(),
-          btn: r.querySelector("button")?.textContent?.trim(),
-          disabled: r.querySelector("button")?.disabled,
-          box: (() => {
-            const b = r.querySelector("button");
-            if (!b) return null;
-            const bb = b.getBoundingClientRect();
-            return [Math.round(bb.width), Math.round(bb.height)];
-          })(),
-        })),
-      ),
-    ),
-  );
-  const btn = page.locator(".hangar-upgrade-row button").first();
-  if (await btn.count()) {
-    await btn.click();
-    await sleep(1500);
-    await parkPointer(page);
-    await shot(page, "hangar-after-upgrade-purchase");
-    console.log("upgrade rows after:", await page.evaluate(() =>
-      [...document.querySelectorAll(".hangar-upgrade-row")].map((r) => r.textContent.trim()).join(" | ")));
-    console.log("error line:", await page.evaluate(() => document.querySelector(".hangar-error")?.textContent ?? null));
-  }
 });
 
 // --- buy a free hull, then set it as main ---

@@ -131,6 +131,22 @@ def arc(radius, start, end, steps, centre=(0, 0, 0), lift=0.0, plane="xz", squas
     return np.stack(flat, 1) + np.array(centre, float)
 
 
+def petals(count, rows, fill=0.92, across=2):
+    """Curved plates in a ring around z, one shape each. A row is (z, outer radius, thickness, share of its
+    slot it spans); a share near 0 closes a plate to a point."""
+    across = 1 if COARSE else across
+    half, n, out = math.pi / count * fill, across + 1, []
+    for i in range(count):
+        rings = []
+        for z, r, thick, share in rows:
+            a = 2 * math.pi * i / count + half * share * np.linspace(-1, 1, n)
+            top = np.stack([r * np.sin(a), r * np.cos(a), np.full(n, float(z))], 1)
+            under = np.stack([(r - thick) * np.sin(a), (r - thick) * np.cos(a), np.full(n, float(z))], 1)
+            rings.append(np.vstack([top, under[::-1]]))
+        out.append(loft(rings))
+    return out
+
+
 def turn(rot):
     """Degrees about x, then y, then z of the part itself."""
     x, y, z = np.radians(rot)
@@ -148,6 +164,7 @@ class Model:
         self.style, self.far = style, far
         self.group, self.pivot, self.muzzles, self.parts = "base", np.array([0.0, 0.5, 0.0]), [], []
         self.dice, self.shades = np.random.default_rng(seed), None
+        self.round = False      # built around the ship's own nozzle instead of standing on its skin
         self.turns = {}
 
     def muzzle(self, x, y, z):
@@ -255,7 +272,7 @@ class Model:
         """Darken what sits in corners. Returns one brightness per corner of every part."""
         pts = np.vstack([p[2] + (self.pivot if p[0] == "head" and not self.far else 0) for p in self.parts if not p[1].startswith("GLOW")])
         ground = np.array([[-9, 0, -9], [-9, 0, 9], [9, 0, 9], [-9, 0, -9], [9, 0, 9], [9, 0, -9]], float)
-        verts = np.vstack([pts, ground])
+        verts = pts if self.round else np.vstack([pts, ground])
         tree = BVHTree.FromPolygons([Vector(v) for v in verts], np.arange(len(verts)).reshape(-1, 3).tolist())
         i = np.arange(rays) + 0.5
         up, spin = np.sqrt(1 - i / rays), math.pi * (1 + 5 ** 0.5) * i
@@ -275,7 +292,7 @@ class Model:
             starts, hit = (key[:, :3] + d * 0.012).tolist(), tree.ray_cast
             light = np.array([sum(1 - r[3] / reach for r in (hit(o, w, reach) for w in ws) if r[0] is not None) for o, ws in zip(starts, ways.tolist())]) / rays
             tone = np.clip(1 - 1.15 * light, 0.22, 1)
-            under = np.clip(1 + key[:, 1] * 1.5, 0.35, 1)       # what is sunk into the hull
+            under = 1 if self.round else np.clip(1 + key[:, 1] * 1.5, 0.35, 1)       # what is sunk into the hull
             shades.append((tone * under)[back.reshape(-1)] * part[5])
         return shades
 

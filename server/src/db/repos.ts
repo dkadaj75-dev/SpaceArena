@@ -1,4 +1,4 @@
-import type { HardpointMap, UpgradeTrackName } from "@space-arena/shared";
+import type { HardpointMap } from "@space-arena/shared";
 import { getDb } from "./index.js";
 
 /**
@@ -30,14 +30,6 @@ export interface ProfileRow {
   level: number;
   xp: number;
   credits: number;
-}
-
-export interface ShipUpgradeRow {
-  user_id: string;
-  ship_id: string;
-  hull_lvl: number;
-  engine_lvl: number;
-  energy_lvl: number;
 }
 
 export interface OwnedModuleRow {
@@ -112,12 +104,6 @@ export interface SessionRow {
   expires_at: number;
   created_at: number;
 }
-
-const TRACK_COLUMN: Record<UpgradeTrackName, keyof ShipUpgradeRow> = {
-  hull: "hull_lvl",
-  engine: "engine_lvl",
-  energy: "energy_lvl",
-};
 
 // ---------------------------------------------------------------------------
 // users
@@ -239,38 +225,6 @@ export const profilesRepo = {
     getDb()
       .prepare("UPDATE profiles SET level = ?, xp = ?, credits = ? WHERE user_id = ?")
       .run(level, xp, credits, userId);
-  },
-};
-
-// ---------------------------------------------------------------------------
-// ship_upgrades
-// ---------------------------------------------------------------------------
-
-export const shipUpgradesRepo = {
-  byUser(userId: string): ShipUpgradeRow[] {
-    return getDb().prepare("SELECT * FROM ship_upgrades WHERE user_id = ?").all(userId) as ShipUpgradeRow[];
-  },
-  get(userId: string, shipId: string): ShipUpgradeRow | undefined {
-    return getDb()
-      .prepare("SELECT * FROM ship_upgrades WHERE user_id = ? AND ship_id = ?")
-      .get(userId, shipId) as ShipUpgradeRow | undefined;
-  },
-  /** Ensure a row exists (all levels default 0). */
-  ensure(userId: string, shipId: string): ShipUpgradeRow {
-    const existing = shipUpgradesRepo.get(userId, shipId);
-    if (existing) return existing;
-    getDb()
-      .prepare("INSERT INTO ship_upgrades (user_id, ship_id) VALUES (?, ?)")
-      .run(userId, shipId);
-    return shipUpgradesRepo.get(userId, shipId)!;
-  },
-  /** Set one track's level. Column chosen from a whitelist (never string-built). */
-  setTrackLevel(userId: string, shipId: string, track: UpgradeTrackName, level: number): void {
-    shipUpgradesRepo.ensure(userId, shipId);
-    const col = TRACK_COLUMN[track];
-    getDb()
-      .prepare(`UPDATE ship_upgrades SET ${col} = ? WHERE user_id = ? AND ship_id = ?`)
-      .run(level, userId, shipId);
   },
 };
 

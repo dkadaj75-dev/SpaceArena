@@ -1,5 +1,5 @@
 // Phase 3 — the Hangar: every hull, the slot grid, the module sheet, skins,
-// upgrades, and the buy / set-as-main control.
+// and the buy / set-as-main control.
 import { launch, close, shot, sleep, bootToLobby, parkPointer } from "./lib.mjs";
 
 const { ctx, page, logs } = await launch({ headless: process.env.SA_HEADLESS === "1" });
@@ -42,7 +42,6 @@ const outline = () =>
         w: Math.round(b.getBoundingClientRect().width),
         h: Math.round(b.getBoundingClientRect().height),
       })),
-      upgrades: [...document.querySelectorAll(".hangar-upgrade-row")].map((r) => r.textContent.trim()),
       power: txt(".hangar-power-text"),
       hint: txt(".hangar-hint"),
       error: txt(".hangar-error"),
@@ -188,24 +187,6 @@ await step("skins", async () => {
     await sleep(1600);
     await parkPointer(page);
     await shot(page, `hangar-skin-${i}`);
-  }
-});
-
-// --- upgrades row ---
-await step("upgrades", async () => {
-  const up = page.locator(".hangar-upgrades");
-  if (!(await up.count())) return;
-  await up.scrollIntoViewIfNeeded();
-  await sleep(400);
-  await parkPointer(page);
-  await shot(page, "hangar-upgrades-row");
-  console.log("upgrades:", JSON.stringify(await page.evaluate(() =>
-    [...document.querySelectorAll(".hangar-upgrade-row")].map((r) => r.textContent.trim()))));
-  const btn = page.locator(".hangar-upgrade-row .hangar-btn").first();
-  if (await btn.count()) {
-    await btn.hover();
-    await sleep(300);
-    await shot(page, "hangar-upgrade-btn-hover");
   }
 });
 

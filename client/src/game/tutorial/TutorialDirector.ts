@@ -1,6 +1,7 @@
 import {
   angleDelta,
   createLogger,
+  isFilmed,
   isMission,
   type ConfigService,
   type EntityId,
@@ -124,10 +125,20 @@ export class TutorialDirector {
     return this.finished;
   }
 
-  /** Start at step 0. Safe to call once; later calls are ignored. */
-  begin(): void {
+  /** Start, at step 0 unless told to `skipOpening`. Safe to call once; later calls are ignored. */
+  begin(skipOpening = false): void {
     if (this.index >= 0 || this.finished) return;
-    this.enter(0);
+    this.enter(skipOpening ? this.afterOpening : 0);
+  }
+
+  /** The first step that takes place where the player does. */
+  private get afterOpening(): number {
+    return Math.max(0, this.steps.findIndex((step) => !step.orbit));
+  }
+
+  /** The opening cannot be shown: begin with what comes after it. */
+  dropOpening(): void {
+    if (!this.finished && this.currentStep?.orbit) this.enter(this.afterOpening);
   }
 
   /**
@@ -160,9 +171,9 @@ export class TutorialDirector {
     if (this.finished || this.index < 0) return;
     const step = this.currentStep;
     // A shot must not play itself out behind the loading screen.
-    if (!step || (step.shot && this.unstaged)) return;
+    if (!step || (isFilmed(step) && this.unstaged)) return;
     this.signals.elapsedSec += dtMs / 1000;
-    if (this.session && !step.shot) this.flightSec += dtMs / 1000;
+    if (this.session && !isFilmed(step)) this.flightSec += dtMs / 1000;
 
     if (this.session && cur && prev) this.sampleShip(cur, prev);
     this.scuttle(dtMs);
@@ -301,10 +312,10 @@ export class TutorialDirector {
 
   /** Cut from a camera shot to the next step that is not one. */
   skipShot(): void {
-    if (this.finished || !this.currentStep?.shot) return;
+    if (this.finished || !this.currentStep || !isFilmed(this.currentStep)) return;
     for (let i = this.index + 1; i < this.steps.length; i++) {
       const step = this.steps[i]!;
-      if (!step.shot) {
+      if (!isFilmed(step)) {
         this.enter(i);
         return;
       }
@@ -364,7 +375,7 @@ export class TutorialDirector {
       stepId: step.id,
       index: index + 1,
       total: this.steps.length,
-      instructor: this.config.instructor,
+      instructor: step.speaker ?? this.config.instructor,
       title: step.title,
       text: step.text,
       hint: step.hint,
@@ -372,7 +383,7 @@ export class TutorialDirector {
       highlight: step.highlight,
       stage: step.stage,
       confirmable: needsAcknowledgement(step.condition),
-      cinematic: step.shot !== undefined,
+      cinematic: isFilmed(step) || step.away === true,
     };
   }
 

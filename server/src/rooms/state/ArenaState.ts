@@ -134,7 +134,7 @@ export class PlayerState extends Schema {
   @type("int16") vz = 0;
 
   @type("float32") hull = 0;
-  /** Resolved max hull (ship class + upgrades + module passives) — for HUD bars. */
+  /** Resolved max hull (ship class + module passives) — for HUD bars. */
   @type("float32") hullMax = 0;
   /**
    * Sum of active shield-module reserves — the hull's shield arc. The ship-wide

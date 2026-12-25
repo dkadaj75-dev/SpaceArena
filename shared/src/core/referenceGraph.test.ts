@@ -18,14 +18,6 @@ import { ConfigService, type ConfigError } from "./ConfigService.js";
 // A tiny but complete in-memory content pack exercising every reference edge
 // --------------------------------------------------------------------------
 
-const upgradeOf = (id: string, track: string) => ({
-  id,
-  type: "upgrade",
-  version: 1,
-  track,
-  levels: [{ level: 1, price: 0 }],
-});
-
 const moduleOf = (id: string, family: string, hooks: Record<string, string[]> = {}) => ({
   id,
   type: "module",
@@ -48,9 +40,6 @@ function pack(): Record<string, Record<string, unknown>> {
       version: 1,
       files: [
         "fx.json",
-        "u-hull.json",
-        "u-engine.json",
-        "u-energy.json",
         "m-laser.json",
         "m-shield.json",
         "ship.json",
@@ -82,9 +71,6 @@ function pack(): Record<string, Record<string, unknown>> {
       },
       params: ["emitRate"],
     },
-    "u-hull.json": upgradeOf("upgrade.hull", "hull"),
-    "u-engine.json": upgradeOf("upgrade.engine", "engine"),
-    "u-energy.json": upgradeOf("upgrade.energy", "energy"),
     "m-laser.json": moduleOf("module.laserx", "laser", {
       onFire: ["action.sound"],
     }),
@@ -101,11 +87,6 @@ function pack(): Record<string, Record<string, unknown>> {
         hull: { base: 80, resists: { kinetic: 0.1, energy: 0 } },
         engine: { nominalSpeed: 34, accel: 22, turnRate: 3 },
         sensors: { lockRange: 60, lockTimeSec: 1.5, coneDeg: 70 },
-      },
-      upgradeTracks: {
-        hull: "upgrade.hull",
-        engine: "upgrade.engine",
-        energy: "upgrade.energy",
       },
       sockets: [
         { id: "hp0", kind: "hardpoint", transform: { pos: [0, 0, 1] }, accepts: ["laser"] },
@@ -229,17 +210,11 @@ describe("reference resolution — the reference-clean baseline", () => {
     const result = await svc.load("manifest.json");
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.counts).toMatchObject({ ship: 1, module: 2, upgrade: 3, arena: 1, gamemode: 1 });
+    expect(result.counts).toMatchObject({ ship: 1, module: 2, arena: 1, gamemode: 1 });
   });
 });
 
 describe("reference resolution — ship edges", () => {
-  it("flags a dangling upgrade track", async () => {
-    await expectDangling("upgradeTracks.energy", "upgrade.ghost", (f) => {
-      (f["ship.json"]!["upgradeTracks"] as Record<string, string>)["energy"] = "upgrade.ghost";
-    });
-  });
-
   it("flags a dangling defaultFitting entry at its index", async () => {
     await expectDangling("defaultFitting[1]", "module.ghost", (f) => {
       f["ship.json"]!["defaultFitting"] = ["module.laserx", "module.ghost"];
@@ -381,7 +356,7 @@ describe("reference resolution — replace() re-checks the outgoing edges", () =
 // --------------------------------------------------------------------------
 // Type-checked references: an id that EXISTS but is the wrong kind of config
 // must be a load/replace error, not a silent runtime `undefined` (e.g.
-// resolveShipStats doing get("upgrade", "module.laser-mk1")).
+// the ship reading an action as the module in its first mount).
 // --------------------------------------------------------------------------
 
 /** Assert the load failed with exactly one type-mismatch error at `path`. */
@@ -400,15 +375,9 @@ async function expectTypeMismatch(
 }
 
 describe("reference resolution — wrong-type references are load errors", () => {
-  it("flags a ship upgrade track pointing at a module", async () => {
-    await expectTypeMismatch("upgradeTracks.hull", "module.laserx", "module", "upgrade", (f) => {
-      (f["ship.json"]!["upgradeTracks"] as Record<string, string>)["hull"] = "module.laserx";
-    });
-  });
-
-  it("flags a defaultFitting entry pointing at an upgrade", async () => {
-    await expectTypeMismatch("defaultFitting[0]", "upgrade.hull", "upgrade", "module", (f) => {
-      f["ship.json"]!["defaultFitting"] = ["upgrade.hull"];
+  it("flags a defaultFitting entry pointing at an action", async () => {
+    await expectTypeMismatch("defaultFitting[0]", "action.sound", "action", "module", (f) => {
+      f["ship.json"]!["defaultFitting"] = ["action.sound"];
     });
   });
 

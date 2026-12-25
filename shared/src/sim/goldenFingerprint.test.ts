@@ -380,7 +380,7 @@ describe("golden sim fingerprint", () => {
   it("pins the scripted asteroid-field vector", () => {
     const fp = scriptedVector(20 * SIM_TICK_RATE); // 20 s of sim, as always
     expect(fp).toEqual({
-      structure: "3d46e435",
+      structure: "6acbcac8",
       numeric: "707686c6",
       events: 384,
       ticks: 20 * SIM_TICK_RATE,
@@ -420,12 +420,18 @@ describe("golden sim fingerprint", () => {
   // 2026-08-20: re-recorded for the heat deletion — see the note on the
   // scripted vector above. The event count is unchanged at 300; only the
   // digests move.
+  //
+  // 2026-12-25: `structure` alone re-recorded, in both vectors: `projectileFired`
+  // now names the mount that fired (`hardpointIndex`). Same events, same numbers.
+  //
+  // Same day: re-recorded for the kill cam. The CTF respawn delay went from 4 to
+  // 5 s, so a shot-down bot is back a second later: 415 → 393 events.
   it("pins the ten-bot lunar-rift vector", () => {
     const fp = botVector(30 * SIM_TICK_RATE); // 30 s of sim, as always
     expect(fp).toEqual({
-      structure: "aa3c9f3a",
-      numeric: "f9ef8e44",
-      events: 415,
+      structure: "5b330fd4",
+      numeric: "95504528",
+      events: 393,
       ticks: 30 * SIM_TICK_RATE,
     });
   }, 120_000);

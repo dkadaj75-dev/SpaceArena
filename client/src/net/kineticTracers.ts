@@ -59,7 +59,7 @@ export class KineticTracerField {
    * Register one fired round. `dir` need not be normalized; a degenerate
    * direction (shooter and target interpolated onto the same point) drops the
    * round rather than dividing by zero — one invisible tracer out of a clip is
-   * better than a NaN position reaching the renderer.
+   * better than a NaN position reaching the renderer. Returns its id, or null.
    */
   spawn(
     shooterId: number,
@@ -67,11 +67,12 @@ export class KineticTracerField {
     origin: { x: number; y: number; z: number },
     dir: { x: number; y: number; z: number },
     ballistics: KineticTracerBallistics,
-  ): void {
+  ): number | null {
     const len = Math.hypot(dir.x, dir.y, dir.z);
-    if (!(len > 1e-6) || !(ballistics.speed > 0) || !(ballistics.ttlSec > 0)) return;
+    if (!(len > 1e-6) || !(ballistics.speed > 0) || !(ballistics.ttlSec > 0)) return null;
+    const id = this.nextId--;
     this.tracers.push({
-      id: this.nextId--,
+      id,
       shooterId,
       bornMs: nowMs,
       ttlMs: ballistics.ttlSec * 1000,
@@ -79,6 +80,7 @@ export class KineticTracerField {
       dir: { x: dir.x / len, y: dir.y / len, z: dir.z / len },
       speed: ballistics.speed,
     });
+    return id;
   }
 
   /**

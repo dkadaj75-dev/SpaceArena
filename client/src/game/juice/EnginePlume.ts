@@ -10,7 +10,7 @@ import {
   type Scene,
   type TransformNode,
 } from "@babylonjs/core";
-import type { Exhaust, ExhaustPreset } from "@space-arena/shared";
+import type { Exhaust, ExhaustPreset, ModuleConfig } from "@space-arena/shared";
 
 /**
  * The engine flame that ships with the artifact hulls ("AuroraPlume"), ported
@@ -205,8 +205,14 @@ interface Nozzle {
   uniforms: { width: number; length: number; shock: number; flow: number; brightness: number; steps: number };
 }
 
+/** What the fitted engine makes of the hull's flame, each against 1. */
+export type EngineFlame = NonNullable<NonNullable<ModuleConfig["render"]>["flame"]>;
+const AS_DRAWN: EngineFlame = { length: 1, brightness: 1, shock: 1 };
+
 /** Every engine flame on one ship. */
 export class EnginePlumes {
+  /** Set when an engine is fitted. */
+  flame: EngineFlame | undefined;
   private readonly nozzles: Nozzle[] = [];
   private throttle = 0;
   private boost = 0;
@@ -257,6 +263,7 @@ export class EnginePlumes {
     this.time += dt;
     const lit = visible && this.throttle > MIN_THROTTLE;
     const out = plumeOutput(this.throttle, this.boost);
+    const engine = this.flame ?? AS_DRAWN;
     const camera = this.scene.activeCamera;
     for (const nozzle of this.nozzles) {
       nozzle.mesh.setEnabled(lit);
@@ -264,9 +271,9 @@ export class EnginePlumes {
       const t = this.time + nozzle.phase;
       const flicker = 1 + FLICKER * (Math.sin(t * 61) * 0.5 + Math.sin(t * 37.3 + 1.7) * 0.3 + Math.sin(t * 97.1) * 0.2);
       const u = nozzle.uniforms;
-      u.length = nozzle.fullLength * out.length * (1 + (flicker - 1) * 0.6);
-      u.brightness = out.brightness * flicker;
-      u.shock = nozzle.look.shock * out.shock;
+      u.length = nozzle.fullLength * engine.length * out.length * (1 + (flicker - 1) * 0.6);
+      u.brightness = out.brightness * engine.brightness * flicker;
+      u.shock = nozzle.look.shock * engine.shock * out.shock;
       u.flow = (u.flow + dt * FLOW_RADII_PER_SECOND * (0.35 + 0.65 * this.throttle + 0.6 * this.boost)) % 4096;
       nozzle.mesh.scaling.set(u.width, u.width, u.length);
       if (!camera) continue;

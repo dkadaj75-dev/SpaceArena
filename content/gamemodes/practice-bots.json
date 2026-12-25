@@ -14,10 +14,47 @@
     "type": "fragLimit",
     "count": 10
   },
+  "carriers": {
+    "props": [
+      "prop.carrier-blue",
+      "prop.carrier-red"
+    ],
+    "orbitRadius": 90,
+    "y": -5,
+    "lapSec": 240,
+    "startAngle": 1.9,
+    "pads": [
+      {
+        "x": 0,
+        "y": 2.8,
+        "z": 0
+      },
+      {
+        "x": -13,
+        "y": 2.8,
+        "z": 0
+      },
+      {
+        "x": 13,
+        "y": 2.8,
+        "z": 0
+      },
+      {
+        "x": -26,
+        "y": 2.8,
+        "z": 0
+      },
+      {
+        "x": 26,
+        "y": 2.8,
+        "z": 0
+      }
+    ]
+  },
   "eliminationEndsMatch": false,
   "respawn": {
     "enabled": true,
-    "delay": 3
+    "delay": 4
   },
   "boundaryRule": {
     "type": "damageAndBounce",

@@ -127,6 +127,8 @@ export class TacticalCamera {
   private readonly cinematicTarget = new Vector3();
   /** A cinematic is level in WORLD space — it is not riding the ship's roll. */
   private readonly cinematicUp = new Vector3(0, 1, 0);
+  /** The way back from a shot, see {@link glideBack}. */
+  private glide: { eye: Vector3; target: Vector3; fov: number; sec: number; length: number } | null = null;
   private chase: ChaseSettings = DEFAULT_CHASE_SETTINGS;
   /** Player-local multiplier over the content-authored chase radius. */
   private chaseDistanceScale = 1;
@@ -504,6 +506,7 @@ export class TacticalCamera {
       this.applyLimits(this.configService.get<CameraConfig>("camera", CAMERA_CONFIG_ID));
       return;
     }
+    this.glide = null;
     this.cinematicEye.set(eye.x, eye.y, eye.z);
     if (target) this.cinematicTarget.set(target.x, target.y, target.z);
     if (fov !== undefined || this.cinematicActive) this.camera.fov = fov ?? this.cinematicFov;
@@ -519,6 +522,38 @@ export class TacticalCamera {
     this.camera.lowerRadiusLimit = 0.1;
     this.camera.upperRadiusLimit = CINEMATIC_RADIUS_LIMIT;
     this.camera.fov = fov ?? this.cinematicFov;
+  }
+
+  /** End a shot without a cut: over `sec` seconds its last picture flows into the rig's own. */
+  glideBack(sec: number): void {
+    if (!this.cinematicActive) return;
+    const glide = { eye: this.cinematicEye.clone(), target: this.cinematicTarget.clone(), fov: this.camera.fov, sec: 0, length: sec };
+    this.setCinematicShot(null);
+    this.glide = glide;
+  }
+
+  /** On the way back: part of the last shot is still in the picture the rig has just made. */
+  private updateGlide(dt: number): void {
+    const { glide, camera } = this;
+    if (!glide) return;
+    glide.sec += dt;
+    const t = Math.min(1, glide.sec / glide.length);
+    if (t >= 1) {
+      this.glide = null;
+      if (this.chaseMode) this.applyChaseLimits();
+      return;
+    }
+    const k = t * t * (3 - 2 * t);
+    const fov = this.chaseMode ? (this.chase.fov ?? this.defaultFov) : this.defaultFov;
+    camera.fov = glide.fov + (fov - glide.fov) * k;
+    camera.lowerRadiusLimit = 0.1;
+    camera.upperRadiusLimit = CINEMATIC_RADIUS_LIMIT;
+    // The rig poses the camera by its angles; have it work out where that is.
+    camera.getViewMatrix(true);
+    const eye = Vector3.Lerp(glide.eye, camera.position, k);
+    Vector3.LerpToRef(glide.target, camera.target, k, camera.target);
+    camera.position.copyFrom(eye);
+    camera.rebuildAnglesAndRadius();
   }
 
   private get cinematicFov(): number {
@@ -959,6 +994,7 @@ export class TacticalCamera {
       this.camera.target.x += this.shakeOffset.x;
       this.camera.target.z += this.shakeOffset.z;
     }
+    this.updateGlide(dt);
   }
 
   dispose(): void {

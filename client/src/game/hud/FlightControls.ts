@@ -701,9 +701,7 @@ export class FlightControls {
    * sensor cone widens the drawn zone with no HUD change at all.
    *
    * Cached against ship id + module count: a fitting is fixed for a match, and
-   * the count is what changes on a respawn into a different hull. DB upgrade
-   * levels are deliberately not applied here — the client does not know them
-   * offline, and the reticle is a zone hint, not a firing solution.
+   * the count is what changes on a respawn into a different hull.
    */
   private resolveCone(ship: ShipSnapshot): number {
     const shipId = this.session.shipConfigIdFor(this.playerId);

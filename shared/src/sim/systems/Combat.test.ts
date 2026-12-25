@@ -7,6 +7,7 @@ import { hasLineOfSight } from "../los.js";
 import { spawnAsteroid, spawnProjectile, spawnShipFromConfig } from "../spawn.js";
 import { INTERCEPTOR_FITTING, INTERCEPTOR_FITTING_SHIELD, ROCK_LARGE, ROCK_SMALL, clearCombatProfiles, loadTestConfigs, makeWorld, rebuildSpatial, rockScaleFor, warmLock } from "../testutil.js";
 import { damageTypeProfileOf } from "../tuningDefaults.js";
+import type { SimEvent } from "../events.js";
 import type { World } from "../World.js";
 import { combatSystem, latchFireState } from "./CombatSystem.js";
 import { energySystem } from "./EnergySystem.js";
@@ -389,6 +390,18 @@ describe("CombatSystem — per-weapon triggers", () => {
     expect(firedModules(b.world).sort()).toEqual(["module.laser-mk1", "module.missile-mk1"]);
   });
 
+  it("fires every gun of a three-gun ship, and says which mount each shot left", () => {
+    const world = makeWorld(configs);
+    const guns = ["module.kinetic-mk1", "module.kinetic-mk1", "module.laser-mk1"];
+    const shooter = spawnShipFromConfig(world, configs, "ship.brawler", guns, 0, { x: 0, z: 0 }, 0);
+    world.flightStates.set(shooter, { throttle: 0, turn: 0, pitchStick: 0, boost: false, fire: false, firePrev: false, triggers: 0b111 });
+    rebuildSpatial(world);
+    combatSystem(world, DT);
+    // The two autocannons share an id and a tick: only the mount tells them apart.
+    expect(world.events.filter((e) => e.type === "projectileFired").map((e) => [e.hardpointIndex, e.moduleId]))
+      .toEqual(guns.map((id, i) => [i, id]));
+  });
+
   it("fires nothing at all with no bit held and no ship-wide trigger", () => {
     const { world } = armedPair();
     combatSystem(world, DT);
@@ -761,12 +774,12 @@ describe("CombatSystem continuous channel", () => {
     expect(world.modules.get(shooter)!.modules[BEAM]!.channel).toBe(null);
   });
 
-  it("on lock loss falls back to the straight nose channel — off the nose line it stops", () => {
+  it("on lock loss falls back to the straight nose channel — off the nose line it hurts nobody", () => {
     const { world, shooter, target } = channelDuel();
     for (let i = 0; i < 10; i++) channelTick(world);
 
     // Lock breaks AND the target slides off the nose line: nothing on the ray,
-    // so the channel stops that tick.
+    // so the damage stops that tick, while the beam itself keeps burning.
     world.targets.get(shooter)!.locked = false;
     world.transforms.get(target)!.pos.z += 30;
     rebuildSpatial(world);
@@ -774,7 +787,7 @@ describe("CombatSystem continuous channel", () => {
     channelTick(world);
 
     expect(world.shipCores.get(target)!.hull).toBe(atLockLoss);
-    expect(world.modules.get(shooter)!.modules[BEAM]!.channeling).toBe(false);
+    expect(world.modules.get(shooter)!.modules[BEAM]).toMatchObject({ channeling: true, channel: null });
   });
 
   it("without a lock the channel chews whatever enemy the nose crosses (straight fire)", () => {
@@ -803,7 +816,25 @@ describe("CombatSystem continuous channel", () => {
 
     expect(world.shipCores.get(target)!.hull).toBe(shipBefore);
     expect(world.asteroids.get(rock)!.hp).toBe(rockBefore);
-    expect(world.modules.get(shooter)!.modules[BEAM]!.channeling).toBe(false);
+    expect(world.modules.get(shooter)!.modules[BEAM]!.channel).toBe(null);
+  });
+
+  it("burns into empty space like any other gun, and announces that once", () => {
+    const { world, shooter, target } = channelDuel();
+    world.targets.get(shooter)!.locked = false;
+    world.transforms.get(target)!.pos.z += 30;
+    rebuildSpatial(world);
+    const beam = world.modules.get(shooter)!.modules[BEAM]!;
+    for (let i = 0; i < 30; i++) channelTick(world);
+    expect(beam.channeling).toBe(true);
+    const fired = (): SimEvent[] => world.events.filter((e) => e.type === "projectileFired");
+    expect(fired()).toMatchObject([{ kind: "beam", hardpointIndex: BEAM, targetId: null }]);
+
+    // The nose finds somebody: that is a second beat, on them.
+    world.transforms.get(target)!.pos.z -= 30;
+    rebuildSpatial(world);
+    for (let i = 0; i < 30; i++) channelTick(world);
+    expect(fired().slice(1)).toMatchObject([{ targetId: target }]);
   });
 
   it("stops when the module leaves the active state", () => {

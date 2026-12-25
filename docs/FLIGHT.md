@@ -140,7 +140,7 @@ New ship stat block `core.sensors` (schema + all ship JSONs + resolveStats):
 
 - resolveStats: add `sensors.lockRange`, `sensors.lockTimeSec`, `sensors.coneDeg` to
   STAT_PATHS **and** the base bag **and** the ShipCore mapping (all three or statOps
-  silently no-op). Modules/upgrades can then modify lock stats with zero extra code
+  silently no-op). Modules can then modify lock stats with zero extra code
   ("lock distance depends on ship and modules" falls out of the resolver).
 - Lock zone is a **heading-relative world-space cone**: candidate enemies with
   `dist <= lockRange` and `|angleDelta(heading, bearingTo(target))| <= coneDeg/2`.
@@ -297,7 +297,7 @@ never shed by the power rail; a deployable that the rail cannot feed is refused.
   `throttle` (u8) — server writeState + client decode.
 - Prediction (NetGameSession): replace seekStep call + hardcoded arrivalStop=1.5
   with flightStep, and use **resolved** stats (client runs resolveShipStats with
-  its known fitting/upgrades — Hangar already does this) instead of base
+  its known fitting — Hangar already does this) instead of base
   cfg.core.engine. Under continuous flight a base-stats error is persistent, not
   transient.
 

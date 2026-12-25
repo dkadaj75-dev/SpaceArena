@@ -14,6 +14,7 @@ import {
 } from "@babylonjs/core";
 import {
   hardpointsOf,
+  isEngineBay,
   moduleModelPath,
   type ConfigService,
   type ModuleConfig,
@@ -28,7 +29,6 @@ import { pinInstanceLod0 } from "../../core/modelLod.js";
 import type { ModelLoadQueue } from "../../core/modelLoadQueue.js";
 import { cosmeticById } from "../cosmetics.js";
 import { frameShip, type CoveredEdges, type SeenPoint, type ViewportRect } from "../hangarLayout.js";
-import { classifySwipe, type SwipePoint } from "../hangarSwipe.js";
 import { juiceSettingsOf } from "../juice/juiceSettings.js";
 import { hangLandingGear, loadLandingGear } from "../landingGear.js";
 import { ShipPaintBank } from "../shipPaint.js";
@@ -43,6 +43,11 @@ const STAGE_POS = new Vector3(0, 5, 300);
 const THEME_ID = "theme.default";
 /** The whole ship is never shown from nearer than this, in ship radii: turned side on, a long one still has to fit. */
 const OVERVIEW_NEAREST_RADII = 1.6;
+/** How far back the camera stands from an engine, for each unit its nozzles spread, and how near at the least. */
+const ENGINE_DISTANCE = 3.7;
+const ENGINE_NEAREST = 1.6;
+/** While the camera is at the engine it runs at this throttle, so its flame can be judged too. */
+const ENGINE_TEST_THROTTLE = 0.3;
 /** How close the camera comes to one hardpoint, for a mount of scale 1, and how far it looks past it towards the hull. */
 const CLOSE_UP_DISTANCE = 2.1;
 const CLOSE_UP_LEAN = 0.25;
@@ -106,8 +111,6 @@ export class HangarStage {
   onLoading: (loading: boolean) => void = () => undefined;
   /** A tap on the ship's window that was not a drag, in pixels from its top left. */
   onTap: (x: number, y: number) => void = () => undefined;
-  /** A flick across the ship's window: 1 for the next ship, -1 for the previous one. */
-  onSwipe: (direction: -1 | 1) => void = () => undefined;
 
   private readonly root: TransformNode;
   /** Carries the ship, so a swap can slide it without moving the bay. */
@@ -148,11 +151,13 @@ export class HangarStage {
   private idle: ModuleSnapshot[] = [];
   private readonly idleNow = parkedShip();
   private readonly idleBefore = parkedShip();
+  private readonly testFire = parkedShip();
   private clock = 0;
   private frameObserver: Observer<Scene> | null = null;
   private drawnObserver: Observer<Scene> | null = null;
   private pointerObserver: Observer<PointerInfo> | null = null;
-  private pressed: SwipePoint | null = null;
+  /** Where and when the finger went down, while it can still turn out to be a tap. */
+  private pressed: { x: number; y: number; t: number } | null = null;
 
   constructor(
     private readonly scene: Scene,
@@ -222,18 +227,16 @@ export class HangarStage {
     });
   }
 
-  /** Dragging turns the ship. A press that stays where it is counts as a tap, and a quick flick as a swipe. */
+  /** Dragging turns the ship. A press that stays where it is counts as a tap. */
   private onPointer(info: PointerInfo): void {
     if (info.type !== PointerEventTypes.POINTERDOWN && info.type !== PointerEventTypes.POINTERUP) return;
     const { clientX: x, clientY: y, isPrimary } = info.event as PointerEvent;
-    const now: SwipePoint = { x, y, t: performance.now() };
+    const t = performance.now();
     const from = this.pressed;
-    // A second finger is a pinch: neither of the two is a tap or a swipe any more.
-    this.pressed = info.type === PointerEventTypes.POINTERDOWN && isPrimary !== false ? now : null;
+    // A second finger is a pinch: neither of the two is a tap any more.
+    this.pressed = info.type === PointerEventTypes.POINTERDOWN && isPrimary !== false ? { x, y, t } : null;
     if (info.type === PointerEventTypes.POINTERDOWN || !from) return;
-    if (Math.hypot(x - from.x, y - from.y) < TAP_SLACK_PX && now.t - from.t < TAP_MS) this.onTap(x, y);
-    const swipe = classifySwipe(from, now);
-    if (swipe !== 0) this.onSwipe(swipe);
+    if (Math.hypot(x - from.x, y - from.y) < TAP_SLACK_PX && t - from.t < TAP_MS) this.onTap(x, y);
   }
 
   close(): void {
@@ -391,7 +394,7 @@ export class HangarStage {
     this.idle = parkedModules(moduleIds);
 
     const socket = hardpointsOf(staged.ship)[index];
-    if (socket?.kind !== "hardpoint") return;
+    if (!socket || !this.shows(index)) return;
     const token = (this.fitTokens.get(index) ?? 0) + 1;
     this.fitTokens.set(index, token);
     // The old module stays on until the new one can take its place.
@@ -407,7 +410,9 @@ export class HangarStage {
     const node = this.rig?.hardpointNode(index);
     if (!node) return;
     const rest = this.installs.get(index)?.rest ?? node.position.clone();
-    const up = Vector3.TransformNormal(Vector3.Up(), node.computeWorldMatrix(true)).normalize();
+    // An engine slides on from behind.
+    const from = this.isEngine(index) ? Vector3.Backward() : Vector3.Up();
+    const up = Vector3.TransformNormal(from, node.computeWorldMatrix(true)).normalize();
     this.installs.set(index, { t: 0, rest, up });
   }
 
@@ -498,12 +503,24 @@ export class HangarStage {
     );
   }
 
-  /** Which hardpoint the camera is at, or null while it shows the whole ship. */
+  private isEngine(index: number | null): boolean {
+    const ship = this.staged?.ship;
+    const socket = ship && index !== null ? hardpointsOf(ship)[index] : undefined;
+    return !!ship && !!socket && isEngineBay(ship, socket);
+  }
+
+  /** Whether what is in a slot can be seen on the ship: the mounts on its hull, and its engine. */
+  shows(index: number): boolean {
+    const ship = this.staged?.ship;
+    return !!ship && (hardpointsOf(ship)[index]?.kind === "hardpoint" || this.isEngine(index));
+  }
+
+  /** Which slot the camera is at, or null while it shows the whole ship. */
   get closeUp(): number | null {
     return this.closeUpIndex;
   }
 
-  /** Move in on one hardpoint, or back out to the whole ship. */
+  /** Move in on one hardpoint or on the engine, or back out to the whole ship. */
   lookAt(index: number | null): void {
     const node = index === null ? null : this.rig?.hardpointNode(index);
     this.closeUpIndex = node ? index : null;
@@ -516,6 +533,15 @@ export class HangarStage {
     this.limitZoom();
     const world = node.computeWorldMatrix(true);
     const at = world.getTranslation();
+    if (this.isEngine(index)) {
+      const { nozzles } = this.staged!.ship.render.exhaust!;
+      const spread = Math.max(...nozzles.map(({ pos, radius }) =>
+        Math.hypot(pos[0] - node.position.x, pos[1] - node.position.y, pos[2] - node.position.z) + radius * 1.6));
+      this.focusGoal.copyFrom(at);
+      const from = new Vector3(0.95, 0.42, -0.85).normalize();
+      this.move = { radius: Math.max(ENGINE_NEAREST, spread * ENGINE_DISTANCE), alpha: Math.atan2(from.z, from.x), beta: Math.acos(from.y) };
+      return;
+    }
     // A little towards the middle of the ship, so the module is seen ON something.
     this.focusGoal.copyFrom(this.shipCentre).subtractInPlace(at);
     this.focusGoal.normalize().scaleInPlace(CLOSE_UP_LEAN).addInPlace(at);
@@ -646,7 +672,8 @@ export class HangarStage {
     this.idleBefore.modules = this.idle;
     this.rig.updateModules(this.idle, null, dtMs);
     this.rig.updateEmitters(this.idleNow, this.idleBefore, performance.now());
-    this.rig.updatePlumes(this.idleNow, this.idleBefore, dtMs);
+    this.testFire.throttle = this.closeUpIndex !== null && this.isEngine(this.closeUpIndex) && this.staged?.moduleIds[this.closeUpIndex] ? ENGINE_TEST_THROTTLE : 0;
+    this.rig.updatePlumes(this.testFire, undefined, dtMs);
   }
 }
 

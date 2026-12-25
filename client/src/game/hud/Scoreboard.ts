@@ -1,7 +1,7 @@
 import type { EntityId, MatchStatLine, Snapshot } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
 import { HUD_CONTROL_ATTR } from "../inputGuards.js";
-import { compareMatchStats, teamPerspective, viewerTeam } from "./matchPresentation.js";
+import { compareMatchStats, teamPerspective } from "./matchPresentation.js";
 import { bindTap } from "./tapControl.js";
 
 interface Row { tr: HTMLTableRowElement; cells: HTMLTableCellElement[]; signature: string }
@@ -61,7 +61,7 @@ export class Scoreboard {
   }
 
   update(snapshot: Snapshot): void {
-    const ownTeam = viewerTeam(snapshot, this.session.playerId);
+    const ownTeam = this.session.playerTeam;
     for (const ship of snapshot.ships) this.ensureRow(ship.id, ship.team, ownTeam);
     for (const [team, body] of this.bodies) {
       const table = body.parentElement!;

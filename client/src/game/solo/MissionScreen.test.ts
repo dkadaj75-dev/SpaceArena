@@ -27,6 +27,18 @@ describe("MissionScreen", () => {
     expect(document.body.classList.contains("sa-cinema")).toBe(false);
   });
 
+  it("says the next line, and sets facts beside the picture until the shot is over", () => {
+    const { screen } = mount();
+    screen.showShot("", "", "One.");
+    screen.showCards([{ atSec: 2, title: "Mars", lines: ["First city 2068", "11 million people"] }]);
+    screen.say("Two.");
+    expect($(".sa-mission-line").textContent).toBe("Two.");
+    expect($(".sa-mission-fact").textContent).toBe("MarsFirst city 206811 million people");
+    expect($<HTMLElement>(".sa-mission-fact").style.animationDelay).toBe("2s");
+    screen.showShot("", "", "Three.");
+    expect(document.querySelector(".sa-mission-fact")).toBeNull();
+  });
+
   it("counts what is left and who is still out there", () => {
     const { screen } = mount();
     screen.updateGauge(0.501, 2, 16);

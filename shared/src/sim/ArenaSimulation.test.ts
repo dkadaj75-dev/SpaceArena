@@ -592,7 +592,7 @@ describe("Snapshots", () => {
 
   it("carries y and pitch for ships, and y for asteroids and projectiles", () => {
     const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.duel-1v1");
-    const flyer = sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 0, { x: 0, y: 12, z: 0 }, 0, undefined, 0.3);
+    const flyer = sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 0, { x: 0, y: 12, z: 0 }, 0, 0.3);
 
     let snap = sim.snapshot();
     const ship = snap.ships.find((s) => s.id === flyer)!;
@@ -702,9 +702,10 @@ describe("Scripted 60s engagement (regression anchor)", () => {
 });
 
 describe("Respawn, team scoreboard and the hard time cap (owner 2026-07-31)", () => {
-  // gamemode.practice-bots authors the full ruleset: fragLimit 10, a 600 s hard
-  // cap, respawn {enabled, delay 3}, eliminationEndsMatch false.
-  const GAMEMODE = "gamemode.practice-bots";
+  // gamemode.practice-bots-1v1 authors the full ruleset: fragLimit 10, a 600 s
+  // hard cap, respawn {enabled, delay 4}, eliminationEndsMatch false, and pilots
+  // start in the open. Team Deathmatch launches them (`carriers.test.ts`).
+  const GAMEMODE = "gamemode.practice-bots-1v1";
 
   function duelSim(seed = 7) {
     const sim = new ArenaSimulation(configs, "arena.ring-nebula", GAMEMODE, seed);
@@ -725,9 +726,10 @@ describe("Respawn, team scoreboard and the hard time cap (owner 2026-07-31)", ()
     applyDamageToShip(sim.world, enemy, player, 100000, "kinetic");
     tickDrained(sim);
     expect(sim.hasShip(enemy)).toBe(false);
+    expect(sim.teamOf(enemy)).toBe(1); // no ship, but still on their side
 
-    // Sit out the 3 s delay (respawn timers only advance while live).
-    for (let i = 0; i < 92 && !sim.hasShip(enemy); i++) tickDrained(sim);
+    // Sit out the delay (respawn timers only advance while live).
+    for (let i = 0; i < 122 && !sim.hasShip(enemy); i++) tickDrained(sim);
 
     expect(sim.hasShip(enemy)).toBe(true); // the same id — no rebinding anywhere
     const core = sim.world.shipCores.get(enemy)!;

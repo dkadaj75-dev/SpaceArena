@@ -129,6 +129,8 @@ export interface OrderAckMessage {
  */
 export interface FireEventMessage {
   type: "beam" | "kinetic";
+  /** Which mount of the shooter it left from. */
+  hardpointIndex: number;
   moduleId: string;
   shooterEntityId: EntityId;
   targetEntityId: EntityId | null;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { ArcRotateCamera, NullEngine, PointerEventTypes, PointerInfo, Scene, Vector3 } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConfigService, ModuleConfig, ShipConfig, UpgradeConfig } from "@space-arena/shared";
+import type { ConfigService, ModuleConfig, ShipConfig } from "@space-arena/shared";
 import { AssetRegistry } from "../../core/AssetRegistry.js";
 import type { AuthService, AuthState } from "../../core/AuthService.js";
 import type { ModelLoadQueue } from "../../core/modelLoadQueue.js";
@@ -28,6 +28,7 @@ const MODULES: ModuleConfig[] = [
   weapon("module.laser-mk2", "Pulse Laser Mk II", "laser", 250, 4),
   weapon("module.laser-burst", "Burst Emitter", "laser", 300, 3, 9),
   system("module.reactor-mk1", "Reactor Mk I", "generator"),
+  system("module.engine-mk1", "Engine Mk I", "engine"),
 ];
 
 /** In the bay by id: the brawler first, then the interceptor, which is the starter. */
@@ -43,17 +44,8 @@ const SHIPS: ShipConfig[] = [
   ], [null, null]),
 ];
 
-const UPGRADES = (["hull", "engine", "energy"] as const).map((track) => ({
-  id: `upgrade.${track}`,
-  type: "upgrade",
-  version: 1,
-  name: `${track} track`,
-  track,
-  levels: [{ level: 1, price: track === "hull" ? 0 : 100, mul: { [`${track === "energy" ? "recharge" : track}.multiplier`]: 1.1 } }],
-}) as unknown as UpgradeConfig);
-
 function configs(): ConfigService {
-  const byType: Record<string, { id: string }[]> = { ship: SHIPS, module: MODULES, upgrade: UPGRADES, cosmetic: COSMETICS };
+  const byType: Record<string, { id: string }[]> = { ship: SHIPS, module: MODULES, cosmetic: COSMETICS };
   return {
     get: (type: string, id: string) => byType[type]?.find((entry) => entry.id === id),
     getAll: (type: string) => byType[type] ?? [],
@@ -68,7 +60,7 @@ let assets: AssetRegistry;
 let camera: ArcRotateCamera;
 const mounted: Hangar[] = [];
 
-const OWNED_MODULES = ["module.laser-mk1", "module.laser-burst", "module.kinetic-mk1", "module.kinetic-mk2", "module.reactor-mk1"];
+const OWNED_MODULES = ["module.laser-mk1", "module.laser-burst", "module.kinetic-mk1", "module.kinetic-mk2", "module.reactor-mk1", "module.engine-mk1"];
 const store = (seed: ConstructorParameters<typeof FakeOwnershipStore>[0] = {}): FakeOwnershipStore =>
   new FakeOwnershipStore({ ships: ["ship.interceptor", "ship.brawler"], modules: OWNED_MODULES, ...seed });
 
@@ -335,6 +327,32 @@ describe("the marks on the ship", () => {
     expect(closeUp()).toBe(false);
     expect(cards("")).toEqual(["module.reactor-mk1"]);
   });
+
+  it("goes round to the back for the engine, which shows on the hull", async () => {
+    const plain = SHIPS[0]!;
+    const { sockets } = plain;
+    const nozzles = [{ pos: [0, 0, -1.3], radius: 0.15, length: 2 }];
+    SHIPS[0] = {
+      ...plain,
+      sockets: [...sockets, socket("in-engine", "internal", ["engine"], 0)],
+      defaultFitting: [...plain.defaultFitting, "module.engine-mk1"],
+      render: { ...plain.render, moduleStyle: "sleek", exhaust: { preset: "ion", nozzles } },
+    } as ShipConfig;
+    try {
+      await mount();
+      slot("in-engine").click();
+      expect(closeUp()).toBe(true);
+      expect(cards("")).toEqual(["module.engine-mk1"]);
+      vi.spyOn(engine, "getDeltaTime").mockReturnValue(100);
+      for (let i = 0; i < 60; i++) scene.onBeforeRenderObservable.notifyObservers(scene);
+      // Behind the nozzle, looking the way the ship is pointed.
+      expect(Math.sin(camera.alpha)).toBeLessThan(-0.5);
+      slot("in-generator").click();
+      expect(closeUp()).toBe(false);
+    } finally {
+      SHIPS[0] = plain;
+    }
+  });
 });
 
 describe("another ship", () => {
@@ -356,21 +374,17 @@ describe("another ship", () => {
     await vi.waitFor(() => expect(shipName()).toBe("INTERCEPTOR"), { timeout: 3000 });
   });
 
-  it("turns to the next ship on a flick, but not while the camera is up close", async () => {
+  it("stays on the ship while a finger drags across it: that turns the view", async () => {
     await mount();
-    const flick = (dx: number): void => {
-      const at = (type: number, x: number) =>
-        scene.onPointerObservable.notifyObservers(new PointerInfo(type, { clientX: x, clientY: 200, isPrimary: true } as never, null), type);
+    const at = (type: number, x: number) =>
+      scene.onPointerObservable.notifyObservers(new PointerInfo(type, { clientX: x, clientY: 200, isPrimary: true } as never, null), type);
+    for (const dx of [-150, 150]) {
       at(PointerEventTypes.POINTERDOWN, 300);
       at(PointerEventTypes.POINTERUP, 300 + dx);
-    };
-    mark("hp-nose").click();
-    flick(-150);
-    expect(arrow("next").disabled).toBe(false);
-    one(".hangar-whole").click();
-    flick(-150);
-    expect(arrow("next").disabled).toBe(true);
-    await vi.waitFor(() => expect(shipName()).toBe("BRAWLER"), { timeout: 3000 });
+      // A change of ship locks the arrows from its first frame.
+      expect(arrow("next").disabled).toBe(false);
+    }
+    expect(shipName()).toBe("INTERCEPTOR");
   });
 
   it("offers a ship that is not yours for sale, and lets you fit it once it is", async () => {
@@ -410,7 +424,7 @@ describe("another ship", () => {
   });
 });
 
-describe("paint and upgrades", () => {
+describe("paint", () => {
   it("shows this ship's paints with the one it wears, and puts on another", async () => {
     const ownership = store();
     await mount({ ownership });
@@ -422,12 +436,6 @@ describe("paint and upgrades", () => {
     all(".hangar-skin")[0]!.click();
     await vi.waitFor(() => expect(all(".hangar-skin.equipped").map((s) => s.dataset["cosmetic"])).toEqual(["cosmetic.paint-interceptor-crimson"]));
     expect(ownership.calls).toContain("selectCosmetic:ship.interceptor:cosmetic.paint-interceptor-crimson");
-  });
-
-  it("calls an upgrade that costs nothing FREE, not 0 cr", async () => {
-    await mount();
-    tab("upgrades").click();
-    expect(all(".hangar-upgrade-row .hangar-btn").map((b) => b.textContent)).toEqual(["FREE", "100 cr", "100 cr"]);
   });
 });
 
@@ -457,7 +465,7 @@ describe("loadouts", () => {
     const fetched = vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === "PUT") return Promise.resolve(answer({ error: { code: "module_locked", message: "Not your module" } }, false));
       if (url.endsWith("/api/fittings")) return Promise.resolve(answer({ fittings: [{ ship_id: "ship.interceptor", hardpointMap: { "1": "module.kinetic-mk1" } }] }));
-      return Promise.resolve(answer({ ships: [{ id: "ship.interceptor", upgrades: { hull: 0, engine: 0, energy: 0 } }] }));
+      throw new Error(`the hangar asked for ${url}`);
     });
     vi.stubGlobal("fetch", fetched);
     await mount({ state: { status: "authed", profile: { level: 9, credits: 0 } } as unknown as AuthState });
@@ -554,7 +562,6 @@ function ship(id: string, name: string, cls: string, sockets: unknown[], default
       energyStore: { multiplier: 1 },
       sensors: { lockRange: 100, lockTimeSec: 1, coneDeg: 30 },
     },
-    upgradeTracks: { hull: "upgrade.hull", engine: "upgrade.engine", energy: "upgrade.energy" },
     sockets,
     defaultFitting,
     render: { recipe: "procedural.arrowhead" },

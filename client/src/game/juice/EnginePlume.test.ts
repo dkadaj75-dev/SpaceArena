@@ -38,6 +38,13 @@ describe("engine plume", () => {
     expect(plumes.litCount).toBe(2);
     plumes.update(1, 0, 16, false);
     expect(plumes.litCount).toBe(0);
+    // A better engine burns longer.
+    const reach = (): number => { plumes.update(1, 0, 5000, true); return Math.max(...scene.meshes.map((mesh) => mesh.scaling.z)); };
+    const plain = reach();
+    plumes.flame = { length: 1.5, brightness: 1, shock: 1 };
+    const gain = reach() / plain;       // 1.5, give or take the flicker
+    expect(gain).toBeGreaterThan(1.3);
+    expect(gain).toBeLessThan(1.7);
     plumes.dispose();
     expect(scene.meshes).toHaveLength(0);
     scene.dispose();

@@ -14,7 +14,8 @@ npm run validate:content                                                        
 ```
 
 Needs Blender 5.2; the scripts use its own Python and numpy. With `sheet=`, `view=x,y,z` moves the camera,
-`far=1` shows the distant version, and `size=420x320 cols=4` lays the page out.
+`far=1` shows the distant version, and `size=420x320 cols=4` lays the page out. `cycles=1` renders the pictures on the
+processor, for a machine without a graphics card.
 
 | File | What it holds |
 | --- | --- |
@@ -38,7 +39,10 @@ Each model has a `base` that is bolted down, a `head` that turns to face its tar
 
 - A ship names its style: `render.moduleStyle`. `gunship` has none: its weapons are part of its own model.
 - A module names its files once for all ships, with the style left open: `modules/models/{style}/laser-mk1.glb`.
-- Modules that sit inside the hull have no `render` and are drawn nowhere.
+- An engine is drawn around every nozzle in the ship's `render.exhaust`, scaled to that nozzle. Its kit unit is the
+  nozzle's radius, with the exit at z 0 and the flame going to -z. `render.flame` makes the hull's own flame longer,
+  brighter, or more knotted; the colours stay the hull's, or its paint's.
+- Other modules that sit inside the hull have no `render` and are drawn nowhere.
 - An empty hardpoint shows the style's `empty.glb`, a cover plate.
 
 ## A new ship, or a new module

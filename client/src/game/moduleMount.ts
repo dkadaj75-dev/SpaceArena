@@ -5,7 +5,7 @@ import { materialNamed } from "./landingGear.js";
 
 /**
  * The 3D module on a hardpoint: a fixed base, and a head that turns to face its
- * target. Every hull has its own version of each module (`tools/module-kit`),
+ * target. An engine is all base, once around each nozzle. Every hull has its own version of each module (`tools/module-kit`),
  * cut from that hull's own texture sheet, so it wears whatever paint the ship does.
  */
 
@@ -71,7 +71,7 @@ function dressed(scene: Scene, path: string, model: ModuleModel, hull: Mesh): re
 export type HeadMotion = "aim" | "spin" | "still";
 
 export function headMotionOf(module: ModuleConfig | null | undefined): HeadMotion {
-  if (!module) return "still";
+  if (!module || module.family === "engine") return "still";
   return module.fire || module.slow ? "aim" : "spin";
 }
 

@@ -1,7 +1,7 @@
 """Aurora shipyard: bolted white armour over dark machinery. The H-7's versions are the heavier build."""
 import math
 
-from shapes import box, extrude, octagon
+from shapes import box, extrude, octagon, petals
 
 
 def quarter(poly):
@@ -290,3 +290,62 @@ def empty(m, mark):
     m.add(extrude(octagon(0.62, 0.62, 0.24), top - 0.06, top + 0.03, taper=0.94), "grey", 0.03)
     m.add(box(1.0, 0.02, 0.05), "carbon", at=(0, top + 0.035, 0), rot=(0, 45, 0), fine=True)
     m.add(box(1.0, 0.02, 0.05), "carbon", at=(0, top + 0.035, 0), rot=(0, -45, 0), fine=True)
+
+
+def engine(m, mark):
+    """What bolts around the hull's own nozzle, whose rim is 1 unit in radius at z 0 with the flame going aft.
+    A collar, then an afterburner can, then a nozzle of moving petals, then two rows of them in a thrust ring."""
+    m.group, m.round = "base", True
+    m.lathe([(1.17, 0.10), (1.27, 0.12), (1.27, 0.20), (1.23, 0.23), (1.23, 0.31), (1.27, 0.34), (1.27, 0.44), (1.17, 0.47)], "ribs", 36, "z")
+    clamps = 4 + 2 * min(mark, 2)
+    for i in range(clamps):
+        a = 360 * (i + 0.5) / clamps
+        m.add(box(0.24, 0.13, 0.46, taper=(0.8, 1), cut=0.03), "grey", 0.02, at=spoke(1.27, a, 0.28), rot=(0, 0, -a))
+        m.add(box(0.05, 0.03, 0.16), "lights", at=spoke(1.345, a, 0.24), rot=(0, 0, -a), fine=True)
+    if mark == 1:
+        m.lathe([(1.00, 0.04), (1.02, -0.10), (1.08, -0.14), (1.17, -0.12), (1.22, -0.02), (1.22, 0.10)], "heat", 36, "z")
+        return
+    # The lit gap every better engine shows between the hull's nozzle and its own.
+    ring_z(m, 1.215, 0.04, 0.035, 1.2)
+    if mark == 2:
+        m.lathe([(1.02, -0.02), (1.00, -0.62), (1.02, -0.70), (1.09, -0.71), (1.12, -0.66), (1.13, -0.58), (1.17, -0.54), (1.17, -0.44), (1.14, -0.40), (1.21, -0.10), (1.26, -0.06), (1.26, 0.01), (1.20, 0.02)], "heat", 40, "z")
+        for i in range(12):
+            a = 30 * i
+            m.add(extrude([(-0.02, 1.18), (-0.02, 1.27), (-0.12, 1.27), (-0.52, 1.17), (-0.52, 1.10)], -0.025, 0.025, "x"), "panel", 0.008, rot=(0, 0, -a), fine=True)
+        return
+    # Hull plates over the collar, with the works showing between them.
+    for shape in petals(4, [(0.52, 1.27, 0.06, 0.70), (0.40, 1.39, 0.09, 1), (0.06, 1.39, 0.09, 1), (-0.08, 1.33, 0.06, 0.9)], 0.72, 5):
+        m.add(shape, "white", 0.018, soft=50)
+    if mark == 3:
+        for shape in petals(12, [(0.02, 1.18, 0.03, 1), (-0.88, 1.08, 0.03, 1)], 1.0, 1):
+            m.add(shape, "carbon", soft=50, fine=True)
+        for shape in petals(12, [(0.04, 1.27, 0.05, 1), (-0.18, 1.28, 0.06, 1), (-0.72, 1.165, 0.05, 1), (-1.04, 1.08, 0.035, 0.84)], 0.80, 3):
+            m.add(shape, "heat", 0.010, soft=50)
+        for i in range(12):
+            a = 30 * i
+            m.add(extrude([(-0.02, 1.27), (-0.02, 1.33), (-0.40, 1.27), (-0.46, 1.19)], -0.028, 0.028, "x"), "grey", 0.008, rot=(0, 0, -a), fine=True)
+        return
+    for shape in petals(16, [(0.02, 1.19, 0.03, 1), (-0.80, 1.10, 0.03, 1)], 1.0, 1):
+        m.add(shape, "carbon", soft=50, fine=True)
+    for shape in petals(8, [(0.04, 1.29, 0.05, 1), (-0.20, 1.29, 0.06, 1), (-0.84, 1.19, 0.05, 1), (-1.10, 1.14, 0.04, 0.55), (-1.24, 1.11, 0.03, 0.06)], 0.86, 3):
+        m.add(shape, "heat", 0.010, soft=50)
+    for shape in petals(8, [(-0.30, 1.13, 0.04, 1), (-1.00, 1.07, 0.04, 1), (-1.40, 1.02, 0.035, 0.5), (-1.56, 0.99, 0.025, 0.06)], 0.80, 2):
+        m.add(shape, "black", 0.008, rot=(0, 0, 22.5), soft=50)
+    ring_z(m, 1.105, -0.62, 0.03, 1.4)
+    # The thrust ring: held off the petals by struts, so there is light all the way around it.
+    m.lathe([(1.30, -0.62), (1.32, -0.68), (1.38, -0.68), (1.41, -0.60), (1.41, -0.42), (1.38, -0.34), (1.32, -0.34), (1.30, -0.40), (1.30, -0.62)], "ribs", 32, "z")
+    ring_z(m, 1.30, -0.51, 0.045, 1.3)
+    for i in range(8):
+        a = 45 * i + 22.5
+        m.add(extrude([(0.10, 1.32), (0.10, 1.42), (-0.36, 1.44), (-0.62, 1.42), (-0.62, 1.36), (-0.36, 1.35)], -0.045, 0.045, "x"), "white" if i % 2 else "accent", 0.012, rot=(0, 0, -a))
+
+
+def spoke(r, a, z):
+    """A point `a` degrees around the engine's own axis, 0 on top."""
+    a = math.radians(a)
+    return (r * math.sin(a), r * math.cos(a), z)
+
+
+def ring_z(m, r, z, width, hot):
+    """A band of light around the engine's axis, brightest along its middle."""
+    m.lathe([(r, z - width), (r + 0.012, z), (r, z + width)], "GLOW_BLUE", 32, "z", fine=True, colours=[0.7, hot, 0.7])

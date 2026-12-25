@@ -15,6 +15,7 @@ import {
   evalCurve,
   evalSignal,
   hardpointsOf,
+  isEngineBay,
   moduleModelPath,
   shieldShellUp,
   type ConfigService,
@@ -33,7 +34,7 @@ import { propulsionEffectFor } from "./shipPaint.js";
 import { applyParticleParam } from "./particleParams.js";
 import { getParticleTexture } from "./particleTexture.js";
 import { getSmokeTexture, getWispTexture, SMOKE_SPRITE } from "./smokeTexture.js";
-import { EnginePlumes } from "./juice/EnginePlume.js";
+import { EnginePlumes, type EngineFlame } from "./juice/EnginePlume.js";
 import { deployProgressFor, hardpointPose } from "./juice/deployAnim.js";
 import { headMotionOf, ModuleMount } from "./moduleMount.js";
 import { DEFAULT_JUICE_SETTINGS, type JuiceSettings, type ViewRelation } from "./juice/juiceSettings.js";
@@ -77,6 +78,31 @@ export function applySocketTransform(node: TransformNode, t: SocketTransform): v
   if (t.scale) node.scaling.setAll(t.scale);
 }
 
+/** The module kit builds an engine around a nozzle of this radius. */
+const KIT_NOZZLE_RADIUS = 0.2;
+
+/**
+ * Pose `node` where a socket's module is, and return what the module stands on:
+ * the node itself, or for an engine one seat on every nozzle, with the node in
+ * the middle of them.
+ */
+export function seatModule(ship: ShipConfig, socket: FittableSocket, node: TransformNode): TransformNode[] {
+  if (!isEngineBay(ship, socket)) {
+    applySocketTransform(node, socket.transform);
+    return [node];
+  }
+  const { nozzles } = ship.render.exhaust!;
+  node.position.setAll(0);
+  for (const { pos } of nozzles) node.position.addInPlaceFromFloats(pos[0] / nozzles.length, pos[1] / nozzles.length, pos[2] / nozzles.length);
+  return nozzles.map(({ pos, radius }, i) => {
+    const seat = new TransformNode(`${node.name}.${i}`, node.getScene());
+    seat.parent = node;
+    seat.position.set(pos[0], pos[1], pos[2]).subtractInPlace(node.position);
+    seat.scaling.setAll(radius / KIT_NOZZLE_RADIUS);
+    return seat;
+  });
+}
+
 function hexToColor4(hex: string): Color4 {
   try {
     const c = Color3.FromHexString(hex);
@@ -89,8 +115,10 @@ function hexToColor4(hex: string): Color4 {
 interface HardpointAttachment {
   readonly socket: FittableSocket;
   readonly node: TransformNode;
-  /** Null when the hull wears its weapons inside, or its model is not loaded. */
-  mount: ModuleMount | null;
+  /** What the module stands on: the node, or every nozzle for an engine. */
+  readonly seats: readonly TransformNode[];
+  /** One per seat; empty when the module cannot be seen, or its model is not loaded. */
+  mounts: ModuleMount[];
 }
 
 /** Beyond this many units a remote ship's modules are one plain piece each, then not drawn at all. */
@@ -180,6 +208,7 @@ export class ShipSocketRig {
   private juice: JuiceSettings;
   private readonly shieldBubble: ShieldBubble;
   private readonly plumes: EnginePlumes | null;
+  private flame: EngineFlame | undefined;
   private nextEmitterUpdateMs = 0;
   private emittersBuilt = false;
   private effectsVisible = false;
@@ -236,13 +265,15 @@ export class ShipSocketRig {
     const engine = emittersOf(this.ship).find((s) => propulsionEffectFor(this.ship, this.cosmetic, s.id));
     const id = engine && propulsionEffectFor(this.ship, this.cosmetic, engine.id);
     const livery = id ? this.configs.get<EffectConfig>("effect", id) : undefined;
-    return new EnginePlumes(
+    const plumes = new EnginePlumes(
       this.scene,
       this.root,
       exhaust,
       this.particleQuality.budgetMultiplier,
       livery ? { core: livery.base.color1, flame: livery.base.color2 } : undefined,
     );
+    plumes.flame = this.flame;
+    return plumes;
   }
 
   /** Per-frame engine flame. Call after {@link updateEmitters}, which refreshes the culling verdict. */
@@ -266,55 +297,49 @@ export class ShipSocketRig {
     hardpointsOf(this.ship).forEach((socket, i) => {
       const node = new TransformNode(`hp.${this.ship.id}.${socket.id}`, this.scene);
       node.parent = this.root;
-      applySocketTransform(node, socket.transform);
-      this.hardpoints.push({ socket, node, mount: null });
+      this.hardpoints.push({ socket, node, seats: seatModule(this.ship, socket, node), mounts: [] });
       void this.setModule(i, fittedModuleIds[i]);
     });
   }
 
-  /** Put a module on a hardpoint, or its cover when `moduleId` is empty. Resolves once it can be seen, false if it never will. */
+  /** Put a module in a slot, or a hardpoint's cover when `moduleId` is empty. Resolves once it can be seen, false if it never will. */
   setModule(hardpointIndex: number, moduleId: string | null | undefined): Promise<boolean> {
     const hp = this.hardpoints[hardpointIndex];
     if (!hp) return Promise.resolve(false);
-    hp.mount?.dispose();
-    hp.mount = null;
+    for (const mount of hp.mounts) mount.dispose();
+    hp.mounts = [];
     const hull = this.effectOptions.hull;
     const mod = moduleId ? this.configs.get<ModuleConfig>("module", moduleId) : null;
+    if (isEngineBay(this.ship, hp.socket)) {
+      this.flame = mod?.render?.flame;
+      if (this.plumes) this.plumes.flame = this.flame;
+    }
     const path = moduleModelPath(this.ship, hp.socket.kind, mod);
     if (!hull || !path) return Promise.resolve(false);
-    hp.mount = new ModuleMount(this.assets, hp.node, hull, path, headMotionOf(mod), `hpmesh.${this.ship.id}.${hp.socket.id}`);
-    return hp.mount.ready;
+    const name = `hpmesh.${this.ship.id}.${hp.socket.id}`;
+    hp.mounts = hp.seats.map((seat, i) => new ModuleMount(this.assets, seat, hull, path, headMotionOf(mod), i ? `${name}.${i}` : name));
+    return Promise.all(hp.mounts.map((mount) => mount.ready)).then((ready) => ready.every(Boolean));
   }
 
-  /** The hardpoint's place on the ship, for markers and cameras. */
+  /** The slot's place on the ship, for markers and cameras: for an engine, the middle of its nozzles. */
   hardpointNode(hardpointIndex: number): TransformNode | null {
     return this.hardpoints[hardpointIndex]?.node ?? null;
   }
 
   mountAt(hardpointIndex: number): ModuleMount | null {
-    return this.hardpoints[hardpointIndex]?.mount ?? null;
+    return this.hardpoints[hardpointIndex]?.mounts[0] ?? null;
   }
 
   /**
-   * Where a shot from this module leaves the ship, or false when nothing shows
-   * it. `hardpointIndex` when the caller knows it; otherwise the hardpoint that
-   * carries `moduleId` and fired last, which is the one with the longest wait
-   * ahead of its next shot.
+   * Where this hardpoint's gun fires from, or false when nothing shows it. A
+   * `shot` also kicks the gun back and moves on to its next barrel; a beam that
+   * keeps burning does neither.
    */
-  fireFrom(modules: readonly ModuleSnapshot[], moduleId: string, out: Vector3, hardpointIndex?: number): boolean {
-    let at = hardpointIndex ?? -1;
-    if (at < 0) {
-      let wait = -1;
-      for (const m of modules) {
-        if (m.moduleId !== moduleId || m.cycleTimer <= wait) continue;
-        wait = m.cycleTimer;
-        at = m.hardpointIndex;
-      }
-    }
-    const mount = this.hardpoints[at]?.mount;
+  muzzleTo(hardpointIndex: number, out: Vector3, shot: boolean): boolean {
+    const mount = this.mountAt(hardpointIndex);
     if (!mount || mount.shown === "hidden") return false;
-    if (hardpointIndex === undefined) mount.kick();
-    return mount.muzzleTo(out, hardpointIndex === undefined);
+    if (shot) mount.kick();
+    return mount.muzzleTo(out, shot);
   }
 
   private buildEmitters(): void {
@@ -403,10 +428,11 @@ export class ShipSocketRig {
   updateModules(modules: readonly ModuleSnapshot[], target: Vector3 | null = null, dtMs = 16): void {
     const level = this.moduleLevel();
     for (let i = 0; i < this.hardpoints.length; i++) {
-      const mount = this.hardpoints[i]!.mount;
-      if (!mount) continue;
-      if (mount.shown !== level) mount.show(level);
-      if (level !== "near") continue;
+      const { mounts } = this.hardpoints[i]!;
+      for (const mount of mounts) if (mount.shown !== level) mount.show(level);
+      const mount = mounts[0];
+      // An engine has no head to move.
+      if (!mount || level !== "near" || mounts.length > 1) continue;
       // Keyed by hardpointIndex, not array position: a fitting like
       // {0: laser, 2: shield} has 2 entries, with a gap between them.
       const m = moduleAt(modules, i);
@@ -425,7 +451,7 @@ export class ShipSocketRig {
     const distance = Vector3.Distance(camera.globalPosition, parent.position);
     const detail = this.effectOptions.moduleDetail ?? 1;
     // The gap keeps a ship hovering at the limit from flickering between the two.
-    const near = this.hardpoints[0]?.mount?.shown === "near" ? 1.15 : 1;
+    const near = this.mountAt(0)?.shown === "near" ? 1.15 : 1;
     return distance < MODULE_NEAR * detail * near ? "near" : distance < MODULE_FAR ? "far" : "hidden";
   }
 
@@ -448,7 +474,7 @@ export class ShipSocketRig {
     // tear down and re-assemble a raised shield with no input from the pilot.
     // Remote ships keep the gate — an off-screen or distant shell is not worth
     // its panels — but see `broken` below for why a cull dip never shatters.
-    const up = shellUp && (this.effectsVisible || this.effectOptions.isLocal === true);
+    const up = shellUp && !this.bare && (this.effectsVisible || this.effectOptions.isLocal === true);
     // `broken` is only ever READ on the frame the shell goes down, and it is
     // what tells a collapse from a stand-down (see `shieldBrokenBy`). It is
     // forced false while the SIM still has the shell up, so a remote ship merely
@@ -456,6 +482,9 @@ export class ShipSocketRig {
     const broken = !shellUp && shieldBrokenBy(ship.modules, this.isShieldModule);
     this.shieldBubble.update(up, dtMs, broken);
   }
+
+  /** Draw the ship without its shield: from close up the bubble is all there is to see. */
+  bare = false;
 
   /** A module is a shield iff its config carries a `mitigation` block. */
   private readonly isShieldModule = (moduleId: string): boolean =>
@@ -568,7 +597,7 @@ export class ShipSocketRig {
   dispose(): void {
     this.disposed = true;
     this.plumes?.dispose();
-    for (const hp of this.hardpoints) hp.mount?.dispose();
+    for (const hp of this.hardpoints) for (const mount of hp.mounts) mount.dispose();
     this.hardpoints.length = 0;
     // The radial sprite is scene-shared (ships, dust and explosion pools all
     // receive the same DynamicTexture). Babylon disposes a ParticleSystem's

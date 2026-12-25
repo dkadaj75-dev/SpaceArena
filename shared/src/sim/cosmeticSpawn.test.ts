@@ -20,7 +20,7 @@ function paintOf(s: ArenaSimulation, id: number): string | undefined {
 describe("cosmetic replication — offline spawn seam", () => {
   it("carries an equipped paint onto the ship snapshot", () => {
     const s = sim();
-    const id = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, undefined, "cosmetic.paint-interceptor-red");
+    const id = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, "cosmetic.paint-interceptor-red");
     expect(paintOf(s, id)).toBe("cosmetic.paint-interceptor-red");
   });
 
@@ -32,19 +32,19 @@ describe("cosmetic replication — offline spawn seam", () => {
 
   it("sanitizes an unknown id and a paint the hull may not wear back to standard", () => {
     const s = sim();
-    const bogus = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, undefined, "cosmetic.paint-nonexistent");
+    const bogus = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, "cosmetic.paint-nonexistent");
     // The Ironclad paint targets ship.brawler.
-    const wrongHull = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, undefined, "cosmetic.paint-brawler-red");
+    const wrongHull = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, "cosmetic.paint-brawler-red");
     expect(paintOf(s, bogus)).toBe("cosmetic.paint-interceptor-standard");
     expect(paintOf(s, wrongHull)).toBe("cosmetic.paint-interceptor-standard");
   });
 
   it("keeps the paint across a respawn — the record, not the entity, wears it", () => {
     const s = sim();
-    const id = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, undefined, "cosmetic.paint-interceptor-blue");
+    const id = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, "cosmetic.paint-interceptor-blue");
     expect(paintOf(s, id)).toBe("cosmetic.paint-interceptor-blue");
     s.removeShip(id);
-    const again = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, undefined, "cosmetic.paint-interceptor-blue");
+    const again = s.spawnPlayer("ship.interceptor", INTERCEPTOR_FITTING, 0, "cosmetic.paint-interceptor-blue");
     expect(paintOf(s, again)).toBe("cosmetic.paint-interceptor-blue");
   });
 });

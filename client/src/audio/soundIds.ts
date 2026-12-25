@@ -170,8 +170,7 @@ const EMPTY: readonly string[] = [];
  * sequence is a sim mechanic (`ShipSnapshot.launchLocked` / `launchHold`), not
  * a module hook, an effect or a theme-authored player cue — there is no config
  * object that owns it. Naming them here keeps the ids in the same file as every
- * other id policy, so a real sample replaces a synth stub by editing
- * `synths.ts` alone.
+ * other id policy.
  */
 export const HANGAR_LAUNCH_SOUNDS = {
   /** One per whole second of the pad hold (3 / 2 / 1). */
@@ -245,7 +244,7 @@ export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {
   fadeInSec: 1,
   fadeOutSec: 1,
   tracks: {},
-  screens: { boot: null, menu: null, hangar: null, shop: null, match: null },
+  screens: { boot: null, menu: null, hangar: null, shop: null, opening: null, match: null },
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
@@ -301,6 +300,7 @@ export function audioSettingsOf(theme: ThemeConfig | undefined): AudioSettings {
         menu: music?.screens?.menu ?? null,
         hangar: music?.screens?.hangar ?? null,
         shop: music?.screens?.shop ?? null,
+        opening: music?.screens?.opening ?? null,
         match: music?.screens?.match ?? null,
       },
     },

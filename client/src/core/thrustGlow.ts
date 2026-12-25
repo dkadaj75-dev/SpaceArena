@@ -5,6 +5,7 @@ import {
   MultiMaterial,
   PBRMaterial,
   RegisterClass,
+  ShaderLanguage,
   type AbstractMesh,
   type Material,
   type MaterialDefines,
@@ -62,7 +63,13 @@ class ThrustGlowPlugin extends MaterialPluginBase {
     if (hasThrustGlowBuffer(mesh)) attributes.push(THRUST_GLOW_ATTRIBUTE);
   }
 
-  override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+  /** Both: PBR materials are WGSL under WebGPU, and a plugin that cannot follow takes the whole model down with it. */
+  override isCompatible(shaderLanguage: ShaderLanguage): boolean {
+    return shaderLanguage === ShaderLanguage.GLSL || shaderLanguage === ShaderLanguage.WGSL;
+  }
+
+  override getCustomCode(shaderType: string, shaderLanguage: ShaderLanguage = ShaderLanguage.GLSL): { [pointName: string]: string } | null {
+    if (shaderLanguage === ShaderLanguage.WGSL) return wgslCode(shaderType);
     if (shaderType === "vertex") {
       return {
         CUSTOM_VERTEX_DEFINITIONS: `
@@ -100,6 +107,45 @@ finalEmissive *= vThrustGlow;
     }
     return null;
   }
+}
+
+function wgslCode(shaderType: string): { [pointName: string]: string } | null {
+  if (shaderType === "vertex") {
+    return {
+      CUSTOM_VERTEX_DEFINITIONS: `
+#ifdef THRUSTGLOW
+#ifdef INSTANCES
+attribute ${THRUST_GLOW_ATTRIBUTE} : f32;
+#endif
+varying vThrustGlow : f32;
+#endif
+`,
+      CUSTOM_VERTEX_MAIN_END: `
+#ifdef THRUSTGLOW
+#ifdef INSTANCES
+vertexOutputs.vThrustGlow = vertexInputs.${THRUST_GLOW_ATTRIBUTE};
+#else
+vertexOutputs.vThrustGlow = 1.0;
+#endif
+#endif
+`,
+    };
+  }
+  if (shaderType === "fragment") {
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `
+#ifdef THRUSTGLOW
+varying vThrustGlow : f32;
+#endif
+`,
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+#ifdef THRUSTGLOW
+finalEmissive *= fragmentInputs.vThrustGlow;
+#endif
+`,
+    };
+  }
+  return null;
 }
 
 // Material.clone re-instantiates attached plugins by their registered class

@@ -138,6 +138,9 @@ configs too, and register them in `content/manifest.json`.
 - Respawn picks a random pad belonging to the ship's team, so **author at least one clear pad per team slot**
   (the shipped 10v10 CTF mode has 10 per side), or initial spawns overlap and respawns become predictable.
 - `heading` should point roughly toward the middle of the map — players spawn facing it.
+- **Team Deathmatch ignores them.** Its pilots launch from two carriers (`gamemode.carriers`, `shared/src/sim/carriers.ts`)
+  that circle the middle on opposite sides, close to the boundary. They fit a sphere of radius 126; rocks in their lane
+  are moved above or below it, so keep it thin there: 72 to 120 from the middle, 15 below to 29 above.
 
 ---
 
@@ -306,7 +309,7 @@ Worth knowing so a builder does not try to emit it:
 | Concern | Lives in |
 |---|---|
 | Boundary behaviour (bounce/damage) | `gamemode.boundaryRule` |
-| Team sizes, win conditions, respawn | `gamemode.*` |
+| Team sizes, win conditions, respawn, team carriers | `gamemode.*` |
 | Bot rosters | `gamemode.bots` |
 | HUD colours, menu look, `metersPerUnit` | `theme.*` |
 | Ship/module stats | `ship.*`, `module.*` |

@@ -4,11 +4,11 @@ import type { ArenaConfig, GamemodeConfig, ShipConfig, TuningConfig } from "../s
 import type { EntityId, FlagState, ModuleState, ShipCore, TargetRef } from "./components.js";
 import type { SimEvent } from "./events.js";
 import type { Order } from "./orders.js";
-import { clamp } from "./math.js";
+import { carrierArena } from "./carriers.js";
+import { clamp, wrapAngle } from "./math.js";
 import { deriveRng } from "./rng.js";
 import { matchCountdownSecOf } from "./tuningDefaults.js";
 import { reresolveShipsUsingConfig } from "./reresolveShip.js";
-import type { UpgradeLevels } from "./resolveStats.js";
 import { spawnAsteroid, spawnShipFromConfig } from "./spawn.js";
 import { abilitySystem } from "./systems/AbilitySystem.js";
 import { collisionSystem } from "./systems/CollisionSystem.js";
@@ -396,7 +396,7 @@ export class ArenaSimulation {
   private destroyedShips = 0;
   /**
    * What each live ship was spawned AS, kept so `gamemode.respawn` can rebuild
-   * it after a death — same ship, same fitting, same upgrades, same entity id.
+   * it after a death — same ship, same fitting, same entity id.
    */
   private readonly spawnRecords = new Map<
     EntityId,
@@ -404,7 +404,6 @@ export class ArenaSimulation {
       shipId: string;
       fitting: readonly (string | null)[];
       team: number;
-      upgradeLevels?: UpgradeLevels;
       /** Equipped paint, kept with the record so a respawn comes back wearing it. */
       cosmeticId?: string;
       /** The pad this ship was given by name; it comes back to the same one. */
@@ -436,10 +435,11 @@ export class ArenaSimulation {
     gamemodeId: string,
     seed = 1,
   ) {
-    const arena = configs.get<ArenaConfig>("arena", arenaId);
-    if (!arena) throw new Error(`unknown arena: ${arenaId}`);
+    const authored = configs.get<ArenaConfig>("arena", arenaId);
+    if (!authored) throw new Error(`unknown arena: ${arenaId}`);
     const gamemode = configs.get<GamemodeConfig>("gamemode", gamemodeId);
     if (!gamemode) throw new Error(`unknown gamemode: ${gamemodeId}`);
+    const arena = carrierArena(configs, authored, gamemode);
     const tuning = configs.getAll<TuningConfig>("tuning")[0];
     if (!tuning) throw new Error("no tuning config loaded");
 
@@ -496,15 +496,12 @@ export class ArenaSimulation {
 
   /**
    * Spawn a ship for `team` at the next free spawn point for that team.
-   * `upgradeLevels` (optional, additive) are the player's DB upgrade purchase
-   * counts, applied by the stat resolver; omitted ⇒ base stats.
    * `spawnPointId` pins the ship to one authored pad, now and on every respawn.
    */
   spawnPlayer(
     shipId: string,
     fitting: readonly (string | null)[],
     team: number,
-    upgradeLevels?: UpgradeLevels,
     cosmeticId?: string | null,
     spawnPointId?: string,
   ): EntityId {
@@ -519,10 +516,9 @@ export class ArenaSimulation {
       team,
       sp.position,
       sp.heading,
-      upgradeLevels,
       sp.pitch ?? 0,
     );
-    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId), pad });
+    this.spawnRecords.set(id, { shipId, fitting, team, cosmeticId: this.paintFor(shipId, cosmeticId), pad });
     // The pre-match wave's hold is the match countdown itself; a mid-match
     // joiner sits out the full pad hold like any respawn.
     this.enrollLaunch(id, sp.position, sp.heading, this.phase === "live" ? SPAWN_HOLD_SEC : 0);
@@ -570,6 +566,14 @@ export class ArenaSimulation {
         this.launchSequences.delete(id);
         this.world.launchProtected.delete(id);
         continue;
+      }
+      if (this.world.carriers) {
+        // The deck takes the ship along (see `tick`), and its pad with it.
+        const team = this.world.teams.get(id)!.team;
+        const pad = { x: seq.sx, z: seq.sz };
+        seq.heading = wrapAngle(seq.heading + this.world.carriers.carry(team, pad));
+        seq.sx = pad.x;
+        seq.sz = pad.z;
       }
       // A fresh spawn has no FlightState until its first order — the launch
       // run IS its first order, so create the held state the way navigation
@@ -650,13 +654,12 @@ export class ArenaSimulation {
     team: number,
     pos: { x: number; y?: number; z: number },
     heading = 0,
-    upgradeLevels?: UpgradeLevels,
     pitch = 0,
     cosmeticId?: string | null,
   ): EntityId {
     this.teamsEverPresent.add(team);
-    const id = spawnShipFromConfig(this.world, this.configs, shipId, fitting, team, pos, heading, upgradeLevels, pitch);
-    this.spawnRecords.set(id, { shipId, fitting, team, upgradeLevels, cosmeticId: this.paintFor(shipId, cosmeticId) });
+    const id = spawnShipFromConfig(this.world, this.configs, shipId, fitting, team, pos, heading, pitch);
+    this.spawnRecords.set(id, { shipId, fitting, team, cosmeticId: this.paintFor(shipId, cosmeticId) });
     return id;
   }
 
@@ -728,6 +731,8 @@ export class ArenaSimulation {
    * turning a join into an unrelated crash.
    */
   private spawnPointsFor(team: number): ArenaConfig["spawnPoints"] {
+    const deck = this.world.carriers?.pads(team);
+    if (deck) return deck;
     const own = this.world.arena.spawnPoints.filter((spawn) => spawn.team === team);
     return own.length > 0 ? own : this.world.arena.spawnPoints;
   }
@@ -851,9 +856,9 @@ export class ArenaSimulation {
     return this.world.shipCores.has(entityId);
   }
 
-  /** Team of a live ship, or undefined. */
+  /** Team of a ship, also while it is destroyed and its pilot is still in the match. */
   teamOf(entityId: EntityId): number | undefined {
-    return this.world.teams.get(entityId)?.team;
+    return this.world.teams.get(entityId)?.team ?? this.spawnRecords.get(entityId)?.team;
   }
 
   /** Advance one fixed sim step. */
@@ -871,6 +876,11 @@ export class ArenaSimulation {
     // closed form of it (`collision/rockPose.ts`), so every system in this tick
     // must see the same pose for a given rock.
     w.matchElapsed = this.elapsed;
+    // Where they will be when this tick is over, like everything else that moves in it.
+    if (w.carriers) {
+      w.carriers.moveTo(this.elapsed + dt);
+      for (const id of w.shipIds()) w.carriers.takeAlong(w.transforms.get(id)!.pos);
+    }
     for (const id of w.shipIds()) {
       const mods = w.modules.get(id);
       if (!mods) continue;
@@ -1004,7 +1014,6 @@ export class ArenaSimulation {
         record.team,
         sp.position,
         sp.heading,
-        record.upgradeLevels,
         sp.pitch ?? 0,
         pending.entityId,
       );

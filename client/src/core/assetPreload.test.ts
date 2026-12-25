@@ -126,6 +126,16 @@ describe("arenaModelRenders (per-arena GLB preloading)", () => {
     expect(renders.every((render) => render.mergeParts === false)).toBe(true);
   });
 
+  it("adds the carriers of the mode that is about to be played, and only of that one", () => {
+    expect(configs.replace(arena([])).ok).toBe(true);
+    const carriers = { props: [TERRAIN_PROP.id, TERRAIN_PROP.id], orbitRadius: 60, lapSec: 200, pads: [{ x: 0, z: 0 }] };
+    const mode = { id: "gamemode.fixture", type: "gamemode", version: 1, teams: "2v2", respawn: { enabled: true, delay: 4 }, winCondition: { type: "fragLimit", count: 5 }, boundaryRule: { type: "bounce", restitution: 0.5 }, rewards: { win: 0, loss: 0, perKill: 0 }, carriers };
+    const made = configs.replace(mode);
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    expect(arenaModelRenders(configs, "arena.test", "gamemode.fixture").map((r) => r.model)).toContain("props/terrain.glb");
+    expect(arenaModelRenders(configs, "arena.test")).toEqual([]);
+  });
+
   it("waits for every distinct arena model before resolving", async () => {
     expect(configs.replace(arena(["asteroid.fixture-rock-a", "asteroid.fixture-rock-b"])).ok).toBe(true);
     const releases: Array<() => void> = [];
@@ -195,6 +205,8 @@ describe("ship model preloading", () => {
     } as unknown as ShipConfig;
     expect(stockModulePaths(configs, ship)).toEqual(["modules/models/sleek/gun.glb", "modules/models/sleek/empty.glb"]);
     expect(stockModulePaths(configs, { ...ship, render: { recipe: "ship" } })).toEqual([]);
+    const withEngine = { ...ship, render: { ...ship.render, exhaust: { nozzles: [] } }, defaultFitting: [null, null, null, "module.gun", null] } as unknown as ShipConfig;
+    expect(stockModulePaths(configs, withEngine)).toEqual(["modules/models/sleek/empty.glb", "modules/models/sleek/gun.glb"]);
   });
 
   it("preloads match hulls with their stock modules, asteroids, and arena prop LODs", async () => {

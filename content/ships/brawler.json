@@ -35,11 +35,6 @@
       "coneDeg": 120
     }
   },
-  "upgradeTracks": {
-    "hull": "upgrade.hull-std",
-    "engine": "upgrade.engine-std",
-    "energy": "upgrade.energy-std"
-  },
   "sockets": [
     {
       "id": "hp-nose-l",

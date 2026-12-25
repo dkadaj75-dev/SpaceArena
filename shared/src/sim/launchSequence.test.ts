@@ -6,7 +6,7 @@ import { INTERCEPTOR_FITTING, loadTestConfigs } from "./testutil.js";
 
 const DT = 1 / 30;
 const ARENA = "arena.lunar-rift";
-const RESPAWN_MODE = "gamemode.practice-bots";
+const RESPAWN_MODE = "gamemode.practice-ctf-5v5";
 
 let configs: ConfigService;
 /** `loadTestConfigs` zeroes the match countdown; the opening-wave case needs it. */

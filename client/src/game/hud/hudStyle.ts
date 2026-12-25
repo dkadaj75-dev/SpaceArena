@@ -105,6 +105,20 @@ const CSS = `
 .hud-scoreboard-actions { display:none; flex:0 0 auto; padding-top:12px; gap:10px; justify-content:center; background:linear-gradient(transparent,var(--hud-bg,var(--sa-n-900)) 28%); }
 .hud-scoreboard.final .hud-scoreboard-actions { display:flex; }
 .hud-root[data-presentation] > :not(.hud-results):not(.hud-scoreboard) { display:none !important; }
+.hud-root[data-killcam] > :not(.hud-killcam):not(.hud-scoreboard):not(.hud-connection):not(.hud-settings-btn):not(.hud-results) { visibility:hidden !important; }
+.hud-killcam { position:absolute; inset:0; pointer-events:none; }
+.hud-killcam-bar { position:absolute; left:0; right:0; height:max(9vh,34px); background:#000; transition:transform .35s cubic-bezier(.16,1,.3,1); }
+.hud-killcam-bar:nth-child(1) { top:0; transform:translateY(-100%); }
+.hud-killcam-bar:nth-child(2) { bottom:0; transform:translateY(100%); }
+.hud-root[data-killcam] .hud-killcam-bar { transform:none; }
+.hud-killcam-who { position:absolute; left:calc(var(--hud-inset-left,16px) + 12px); bottom:calc(max(9vh,34px) + 18px); padding-left:14px; border-left:3px solid var(--hud-danger,var(--sa-red-500)); text-shadow:0 1px 10px #000,0 0 3px #000; opacity:0; }
+.hud-killcam-who.friendly { border-color:var(--hud-primary,var(--sa-blue-500)); }
+.hud-root[data-killcam] .hud-killcam-who { opacity:1; transition:opacity .35s .15s; }
+.hud-killcam-who small { display:block; font-size:.8rem; color:var(--sa-white); opacity:.8; }
+.hud-killcam-name { font-family:var(--hud-font-display,inherit); font-size:clamp(1.5rem,4.2vmin,2.6rem); line-height:1.15; font-weight:700; color:var(--sa-white); overflow-wrap:anywhere; }
+.hud-killcam-ship { font-size:.95rem; color:var(--sa-white); opacity:.85; }
+.hud-killcam-wait { position:absolute; left:0; right:0; bottom:calc(max(9vh,34px) + 18px); text-align:center; font-size:1rem; font-variant-numeric:tabular-nums; color:var(--sa-white); text-shadow:0 1px 8px #000,0 0 3px #000; }
+.hud-root[data-killcam] .hud-killcam-wait { bottom:0; height:max(9vh,34px); display:flex; align-items:center; justify-content:center; }
 .hud-root[data-presentation="scoreboard"] > .hud-results { display:none !important; }
 .hud-scoreboard h2 { margin:0 0 12px; font-family:var(--hud-font-display,inherit); letter-spacing:.15em; color:var(--hud-primary,var(--sa-blue-500)); }
 .hud-scoreboard h2 { flex:0 0 auto; }

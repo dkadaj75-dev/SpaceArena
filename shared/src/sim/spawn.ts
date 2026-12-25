@@ -5,7 +5,7 @@ import { resolveRockShape } from "../collision/rockShape.js";
 import type { DamageType } from "../schemas/common.js";
 import { hardpointsOf, isInternalFamily, type AsteroidConfig, type ModuleConfig, type ShipConfig } from "../schemas/index.js";
 import type { EntityId, ModuleRuntime, ShipCore } from "./components.js";
-import { resolveShipStats, type UpgradeLevels } from "./resolveStats.js";
+import { resolveShipStats } from "./resolveStats.js";
 import { railAdmitted } from "./powerRail.js";
 import { advancePitch } from "./math.js";
 import { seedUp } from "./frame.js";
@@ -38,8 +38,7 @@ export function moduleTankCapacity(mod: ModuleConfig, core: ShipCore): number {
  * array is sparse-safe — module toggles address modules by hardpoint index, not
  * by array position (see ModuleSystem).
  *
- * `upgradeLevels` (optional, additive) are the player's DB upgrade purchase
- * counts; omitted ⇒ base stats. Fitted module passives are always folded in.
+ * Fitted module passives are always folded into the ship's stats.
  *
  * `pos.y` and `pitch` are the bubble's vertical seams (BUBBLE.md §A) and both
  * default to 0, so an arena authored without vertical structure spawns exactly
@@ -57,7 +56,6 @@ export function spawnShipFromConfig(
   team: number,
   pos: { x: number; y?: number; z: number },
   heading: number,
-  upgradeLevels?: UpgradeLevels,
   pitch = 0,
   reuseEntityId?: EntityId,
 ): EntityId {
@@ -85,10 +83,10 @@ export function spawnShipFromConfig(
     up: seedUp(heading, spawnPitch),
   });
   world.velocities.set(id, { x: 0, y: 0, z: 0 });
-  world.shipCores.set(id, resolveShipStats(ship, configs, { upgradeLevels, fittedModuleIds: fittingModuleIds }));
+  world.shipCores.set(id, resolveShipStats(ship, configs, { fittedModuleIds: fittingModuleIds }));
   // Keep the resolver's INPUTS: a hot config edit (F10 ship tool) re-runs the
   // exact same resolution on the live hull rather than waiting for a respawn.
-  world.shipLoadouts.set(id, { shipId, fittingModuleIds: [...fittingModuleIds], upgradeLevels });
+  world.shipLoadouts.set(id, { shipId, fittingModuleIds: [...fittingModuleIds] });
   world.colliders.set(id, { radius: ship.collider.radius });
   world.teams.set(id, { team });
   world.targets.set(id, { targetId: null, lockProgress: 0, locked: false });

@@ -2,6 +2,7 @@ import type {
   ArenaConfig,
   AsteroidConfig,
   ConfigService,
+  GamemodeConfig,
   ModuleConfig,
   PropConfig,
   RenderRecipe,
@@ -25,7 +26,8 @@ import type { AssetRegistry } from "./AssetRegistry.js";
  */
 export type ArenaModelRender = RenderRecipe & { mergeParts?: boolean };
 
-export function arenaModelRenders(configs: ConfigService, arenaId: string): ArenaModelRender[] {
+/** `gamemodeId` adds what a mode brings into the arena: its carriers. */
+export function arenaModelRenders(configs: ConfigService, arenaId: string, gamemodeId?: string): ArenaModelRender[] {
   const arena = configs.get<ArenaConfig>("arena", arenaId);
   if (!arena) return [];
   const seen = new Set<string>();
@@ -43,8 +45,9 @@ export function arenaModelRenders(configs: ConfigService, arenaId: string): Aren
     add(asteroid.render);
     for (const state of asteroid.states ?? []) add(state.render);
   }
-  for (const placement of arena.propPlacements ?? []) {
-    const prop = configs.get<PropConfig>("prop", placement.propId);
+  const carriers = gamemodeId ? configs.get<GamemodeConfig>("gamemode", gamemodeId)?.carriers?.props : undefined;
+  for (const propId of [...(arena.propPlacements ?? []).map((placement) => placement.propId), ...(carriers ?? [])]) {
+    const prop = configs.get<PropConfig>("prop", propId);
     if (!prop) continue;
     add(prop.render, false);
     for (const lod of prop.render.lods ?? []) add({ ...prop.render, model: lod.model }, false);
@@ -266,13 +269,14 @@ export function preloadMatchModels(
   lodBias?: number,
   /** The only hulls this match can ever show, when its script says so. Omitted loads the fleet. */
   shipIds?: ReadonlySet<string>,
+  gamemodeId?: string,
 ): MatchPreload {
   const jobs: PreloadJob[] = [
     ...shipConfigsWithModels(configs, shipIds).map((ship) => ({
       shipId: ship.id,
       run: () => preloadShipHull(assets, ship, lodBias),
     })),
-    ...arenaModelRenders(configs, arenaId).map((render) => ({
+    ...arenaModelRenders(configs, arenaId, gamemodeId).map((render) => ({
       shipId: null,
       run: () => assets.ensureModel(render, { mergeParts: render.mergeParts !== false }),
     })),

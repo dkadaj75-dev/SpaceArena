@@ -238,7 +238,7 @@ export class GameSession {
     const fitting = resolvePlayerFitting(configs, ship, options.playerFitting);
 
     // Player: team 0 at its spawn point.
-    this.playerId = this.sim.spawnPlayer(shipId, fitting, 0, undefined, options.playerCosmeticId ?? null, options.playerSpawnPoint);
+    this.playerId = this.sim.spawnPlayer(shipId, fitting, 0, options.playerCosmeticId ?? null, options.playerSpawnPoint);
     this.shipConfigIds.set(this.playerId, shipId);
 
     // Bots are spawned from the gamemode config's `bots.roster` unless the
@@ -439,7 +439,6 @@ export class GameSession {
       team,
       pos,
       scriptedAttitude.heading,
-      undefined,
       scriptedAttitude.pitch,
       null,
     );
@@ -505,9 +504,12 @@ export class GameSession {
     return this.bots.has(id);
   }
 
-  /** Team of a sim ship in the latest snapshot (for enemy checks). */
+  /**
+   * The side a pilot is on. They keep it while their ship is destroyed: the match
+   * may well end just then, and the results have to know who won.
+   */
   teamOf(id: EntityId): number | undefined {
-    return findShip(this.cur, id)?.team;
+    return findShip(this.cur, id)?.team ?? this.sim.teamOf(id);
   }
 
   get playerTeam(): number {

@@ -18,7 +18,7 @@ function mod(id: string, family: ModuleConfig["family"], patch: Partial<ModuleCo
   } as ModuleConfig;
 }
 
-/** Fake config lookup backed by a module map (upgrades unused at level 0). */
+/** Fake config lookup backed by a module map. */
 function lookup(modules: ModuleConfig[]): ConfigLookup {
   const byId = new Map(modules.map((m) => [m.id, m]));
   return {
@@ -39,7 +39,6 @@ function makeShip(patch: Partial<ShipConfig["core"]> = {}): ShipConfig {
       sensors: { lockRange: 60, lockTimeSec: 1.5, coneDeg: 70 },
       ...patch,
     },
-    upgradeTracks: { hull: "upgrade.h", engine: "upgrade.e", energy: "upgrade.en" },
     sockets: [
       { id: "hp-0", kind: "hardpoint", transform: { pos: [0, 0, 0] }, accepts: ["laser"] },
       { id: "hp-1", kind: "hardpoint", transform: { pos: [0, 0, 0] }, accepts: ["kinetic"] },

@@ -233,27 +233,16 @@ const moduleOf = (id: string, family: string) => ({
   requiresLevel: 1,
 });
 
-const upgradeOf = (id: string, track: string) => ({
-  id,
-  type: "upgrade",
-  version: 1,
-  track,
-  levels: [{ level: 1, price: 0 }],
-});
-
 function shipFiles(defaultFitting: string[]): Record<string, unknown> {
   return {
     "manifest.json": {
       id: "manifest.default",
       type: "manifest",
       version: 1,
-      files: ["laser.json", "shield.json", "u-hull.json", "u-engine.json", "u-energy.json", "ship.json"],
+      files: ["laser.json", "shield.json", "ship.json"],
     },
     "laser.json": moduleOf("module.laserx", "laser"),
     "shield.json": moduleOf("module.shieldx", "shield"),
-    "u-hull.json": upgradeOf("upgrade.hull", "hull"),
-    "u-engine.json": upgradeOf("upgrade.engine", "engine"),
-    "u-energy.json": upgradeOf("upgrade.energy", "energy"),
     "ship.json": {
       id: "ship.tester",
       type: "ship",
@@ -265,7 +254,6 @@ function shipFiles(defaultFitting: string[]): Record<string, unknown> {
         engine: { nominalSpeed: 34, accel: 22, turnRate: 3 },
         sensors: { lockRange: 60, lockTimeSec: 1.5, coneDeg: 70 },
       },
-      upgradeTracks: { hull: "upgrade.hull", engine: "upgrade.engine", energy: "upgrade.energy" },
       sockets: [
         { id: "hp0", kind: "hardpoint", transform: { pos: [0, 0, 1] }, accepts: ["laser"] },
         { id: "hp1", kind: "hardpoint", transform: { pos: [0, 0, -1] }, accepts: ["shield"] },

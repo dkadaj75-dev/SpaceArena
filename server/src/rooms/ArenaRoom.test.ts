@@ -30,7 +30,6 @@ import {
   ownedModulesRepo,
   profilesRepo,
   selectedCosmeticsRepo,
-  shipUpgradesRepo,
   usersRepo,
 } from "../db/repos.js";
 import { signAccessToken } from "../auth/tokens.js";
@@ -1477,7 +1476,7 @@ describe("ArenaRoom", () => {
     expect(simEvents.find((event) => event.type === "entityDestroyed" && event.entityId === player.entityId)?.pos)
       .toEqual(expect.objectContaining({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) }));
 
-    // Budget in seconds of sim time (the CTF respawn delay is 4 s), not ticks.
+    // Budget in seconds of sim time (the CTF respawn delay is 5 s), not ticks.
     for (let tick = 0; tick < 6 * SIM_TICK_RATE && !player.alive; tick++) await advance(room, 1);
     expect(player.alive).toBe(true);
     await human.leave();
@@ -1758,13 +1757,17 @@ describe("ArenaRoom", () => {
     await c1.leave();
   });
 
-  it("reflects a player's ship upgrades in the replicated maxima (Finding 3)", async () => {
+  it("reflects a player's hull module in the replicated maxima (Finding 3)", async () => {
     usersRepo.create({ id: "u-upg", email: null, pass_hash: null, guest_token: "gt-upg" });
     seedNewUser(configs, "u-upg", "Upgraded");
-    // Buy the full hull track (5 purchases) → resolved hullMax = base + 90. The
-    // base is read from content so a hull retune doesn't break this.
-    shipUpgradesRepo.setTrackLevel("u-upg", "ship.interceptor", "hull", 5);
-    const upgradedHull = configs.get<ShipConfig>("ship", "ship.interceptor")!.core.hull.base + 90;
+    // Fit the heaviest alloy → resolved hullMax = base × 1.5. The base is read
+    // from content so a hull retune doesn't break this.
+    profilesRepo.setProgress("u-upg", 5, 0, 0);
+    ownedModulesRepo.grant("u-upg", "module.alloy-martian-p4");
+    const ship = configs.get<ShipConfig>("ship", "ship.interceptor")!;
+    const fit = ship.defaultFitting.map((id) => (id === "module.alloy-earth-p1" ? "module.alloy-martian-p4" : id));
+    fittingsRepo.upsert({ id: loadoutFittingId("u-upg", ship.id), user_id: "u-upg", ship_id: ship.id, hardpointMap: Object.fromEntries(fit.map((id, i) => [String(i), id])) });
+    const upgradedHull = ship.core.hull.base * 1.5;
     const token = signAccessToken("u-upg");
 
     const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1", minPlayers: 1 });

@@ -18,7 +18,7 @@ the client can reuse them. Colyseus wire messages are documented separately in
   `unauthorized`/`invalid-token`/`invalid-guest-token` (401), `level-locked` (403),
   `not-found` (404), `email-taken`/`already-owned`/`already-registered`/
   `insufficient-credits`/`id-conflict` (409), `rate-limited` (429). Economy
-  writes (module/upgrade buys, match rewards) are transactional and debit via a
+  writes (module and ship buys, match rewards) are transactional and debit via a
   guarded conditional UPDATE, so concurrent requests can never overspend.
 - **CORS:** the Vite dev origins (`http://localhost:5173`, `http://127.0.0.1:5173`)
   are allowed by default; override with the `CORS_ORIGIN` env var (comma list).
@@ -87,16 +87,15 @@ hull's stock `defaultFitting`; every other row for that hull is then dropped.
 - `not-owned` — user does not own the module.
 - `level-locked` — module `requiresLevel` exceeds the user's level.
 
-## Ships & upgrades — `/api/ships` (auth required)
+## Ships — `/api/ships` (auth required)
 
 | Method & path | Body | Notes |
 |---|---|---|
-| `GET /` | — | `{ ships: [{ id, name, class, hardpoints, upgrades: { hull, engine, energy, heat } }] }`. `upgrades.*` = purchased level count per track (0 = base). |
+| `GET /` | — | `{ ships: [{ id, name, class, hardpoints, sockets }] }`: every ship a player can fly. |
 | `POST /buy` | `{ shipId }` | Spends the hull's `price` (absent = 0). 200 `{ shipId, credits }`. **Idempotent** — buying a hull you own succeeds with an unchanged balance. `404 unknown-ship`, `409 insufficient-credits`. |
-| `POST /:shipId/upgrade` | `{ track }` | Buys the **next** level of `track` (`hull`/`engine`/`energy`/`heat`). 200 `{ shipId, track, level, credits }`. `409 insufficient-credits`, `400 max-level`. |
 
-Upgrade level = count of purchased config levels; the next price comes from the
-ship's `upgrade.<track>` config `levels[currentLevel]`. Max level = `levels.length`.
+A ship has no levels of its own: it gets better by the modules in its bays (hull,
+engine, power, sensors), which are bought below like any other.
 
 ## Modules — `/api/modules` (auth required)
 

@@ -1,4 +1,4 @@
-import type { ShipSnapshot } from "@space-arena/shared";
+import { fromDeck, toDeck, type DeckPose, type ShipSnapshot } from "@space-arena/shared";
 import { describe, expect, it } from "vitest";
 import {
   LAUNCH_SHOT,
@@ -180,6 +180,22 @@ describe("LaunchCinematic", () => {
     // Only the push-in has moved the eye, and only toward the pad.
     expect(Math.hypot(after.eye.x - eye.x, after.eye.y - eye.y, after.eye.z - eye.z)).toBeLessThan(0.1);
     expect(after.target.z).toBeCloseTo(flown.z + LAUNCH_SHOT.lookAhead, 5);
+  });
+
+  it("sails with a carrier, so the shot stands still on its moving deck", () => {
+    const camera = fakeCamera();
+    const director = new LaunchCinematic(camera);
+    const deck: DeckPose = { angle: 0, x: 90, y: -5, z: 0, heading: Math.PI };
+    const pad = fromDeck(deck, { x: 13, y: 2.8, z: 0 });
+    director.update(ship({ pos: pad, heading: deck.heading }), pad, 0, deck);
+    const before = toDeck(deck, camera.shots.at(-1)!.eye);
+    expect(before.z).toBeCloseTo(-LAUNCH_SHOT.back, 5);
+
+    const later: DeckPose = { angle: 0.3, x: 86, y: -5, z: 26.6, heading: Math.PI + 0.3 };
+    const now = fromDeck(later, { x: 13, y: 2.8, z: 0 });
+    director.update(ship({ pos: now, heading: later.heading }), now, 0, later);
+    const after = toDeck(later, camera.shots.at(-1)!.eye);
+    for (const axis of ["x", "y", "z"] as const) expect(after[axis]).toBeCloseTo(before[axis], 5);
   });
 
   /**

@@ -75,7 +75,7 @@ const shipCore = z.object({
   /**
    * Sensor suite (FLIGHT.md §2). Drives the heading-relative lock cone every
    * weapon fires through, so it is a per-ship stat like engine or hull — and it
-   * goes through the resolver, which is what lets modules/upgrades move it.
+   * goes through the resolver, which is what lets modules move it.
    * Keep `lockRange` at or above the longest weapon range the hull can fit, or
    * range (not lock) becomes the binding constraint on reach.
    */
@@ -114,12 +114,6 @@ export const shipSchema = z
     /** `false` ⇒ only a script puts it in the air: never offered, sold, or joined with (see `playerShips`). */
     playable: z.boolean().optional(),
     core: shipCore,
-    /** Upgrade track ids (`upgrade.*`), one per core track. */
-    upgradeTracks: z.object({
-      hull: z.string(),
-      engine: z.string(),
-      energy: z.string(),
-    }),
     /**
      * Socket graph (replaces the old flat `hardpoints[]`). Hardpoint sockets are
      * module attachment points; emitter sockets bind particle effects to runtime
@@ -202,9 +196,18 @@ export function hardpointsOf(ship: ShipConfig): FittableSocket[] {
 }
 
 /**
+ * The engine bay of a hull that shows its engine: what is fitted there is drawn
+ * around the nozzles of `render.exhaust`, not on the socket.
+ */
+export function isEngineBay(ship: Pick<ShipConfig, "render">, socket: FittableSocket): boolean {
+  return socket.kind === "internal" && socket.accepts.includes("engine") && !!ship.render.exhaust && !!ship.render.moduleStyle;
+}
+
+/**
  * The 3D model on one of a ship's sockets: the fitted module in this hull's own
- * style, or the style's cover plate when nothing is fitted. Null for whatever
- * sits inside the hull, and on a hull whose weapons are part of its own model.
+ * style, or the style's cover plate when nothing is fitted. Null for what sits
+ * inside the hull — everything but the engine — and on a hull whose weapons are
+ * part of its own model.
  */
 export function moduleModelPath(
   ship: Pick<ShipConfig, "render">,
@@ -212,7 +215,8 @@ export function moduleModelPath(
   module: Pick<ModuleConfig, "render"> | null | undefined,
 ): string | null {
   const style = ship.render.moduleStyle;
-  if (!style || socketKind !== "hardpoint") return null;
+  if (!style) return null;
+  if (socketKind === "internal" && (!module || !ship.render.exhaust)) return null;
   if (!module) return `modules/models/${style}/empty.glb`;
   return module.render?.model.replace("{style}", style) ?? null;
 }

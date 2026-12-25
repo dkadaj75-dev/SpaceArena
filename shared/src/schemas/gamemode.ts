@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { baseShape } from "./base.js";
+import { vec3 } from "./common.js";
 
 /** Extensible discriminated union of win conditions. */
 export const winCondition = z.discriminatedUnion("type", [
@@ -69,6 +70,14 @@ export const gamemodeBots = z.object({
 export type GamemodeBots = z.infer<typeof gamemodeBots>;
 
 /**
+ * A pilot who is shot down sees their own wreck for the first of these, then the
+ * killer for the second (client `killCam.ts`). The content gate holds every
+ * mode's `respawn.delay` to the sum.
+ */
+export const KILL_CAM_LEAD_SEC = 0.9;
+export const KILL_CAM_SEC = 3;
+
+/**
  * Capture-the-flag rules (owner 2026-07-31). Present ⇒ the sim spawns one flag
  * per authored `arena.flagBases` entry and runs {@link import("../sim/systems/CtfSystem.js").ctfSystem}.
  *
@@ -96,6 +105,26 @@ export const gamemodeCtf = z.object({
   trailLength: z.number().nonnegative().default(100),
 });
 export type GamemodeCtf = z.infer<typeof gamemodeCtf>;
+
+/**
+ * One large ship per team, orbiting the middle of the arena: its pilots launch
+ * and respawn there, whatever spawn points the arena has. The sim's side, and
+ * the axes `pads` are in, are in `sim/carriers.ts`.
+ */
+export const gamemodeCarriers = z.object({
+  /** The ships' props, by team number. */
+  props: z.array(z.string()).min(1),
+  orbitRadius: z.number().positive(),
+  /** Height of the hangar deck. */
+  y: z.number().default(0),
+  /** Seconds once round. */
+  lapSec: z.number().positive(),
+  /** Where team 0 starts, in radians. */
+  startAngle: z.number().default(0),
+  /** Where the pilots stand, in the carrier's own space. */
+  pads: z.array(vec3).min(1),
+});
+export type GamemodeCarriers = z.infer<typeof gamemodeCarriers>;
 
 export const gamemodeSchema = z.object({
   ...baseShape("gamemode"),
@@ -157,6 +186,7 @@ export const gamemodeSchema = z.object({
   winCondition,
   /** Capture-the-flag rules; omitted ⇒ no flags, no bases, no captures. */
   ctf: gamemodeCtf.optional(),
+  carriers: gamemodeCarriers.optional(),
   /**
    * Optional HARD time cap (seconds of live match time) layered on top of any
    * `winCondition`: when it elapses the match ends immediately with the
@@ -174,6 +204,7 @@ export const gamemodeSchema = z.object({
    * momentarily "wiped" and the rule would end the match on every kill.
    */
   eliminationEndsMatch: z.boolean().optional().default(true),
+  /** `delay` has to leave room for the kill cam, see {@link KILL_CAM_SEC}. */
   respawn: z.object({
     enabled: z.boolean(),
     delay: z.number().nonnegative(),

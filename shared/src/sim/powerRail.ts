@@ -123,14 +123,15 @@ export function modulesToShedFor(
  * only one runs" behaviour at the moment the ship appears.
  *
  * Slot order (not draw order) is the tie-break on purpose: the hangar list reads
- * top-down, so the pilot's first hardpoint is the one that boots.
+ * top-down, so the pilot's first hardpoint is the one that boots. The hangar asks
+ * this same question of a fit that has not flown yet, to say which modules stay off.
  */
-export function railAdmitted(
+export function railAdmitted<T extends Pick<ModuleRuntime, "moduleId" | "hardpointIndex">>(
   configs: Pick<ConfigService, "get">,
-  modules: readonly ModuleRuntime[],
+  modules: readonly T[],
   capacity: number,
-): Set<ModuleRuntime> {
-  const admitted = new Set<ModuleRuntime>();
+): Set<T> {
+  const admitted = new Set<T>();
   let committed = 0;
   // Permanents first, then everything else, each group in slot order. They can
   // never be shed later (see {@link isRailPermanent}), so a rail that seats a

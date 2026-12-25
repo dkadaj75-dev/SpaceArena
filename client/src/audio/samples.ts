@@ -12,8 +12,9 @@ import { createLogger } from "@space-arena/shared";
  *
  * Files are fetched exactly the way music is (see `MusicController`): a plain
  * content-relative path decoded once into an AudioBuffer and cached forever.
- * Nothing is fetched before a match: `AudioManager.preload` pulls the set (about
- * 1.5 MB) when one is created, and anything still missing loads on first use.
+ * `AudioManager.preload` pulls the set (about 1.5 MB) when a match is created, and
+ * anything still missing loads on first use. Only the countdowns
+ * ({@link COUNTDOWN_SOUND_IDS}) are fetched before that, with the first tap.
  */
 
 const log = createLogger("Audio");
@@ -29,8 +30,8 @@ export interface SampleSpec {
    * {@link import("./AudioManager.js").AudioManager.playLoop}.
    */
   loop?: boolean;
-  /** A loop with no one-shot counterpart: silence is its correct fallback. */
-  bed?: boolean;
+  /** Nothing plays in its place while the file is missing: a beep that is not this one is worse than none. */
+  noStandIn?: boolean;
   /**
    * Number of recorded takes: `src` then names `<file>_1` … `<file>_N` through a
    * `*`, and each shot plays one at random, never the same twice running.
@@ -62,7 +63,7 @@ function console_(id: string): SampleSpec {
 /**
  * id → authored sample, rendered by `tools/sounds/build_sounds.py`. Every id
  * here must also exist in `SOUND_SYNTHS`, which is what plays until the file is
- * decoded — except a `bed`, which has no one-shot to stand in for
+ * decoded — except the ones marked `noStandIn`
  * (`AudioManager.test.ts` asserts both).
  */
 export const SOUND_SAMPLES: Record<string, SampleSpec> = {
@@ -87,15 +88,15 @@ export const SOUND_SAMPLES: Record<string, SampleSpec> = {
   fire_blocked: console_("fire_blocked"),
   kill_confirm: console_("kill_confirm"),
   boundary_warn: console_("boundary_warn"),
-  countdown_tick: console_("countdown_tick"),
-  countdown_go: console_("countdown_go"),
-  hangar_countdown_tick: console_("hangar_countdown_tick"),
-  hangar_countdown_go: console_("hangar_countdown_go"),
+  countdown_tick: { ...console_("countdown_tick"), noStandIn: true },
+  countdown_go: { ...console_("countdown_go"), noStandIn: true },
+  hangar_countdown_tick: { ...console_("hangar_countdown_tick"), noStandIn: true },
+  hangar_countdown_go: { ...console_("hangar_countdown_go"), noStandIn: true },
   /** Sustained Beam — looped for as long as the beam is channelling. */
   beam_fire: { src: "content/sounds/sfx/beam_fire.wav", loop: true },
   /** Own-ship reactor drone and thruster roar; see `AudioFeedback.syncEngine`. */
-  engine_hum: { src: "content/sounds/sfx/engine_hum.wav", loop: true, bed: true },
-  engine_thrust: { src: "content/sounds/sfx/engine_thrust.wav", loop: true, bed: true },
+  engine_hum: { src: "content/sounds/sfx/engine_hum.wav", loop: true, noStandIn: true },
+  engine_thrust: { src: "content/sounds/sfx/engine_thrust.wav", loop: true, noStandIn: true },
 };
 
 /** `sounds/laser.ogg` — content naming a file outright instead of a registered id. `…_loop.wav` is a loop. */
@@ -108,6 +109,11 @@ export function sampleSpecFor(id: string): SampleSpec | undefined {
   const file = SOUND_FILE.exec(id);
   return file && !id.includes("..") ? { src: `content/${file[1]!}`, loop: id.endsWith("_loop.wav") } : undefined;
 }
+
+/** Three beats a second apart leave no time to load one: these are asked for as soon as there is sound. */
+export const COUNTDOWN_SOUND_IDS: readonly string[] = [
+  "countdown_tick", "countdown_go", "hangar_countdown_tick", "hangar_countdown_go",
+];
 
 /** Every id backed by an authored sample (used by tests and the dev probe). */
 export const SAMPLED_SOUND_IDS: readonly string[] = Object.keys(SOUND_SAMPLES);
@@ -167,7 +173,8 @@ export class SampleLibrary {
         }),
     );
     void Promise.all(loads).then(() => {
-      if (!this.buffers.has(id)) this.failed.add(id); // no take at all: its synth stands in for good
+      // No take at all: its synth stands in for good. One without a synth is tried again.
+      if (!this.buffers.has(id) && !spec.noStandIn) this.failed.add(id);
       this.pending.delete(id);
     });
     return null;

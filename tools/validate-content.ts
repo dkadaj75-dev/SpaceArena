@@ -13,6 +13,8 @@ import path from "node:path";
 
 import {
   CONFIG_TYPES,
+  KILL_CAM_LEAD_SEC,
+  KILL_CAM_SEC,
   ConfigService,
   moduleModelPath,
   modulePicturePath,
@@ -21,9 +23,11 @@ import {
   type AnyConfig,
   type ConfigError,
   type CosmeticConfig,
+  type GamemodeConfig,
   type ModuleConfig,
   type ShipConfig,
   type ThemeConfig,
+  type TutorialConfig,
 } from "@space-arena/shared";
 
 const CONTENT_DIR = fileURLToPath(new URL("../content/", import.meta.url));
@@ -258,6 +262,14 @@ function cubemapConventionRefs(service: ConfigService): string[] {
   return refs;
 }
 
+/** What `MoonView` loads for a mission that opens in orbit; the mission only names the side. */
+function moonConventionRefs(service: ConfigService): string[] {
+  const sides = new Set(service.getAll<TutorialConfig>("tutorial").flatMap(({ steps }) => steps.flatMap((step) => step.orbit?.side ?? [])));
+  if (sides.size === 0) return [];
+  const maps = ["day", "day-small", "lights", "relief", "tint"];
+  return ["textures/moon/earth.webp", ...[...sides].flatMap((side) => maps.map((map) => `textures/moon/${side}-${map}.webp`))];
+}
+
 function rockTextureConventionRefs(): string[] {
   const refs: string[] = [];
   for (const set of rockTextureSet.options) {
@@ -322,7 +334,7 @@ interface SweepResult {
 async function sweepContentPack(service: ConfigService): Promise<SweepResult> {
   // 1. Roots: every model/texture string any loaded config carries, plus the
   // rock-texture naming convention (which no config spells out literally).
-  const roots = new Set<string>([...rockTextureConventionRefs(), ...cubemapConventionRefs(service)]);
+  const roots = new Set<string>([...rockTextureConventionRefs(), ...cubemapConventionRefs(service), ...moonConventionRefs(service)]);
   for (const type of CONFIG_TYPES) {
     for (const config of service.getAll<AnyConfig>(type)) collectModelTextureRefs(config, roots);
   }
@@ -569,6 +581,19 @@ async function declaredPathErrors(service: ConfigService): Promise<ConfigError[]
   return errors;
 }
 
+/** Modes that hand out a new ship before the kill cam is over. */
+function respawnErrors(service: ConfigService): ConfigError[] {
+  const least = KILL_CAM_LEAD_SEC + KILL_CAM_SEC;
+  return service
+    .getAll<GamemodeConfig>("gamemode")
+    .filter(({ respawn }) => respawn.enabled && respawn.delay < least)
+    .map(({ id, respawn }) => ({
+      file: id,
+      path: "respawn.delay",
+      message: `${respawn.delay} s is shorter than the kill cam (${least} s).`,
+    }));
+}
+
 async function main(): Promise<void> {
   const service = new ConfigService(fsLoader);
   const result = await service.load(MANIFEST);
@@ -599,7 +624,7 @@ async function main(): Promise<void> {
   // file, with exact case. Hard, for the same reason the tuning count is: a
   // dangling path is not authoring traffic, it is a 404 in every match that
   // equips the skin or fits the module.
-  const pathErrors = await declaredPathErrors(service);
+  const pathErrors = [...(await declaredPathErrors(service)), ...respawnErrors(service)];
   if (pathErrors.length > 0) {
     printErrors(pathErrors);
     console.error("validate:content FAILED");

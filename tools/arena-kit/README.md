@@ -1,12 +1,12 @@
 # Arena kit
 
-Models the Lunar Rift CTF map, Station 33 for the Solo mission, their launch bays and props, and the
-hangar in the menu. One set of panel textures and one builder, so everything looks like it came from the same shipyard. Light is
+Models the Lunar Rift CTF map, Station 33 for the Solo mission, their launch bays and props, the
+hangar in the menu and the carriers of Team Deathmatch. One set of panel textures and one builder, so everything looks like it came from the same shipyard. Light is
 computed in Blender and stored in the models, so the game pays for none of it at run time.
 
 ```
 python tools/arena-kit/textures.py                                   # panel, rock and ground textures (rarely)
-blender -b --python tools/arena-kit/build.py -- rift station hangar  # everything, or name one
+blender -b --python tools/arena-kit/build.py -- rift station hangar carrier  # everything, or name one
 npm run validate:terrain                                             # holes, walk-through walls, invisible walls
 ```
 
@@ -24,6 +24,7 @@ bake on that many processor threads instead.
 | `station_props.py` | Station 33's buildings and machines, and the repair gate |
 | `layout.py` | Where everything stands, spawn points and bot routes; writes `content/arenas/lunar-rift.json` and `station-33.json` |
 | `hangar.py` | The menu's hangar with its lift, and the reflection cube shot from inside it |
+| `carrier.py` | A team's carrier: hull, engines and the hangar its pilots launch from |
 | `bake.py` | Lighting |
 | `audit.ts` | The terrain gate |
 

@@ -14,7 +14,7 @@ beforeAll(async () => {
 });
 
 function spawnPilot(world: World, pos = { x: 0, z: 0 }, heading = 0, pitch = 0): number {
-  return spawnShipFromConfig(world, configs, "ship.interceptor", INTERCEPTOR_FITTING, 0, pos, heading, undefined, pitch);
+  return spawnShipFromConfig(world, configs, "ship.interceptor", INTERCEPTOR_FITTING, 0, pos, heading, pitch);
 }
 
 function speedOf(world: World, id: number): number {

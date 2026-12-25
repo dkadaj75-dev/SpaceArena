@@ -216,12 +216,22 @@ const moduleObject = z.object({
   family: moduleFamily,
   level: z.number().int().positive(),
   /**
-   * The module on a ship's hardpoint: its 3D model and the picture of it on a
-   * hangar card, both built by `tools/module-kit`. `{style}` in either path
-   * becomes the carrying ship's `render.moduleStyle`, so one module has one file
-   * per look. Absent = the module sits inside the hull and nothing is drawn.
+   * The module as it is seen: its 3D model and the picture of it on a hangar
+   * card, both built by `tools/module-kit`. `{style}` in either path becomes the
+   * carrying ship's `render.moduleStyle`, so one module has one file per look. A
+   * weapon stands on its hardpoint; an engine goes around every nozzle of the
+   * hull. Absent = the module sits inside the hull and nothing is drawn.
    */
-  render: z.object({ model: z.string().min(1), picture: z.string().min(1).optional() }).optional(),
+  render: z
+    .object({
+      model: z.string().min(1),
+      picture: z.string().min(1).optional(),
+      /** Engines only: the flame against the one the hull was drawn with (each 1 = as authored). */
+      flame: z
+        .object({ length: z.number().positive().max(3), brightness: z.number().positive().max(3), shock: z.number().nonnegative().max(3) })
+        .optional(),
+    })
+    .optional(),
   activation: z.object({
     deployTime: z.number().nonnegative(),
     retractTime: z.number().nonnegative(),
@@ -257,7 +267,7 @@ const moduleObject = z.object({
   /**
    * Passive stat modifiers a fitted module applies to the ship's resolved core
    * (utility modules: battery, armour plating, …). Ops feed the stat
-   * resolver after upgrade levels, in add→mul→clamp order. Purely additive to
+   * resolver in add→mul→clamp order. Purely additive to
    * the schema — weapons/shields simply omit it.
    */
   passives: z.array(statOp).optional(),

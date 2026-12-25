@@ -20,6 +20,7 @@ import type {
 } from "./components.js";
 import type { SimEvent } from "./events.js";
 import type { Order, QueuedOrder } from "./orders.js";
+import { Carriers } from "./carriers.js";
 import { Rng } from "./rng.js";
 import { SpatialHash } from "./spatialHash.js";
 import { StaticWorld } from "../collision/staticWorld.js";
@@ -55,8 +56,8 @@ export class World {
   readonly flightTriggerLevels = new Map<EntityId, number>();
   readonly shipCores = new Map<EntityId, ShipCore>();
   /**
-   * What each live ship's core was resolved FROM (config id, fitting, upgrade
-   * counts) — the inputs a hot config edit needs to re-resolve it in place
+   * What each live ship's core was resolved FROM (config id, fitting) —
+   * the inputs a hot config edit needs to re-resolve it in place
    * without a respawn. Written by `spawnShipFromConfig`, read by
    * `reresolveShipCore`.
    */
@@ -88,6 +89,7 @@ export class World {
   readonly rng: Rng;
   readonly spatial: SpatialHash;
   readonly staticWorld: StaticWorld;
+  readonly carriers: Carriers | null;
   readonly navRoute: NavRoute;
   private readonly initialTuning: TuningConfig;
 
@@ -120,7 +122,10 @@ export class World {
     this.initialTuning = tuning;
     this.rng = new Rng(seed);
     this.spatial = new SpatialHash(tuning.spatialCellSize ?? 16);
-    this.staticWorld = new StaticWorld(arena.propPlacements ?? [], (id) => configs.get<PropConfig>("prop", id));
+    const props = arena.propPlacements ?? [];
+    const moored = (gamemode.carriers?.props ?? []).map((propId) => ({ propId, position: { x: 0, z: 0 } }));
+    this.staticWorld = new StaticWorld([...props, ...moored], (id) => configs.get<PropConfig>("prop", id));
+    this.carriers = gamemode.carriers ? new Carriers(gamemode.carriers, this.staticWorld, props.length) : null;
     this.navRoute = new NavRoute(arena.navGraph);
     this.repairGates = (arena.repairGates ?? []).map((config) => ({
       config,

@@ -7,32 +7,17 @@ import {
   RESIST_MIN,
   type DamageType,
 } from "../schemas/common.js";
-import type { ModuleConfig, ShipConfig, StatOp, UpgradeConfig } from "../schemas/index.js";
+import type { ModuleConfig, ShipConfig, StatOp } from "../schemas/index.js";
 import type { ShipCore } from "./components.js";
-
-/**
- * DB upgrade levels = **purchase counts** per track (0 = none bought, matching
- * `ship_upgrades` rows and `/api/ships`). A count of N means "levels[N-1] is the
- * active line" (each upgrade level holds the cumulative absolute delta from base);
- * count 0 applies no delta.
- */
-export interface UpgradeLevels {
-  hull: number;
-  engine: number;
-  energy: number;
-}
-
-const ZERO_LEVELS: UpgradeLevels = { hull: 0, engine: 0, energy: 0 };
 
 /** Canonical stat paths (no `core.` prefix). Order fixed for determinism. */
 const STAT_PATHS = [
   "hull.base",
   // The hull's RESIST columns (owner 2026-08-22). They used to be copied
   // straight out of the ship config into the resolved core, which meant they
-  // were the only combat-relevant hull numbers nothing could move — no upgrade
-  // track, no module passive. The alloy line is exactly a trade against them
-  // ("Martian Purity IV: +50% hull, +30% kinetic resist, −15% energy resist"),
-  // so they become ordinary stat paths and travel the same add→mul→clamp road
+  // were the only combat-relevant hull numbers nothing could move. The alloy
+  // line is exactly a trade against them ("Martian Purity IV: +50% hull, +30%
+  // kinetic resist, −15% energy resist"), so they become ordinary stat paths and travel the same add→mul→clamp road
   // as everything else. See {@link RESIST_PATHS} for the band.
   "hull.resists.kinetic",
   "hull.resists.energy",
@@ -46,8 +31,8 @@ const STAT_PATHS = [
   "sensors.coneDeg",
   "power.capacity",
   "efficiency.energyDraw",
-  // Role profile (`core.combat`). Ordinary stat paths on purpose: an upgrade
-  // track or a utility module's passive can move them exactly like speed or
+  // Role profile (`core.combat`). Ordinary stat paths on purpose: a
+  // utility module's passive can move them exactly like speed or
   // hull, and a designer addresses them by the same dotted name.
   "combat.damageOutput.kinetic",
   "combat.damageOutput.energy",
@@ -59,7 +44,7 @@ const STAT_PATHS = [
 
 /**
  * Stat paths held inside the combat band rather than merely floored at 0. The
- * schema already bounds what an AUTHOR can write; this bounds what upgrades and
+ * schema already bounds what an AUTHOR can write; this bounds what
  * passives can stack on top, so no combination of legal content produces a hull
  * that deals 40× damage or one that can never hurt anything.
  */
@@ -87,7 +72,6 @@ function normalizePath(target: string): string {
  * Deterministic stat resolution stack (4.1 ⭐). Pipeline, in fixed order:
  *
  *   ship class base
- *     → upgrade track levels   (upgrade config `add`/`mul` records = op bag)
  *     → module passive ops     (every fitted module's `passives: StatOp[]`)
  *     → apply add, then mul, then clamp
  *
@@ -109,16 +93,14 @@ function normalizePath(target: string): string {
  * slowing ray both multiply the RESOLVED speed inside NavigationSystem, once
  * per tick, and never touch the core.
  *
- * The one resolver used by sim spawn (server passes the player's DB upgrade
- * levels) and exported for the future hangar stat panel / balance workbench.
+ * The one resolver: sim spawn, the hangar's stat panel and the balance workbench.
  * Pure and deterministic: same inputs ⇒ same {@link ShipCore}.
  */
 export function resolveShipStats(
   config: ShipConfig,
   configs: ConfigService,
-  opts: { upgradeLevels?: UpgradeLevels; fittedModuleIds?: readonly (string | null | undefined)[] } = {},
+  opts: { fittedModuleIds?: readonly (string | null | undefined)[] } = {},
 ): ShipCore {
-  const upgradeLevels = opts.upgradeLevels ?? ZERO_LEVELS;
   const c = config.core;
 
   // Flatten base stats into a path→value bag.
@@ -163,24 +145,7 @@ export function resolveShipStats(
     muls[p] = (muls[p] ?? 1) * v;
   };
 
-  // 1. Upgrade track levels. count N → levels[N-1]; count 0 → nothing.
-  const tracks: Array<[keyof UpgradeLevels, string]> = [
-    ["hull", config.upgradeTracks.hull],
-    ["engine", config.upgradeTracks.engine],
-    ["energy", config.upgradeTracks.energy],
-  ];
-  for (const [track, upgradeId] of tracks) {
-    const count = upgradeLevels[track];
-    if (count <= 0) continue;
-    const upgrade = configs.get<UpgradeConfig>("upgrade", upgradeId);
-    if (!upgrade) continue;
-    const level = upgrade.levels[Math.min(count, upgrade.levels.length) - 1];
-    if (!level) continue;
-    for (const [k, v] of Object.entries(level.add ?? {})) addOp(k, v);
-    for (const [k, v] of Object.entries(level.mul ?? {})) mulOp(k, v);
-  }
-
-  // 2. Module passives — every fitted module, internal bays included (the
+  // 1. Module passives — every fitted module, internal bays included (the
   //    engine, alloy and sensor lines are ENTIRELY passives since 2026-08-22)
   //    — plus the ship-wide block a generator authors directly. Iterate in
   //    fitted order for determinism; the block is multiplicative, so two
@@ -197,7 +162,7 @@ export function resolveShipStats(
     }
   }
 
-  // 3. Apply add → mul → clamp (never below 0; combat paths to their band).
+  // 2. Apply add → mul → clamp (never below 0; combat paths to their band).
   const stats: Record<string, number> = {};
   for (const path of STAT_PATHS) {
     const v = (base[path]! + (adds[path] ?? 0)) * (muls[path] ?? 1);
