@@ -93,7 +93,7 @@ Let P = placement position, r = collider radius × scale.
   "boundaryShield": {
     "baseOpacity": 0.05, "glowStartDistance": G, "redTransitionDistance": ~0.4×G,
     "warnDistance": ~0.55×G, "blueColor": "#45c8ff", "redColor": "#ff405c",
-    "hexDensity": 42, "warningNotification": "notification.boundary-warning"
+    "hexDensity": 128, "warningNotification": "notification.boundary-warning"
     // G ≈ 40 at radius 126 — scale proportionally with the radius.
   }
 }
