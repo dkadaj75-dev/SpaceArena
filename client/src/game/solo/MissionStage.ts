@@ -18,6 +18,7 @@ import {
   type MissionArrivals,
   type MissionOrbit,
   type MissionShot,
+  type MissionTakeoff,
   type ShipConfig,
   type ShipSnapshot,
   type SimEvent,
@@ -27,8 +28,11 @@ import {
   type Vec3,
 } from "@space-arena/shared";
 import type { AudioManager } from "../../audio/AudioManager.js";
+import { HANGAR_LAUNCH_SOUNDS } from "../../audio/soundIds.js";
 import { AssetRegistry } from "../../core/AssetRegistry.js";
+import type { ViewManager } from "../EntityView.js";
 import type { GameSession } from "../GameSession.js";
+import { loadLandingGear } from "../landingGear.js";
 import { juiceSettingsOf, type JuiceSettings } from "../juice/juiceSettings.js";
 import { ShipSocketRig, type ParticleQuality } from "../ShipSocketRig.js";
 import { findShip } from "../snapshotLookup.js";
@@ -37,6 +41,7 @@ import type { TutorialOutcome, TutorialStepView } from "../tutorial/TutorialDire
 import type { MoonView } from "./MoonView.js";
 import { ContainmentField } from "./ContainmentField.js";
 import { MissionScreen, type MissionScreenCallbacks } from "./MissionScreen.js";
+import { Takeoff } from "./Takeoff.js";
 import { Wormhole } from "./Wormhole.js";
 
 const log = createLogger("Mission");
@@ -58,6 +63,12 @@ const FADE_IN_SEC = 1.4;
 const FADE_OUT_SEC = 0.5;
 /** And the pilot's own view comes back over. */
 const RETURN_SEC = 0.7;
+
+/**
+ * The ship leaves its bay: seconds the camera only watches it go, and seconds it
+ * then takes to fall in behind it. It gets there as the pilot is given the stick.
+ */
+const AWAY = { watchSec: 0.4, chaseSec: 1.5, kick: 0.5 } as const;
 
 /** The opening is slower about it, and goes through black between its own shots too. */
 const ORBIT_FADE_IN_SEC = 2.2;
@@ -93,6 +104,8 @@ export interface MissionStageDeps {
   audio: Pick<AudioManager, "play" | "playLoop" | "stopLoop" | "preload">;
   arena: ArenaConfig;
   particles: ParticleQuality;
+  /** The ships on screen. */
+  view: Pick<ViewManager, "drawn" | "staged">;
   screen: MissionScreenCallbacks;
   /** What the opening is drawn with. Without it the mission must not be given a step in orbit. */
   moon?: MoonView | null;
@@ -143,16 +156,30 @@ export class MissionStage {
   private shot: {
     move: MissionShot | null;
     orbit: MissionOrbit | null;
+    takeoff: MissionTakeoff | null;
+    /** The last one before the fight: it plays for as long as the countdown does, and then sees the ship off. */
+    away: boolean;
+    /** The next step is that one. */
+    leaving: boolean;
     /** What is still to be said. */
     lines: { atSec: number; text: string }[];
     length: number;
     sec: number;
+    /** How much of it has passed, 0–1. */
+    share: number;
     fadeIn: boolean;
     fadeOut: boolean;
     closing: boolean;
   } | null = null;
   private opening = false;
   private arrivals: Arrival[] = [];
+  private takeoff: Takeoff | null = null;
+  /** The landing gear of the pilot's ship. */
+  private readonly gear: Promise<Mesh | null>;
+  /** What is left of the match's countdown. */
+  private countdown = 0;
+  /** Seconds since the engines were lit. */
+  private awaySec = 0;
   private aftermathSec = -1;
   private integrity = 1;
   /** How black the picture is, 0–1: the camera's own fades, being inside the rift, and the lamps going. */
@@ -161,8 +188,9 @@ export class MissionStage {
   private blackout = 0;
   private bossId: number | null = null;
   private sinceBoss = Infinity;
-  /** Where the player's ship was last seen. */
+  /** Where the player's ship was last seen, and where it was launched from. */
   private readonly lastSeen = new Vector3();
+  private readonly pad = new Vector3();
   private downed = false;
   private time = 0;
   /** Seconds since the rift last tore, for the shake and the lamps. */
@@ -201,6 +229,8 @@ export class MissionStage {
     this.raiderLight.diffuse = RAIDER_LIGHT.sky;
     this.raiderLight.groundColor = RAIDER_LIGHT.ground;
     this.raiderLight.includedOnlyMeshes = this.raiderHulls();
+    const ship = config.steps.some((step) => step.takeoff) ? configs.get<ShipConfig>("ship", config.pilot.ship) : undefined;
+    this.gear = ship ? loadLandingGear(this.assets, ship.render) : Promise.resolve(null);
     const cues = config.steps.flatMap((step) => (step.sound ? [step.sound] : []));
     deps.audio.preload([...new Set([...Object.values(SOUND), ...cues])]);
   }
@@ -227,7 +257,11 @@ export class MissionStage {
    * the controls, and not for the closing ones: by then it is only scenery.
    */
   get pace(): number {
-    if (this.shot && !this.shot.closing) return 0;
+    const { shot } = this;
+    if (shot && !shot.closing && !shot.away) {
+      // The match counts down under the end of the lift-off, so that the ship leaves as it is over.
+      return shot.leaving && this.countdown > 0 && shot.length - shot.sec <= this.countdown ? 1 : 0;
+    }
     return this.sinceBoss < LAST_BLOW.sec ? LAST_BLOW.pace : 1;
   }
 
@@ -252,28 +286,86 @@ export class MissionStage {
     if (step.wave?.some((ship) => !ship.at)) this.breach();
     this.clearArrivals();
 
-    const wasFilming = this.shot !== null;
-    const wasOrbit = !!this.shot?.orbit;
+    const last = this.shot;
+    if (step.away) {
+      this.seeOff(step);
+      return;
+    }
     if (!isFilmed(step) || step.condition.kind !== "dwell") {
       this.shot = null;
+      this.dropTakeoff();
       this.screen.endShot();
-      this.fade = wasFilming ? 1 : 0;
-      if (wasFilming) this.deps.camera.setCinematicShot(null);
+      this.fade = last && !last.away ? 1 : 0;
+      // The ship is flying and the camera on its way to it, if it is not there already.
+      if (last?.away) this.deps.camera.glideBack(AWAY.chaseSec / 2);
+      else if (last) this.deps.camera.setCinematicShot(null);
       return;
     }
     const rest = this.config.steps.slice(this.config.steps.indexOf(step) + 1);
     this.shot = {
       move: step.shot ?? null,
       orbit: step.orbit ?? null,
+      takeoff: step.takeoff ?? null,
+      away: false,
+      leaving: rest[0]?.away === true,
       lines: [...(step.more ?? [])],
       length: step.condition.seconds,
       sec: 0,
-      fadeIn: !wasFilming || wasOrbit || step.orbit !== undefined,
-      fadeOut: step.orbit !== undefined || (rest.length > 0 && !isFilmed(rest[0]!)),
+      share: 0,
+      fadeIn: !last || last.orbit !== null || step.orbit !== undefined,
+      fadeOut: step.orbit !== undefined || (rest.length > 0 && !isFilmed(rest[0]!) && !rest[0]!.away),
       closing: rest.every((later) => isFilmed(later)),
     };
+    if (!step.takeoff) this.dropTakeoff();
     if (step.cards) this.screen.showCards(step.cards);
     if (step.arrivals && step.shot && this.config.rift) this.stageArrivals(step.arrivals, step.shot, this.shot.length);
+  }
+
+  /**
+   * The ship goes. Whoever skipped what came before has the countdown still to
+   * sit out, and sees the end of the lift-off in that time.
+   */
+  private seeOff(step: TutorialStep): void {
+    const { steps } = this.config;
+    const before = steps.slice(0, steps.indexOf(step)).reverse().find((earlier) => earlier.takeoff);
+    const move = before?.shot ?? null;
+    const last = this.shot;
+    this.awaySec = 0;
+    this.shot = {
+      move,
+      orbit: null,
+      takeoff: before?.takeoff ?? null,
+      away: true,
+      leaving: false,
+      lines: [...(step.more ?? [])],
+      length: Infinity,
+      sec: 0,
+      share: last && last.move === move ? last.share : 0,
+      fadeIn: !last || last.orbit !== null,
+      fadeOut: false,
+      closing: false,
+    };
+    this.screen.lockSkip();
+  }
+
+  /** One frame of the pilot's ship standing in its bay, rising in it, or gone from it. */
+  private updateTakeoff(dt: number, session: GameSession, player: ShipSnapshot | undefined): void {
+    const { shot } = this;
+    if (!shot?.takeoff || !player) return;
+    if (!this.takeoff) {
+      const { scene, particles, view } = this.deps;
+      const { staticWorld } = session.sim.world;
+      this.takeoff = new Takeoff(scene, view, this.gear, particles, (at, reach) => staticWorld.heightBelow(at, reach)?.y ?? null);
+    }
+    if (shot.away && this.countdown <= 0) this.takeoff.leave();
+    const { rise, gear } = shot.takeoff;
+    const at = ([from, to]: [number, number]): number => from + (to - from) * shot.share;
+    this.takeoff.update(dt, player, { rise: at(rise), gear: at(gear) });
+  }
+
+  private dropTakeoff(): void {
+    this.takeoff?.dispose();
+    this.takeoff = null;
   }
 
   /** The opening has the screen and the music, or gives both back. */
@@ -325,8 +417,13 @@ export class MissionStage {
 
     const player = findShip(snapshot, session.playerId);
     if (player) this.lastSeen.set(player.pos.x, player.pos.y, player.pos.z);
+    if (this.shot?.takeoff && this.awaySec === 0) this.pad.copyFrom(this.lastSeen);
+    this.countdown = snapshot.phase === "countdown" ? snapshot.countdownRemaining : 0;
     this.updateArrivals(dt, player);
-    this.updateCamera(dt);
+    this.updateShot(dt);
+    this.updateTakeoff(dt, session, player);
+    if (this.shot?.away && this.countdown <= 0) this.updateAway(dt, session.playerId);
+    else this.updateCamera(dt);
     const eye = this.filming ? this.eye : this.deps.camera.camera.globalPosition;
     this.field?.update(dt, eye, this.integrity);
     if (this.rift) this.updateRift(dtMs, eye);
@@ -360,13 +457,63 @@ export class MissionStage {
     }
   }
 
+  /** The shot's own clock, and what is said by it. */
+  private updateShot(dt: number): void {
+    const { shot } = this;
+    if (!shot) return;
+    shot.sec += dt;
+    while (shot.lines[0] && shot.sec >= shot.lines[0].atSec) this.screen.say(shot.lines.shift()!.text);
+    if (!shot.away) shot.share = Math.min(1, shot.sec / shot.length);
+    else if (this.countdown > dt) shot.share += ((1 - shot.share) * dt) / this.countdown;
+    else shot.share = 1;
+  }
+
+  /** The engines are lit: watch the ship go, then fall in behind it. */
+  private updateAway(dt: number, playerId: number): void {
+    const { camera, audio, view } = this.deps;
+    const move = this.shot!.move;
+    if (this.awaySec === 0) audio.play(HANGAR_LAUNCH_SOUNDS.thrust);
+    const waiting = this.awaySec < AWAY.watchSec;
+    this.awaySec += dt;
+    this.fade = Math.max(0, this.fade - dt / RETURN_SEC);
+    if (!waiting) {
+      this.eye.copyFrom(camera.camera.globalPosition);
+      return;
+    }
+    if (this.awaySec >= AWAY.watchSec) {
+      camera.glideBack(AWAY.chaseSec);
+      return;
+    }
+    // Over the shot's own framing, so that nothing jumps as the ship starts to move.
+    const ship = view.drawn(playerId)?.node.position ?? this.lastSeen;
+    if (move) {
+      this.eye.copyFrom(vec(move.to ?? move.from));
+      this.target.copyFrom(vec(move.lookTo ?? move.lookAt));
+      this.target.z += ship.z - this.pad.z;
+      this.target.x += ship.x - this.pad.x;
+    } else {
+      this.target.copyFrom(ship);
+    }
+    const kick = AWAY.kick * 0.1 * (1 - this.awaySec / AWAY.watchSec);
+    this.target.x += kick * Math.sin(this.time * 61);
+    this.target.y += kick * Math.sin(this.time * 47);
+    const fov = move?.fovTo ?? move?.fov;
+    camera.setCinematicShot(this.eye, this.target, fov === undefined ? undefined : this.lens(fov, true));
+  }
+
+  /** Degrees to radians. On an upright phone, `whole` widens the lens to keep a ship in the picture from nose to tail. */
+  private lens(degrees: number, whole: boolean): number {
+    const half = Math.tan((degrees * Math.PI) / 360);
+    const engine = this.deps.scene.getEngine();
+    const aspect = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight());
+    return 2 * Math.atan(half * (whole ? Math.min(2.1, Math.max(1, 0.95 / aspect)) : 1));
+  }
+
   private updateCamera(dt: number): void {
     const { camera } = this.deps;
     const { shot } = this;
     let fov: number | undefined;
     if (shot) {
-      shot.sec += dt;
-      while (shot.lines[0] && shot.sec >= shot.lines[0].atSec) this.screen.say(shot.lines.shift()!.text);
       const orbiting = shot.orbit !== null;
       const inSec = orbiting ? ORBIT_FADE_IN_SEC : FADE_IN_SEC;
       const outSec = orbiting ? ORBIT_FADE_OUT_SEC : FADE_OUT_SEC;
@@ -378,15 +525,14 @@ export class MissionStage {
         return;
       }
       if (!shot.move) return;
-      const t = shot.sec / shot.length;
-      const eased = smooth(t);
+      const eased = smooth(shot.share);
       const { from, to = from, lookAt, lookTo = lookAt, fov: lens, fovTo = lens } = shot.move;
       Vector3.LerpToRef(vec(from), vec(to), eased, this.eye);
       Vector3.LerpToRef(vec(lookAt), vec(lookTo), eased, this.target);
       if (shot.move.ride && this.arrivals[0]) {
         for (const point of [this.eye, this.target]) this.arrivals[0].aboard(point);
       }
-      if (lens !== undefined) fov = ((lens + (fovTo! - lens) * eased) * Math.PI) / 180;
+      if (lens !== undefined) fov = this.lens(lens + (fovTo! - lens) * eased, shot.takeoff !== null);
     } else if (this.aftermathSec >= 0 && this.downed) {
       this.aftermathSec += dt;
       this.target.copyFrom(this.lastSeen);
@@ -526,6 +672,7 @@ export class MissionStage {
     this.setOpening(false);
     this.deps.moon?.dispose();
     this.clearArrivals();
+    this.dropTakeoff();
     this.rift?.dispose();
     this.field?.dispose();
     this.fieldNode.dispose();

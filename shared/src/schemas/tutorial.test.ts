@@ -229,6 +229,16 @@ describe("mission fields", () => {
     expect(parse({ shot, condition: dwell, stage: "hangar" })).toBe(false);
   });
 
+  it("shows a takeoff only in a shot, and sees the ship off only until it is launched", () => {
+    const takeoff = { rise: [0, 1], gear: [0, 1] };
+    expect(parse({ shot, condition: dwell, takeoff })).toBe(true);
+    expect(parse({ shot, condition: dwell, takeoff: { ...takeoff, rise: [0, 1.2] } })).toBe(false);
+    expect(parse({ takeoff })).toBe(false);
+    expect(parse({ away: true, condition: { kind: "launched" } })).toBe(true);
+    expect(parse({ away: true, condition: dwell })).toBe(false);
+    expect(parse({ away: true, shot, condition: dwell })).toBe(false);
+  });
+
   it("films from orbit on the same terms, and only there goes without a title", () => {
     const orbit = { side: "near-side", from: { lon: 0, lat: 0, km: 3000 }, lookAt: { lon: 10, lat: 0 }, fov: 30 };
     expect(parse({ orbit, condition: dwell, title: "" })).toBe(true);
@@ -317,6 +327,23 @@ describe("shipped mission — Station 33", () => {
     const opened = mission.steps.findIndex((step) => step.rift === "open");
     expect(mission.steps.findIndex((step) => step.arrivals ?? step.wave)).toBeGreaterThan(opened);
     expect(mission.steps.at(-1)!.shot).toBeDefined();
+  });
+
+  it("lifts the pilot's ship off its landing gear in one go, and sees it off", () => {
+    const film = mission.steps.filter((step) => step.takeoff);
+    expect(film.length).toBeGreaterThan(1);
+    expect(film[0]!.takeoff).toEqual({ rise: [0, 0], gear: [0, 0] });
+    for (const part of ["rise", "gear"] as const) {
+      film.slice(1).forEach((step, i) => expect(step.takeoff![part][0]).toBe(film[i]!.takeoff![part][1]));
+      expect(film.at(-1)!.takeoff![part][1]).toBe(1);
+    }
+    const last = mission.steps.indexOf(film.at(-1)!);
+    expect(mission.steps[last + 1]!.away).toBe(true);
+    // The match counts down under the last shot.
+    const { condition } = film.at(-1)!;
+    expect(condition.kind === "dwell" && condition.seconds).toBeGreaterThan(3);
+    const ship = load(`ships/${mission.pilot.ship.replace("ship.", "")}.json`) as { render: { landingGear?: string } };
+    expect(ship.render.landingGear).toBeTruthy();
   });
 
   it("clears the raiders out of the yard, then sends the big one with its escort, filmed first", () => {

@@ -383,7 +383,7 @@ export class TutorialDirector {
       highlight: step.highlight,
       stage: step.stage,
       confirmable: needsAcknowledgement(step.condition),
-      cinematic: isFilmed(step),
+      cinematic: isFilmed(step) || step.away === true,
     };
   }
 

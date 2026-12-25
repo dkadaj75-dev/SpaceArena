@@ -107,6 +107,11 @@ export class MissionScreen {
     this.say(text);
   }
 
+  /** The shot that is playing cannot be skipped: the ship is already leaving. */
+  lockSkip(): void {
+    this.root.dataset["shot"] = "last";
+  }
+
   /** The next subtitle of the same shot. */
   say(text: string): void {
     this.line.textContent = text;
@@ -292,6 +297,7 @@ body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications 
 }
 .sa-mission-slate, .sa-mission-caption, .sa-mission-skip, .sa-mission-cards { visibility: hidden; }
 .sa-mission[data-shot] :is(.sa-mission-slate, .sa-mission-caption, .sa-mission-skip, .sa-mission-cards) { visibility: visible; }
+.sa-mission[data-shot="last"] .sa-mission-skip { visibility: hidden; }
 .sa-mission[data-result] :is(.sa-mission-slate, .sa-mission-caption, .sa-mission-skip, .sa-mission-gauge, .sa-mission-cards) { visibility: hidden; }
 /* Down the left side, over the dark half of the picture. */
 .sa-mission-cards {

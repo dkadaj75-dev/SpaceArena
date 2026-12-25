@@ -154,6 +154,19 @@ export const missionShot = z.object({
 });
 export type MissionShot = z.infer<typeof missionShot>;
 
+const share = z.number().min(0).max(1);
+
+/**
+ * The pilot's ship during a `shot` in its bay: how far it has risen from the
+ * deck, where it stands on its landing gear, to its launch pad, and how far in
+ * the legs are. Each as the shot begins and as it ends.
+ */
+export const missionTakeoff = z.object({
+  rise: z.tuple([share, share]),
+  gear: z.tuple([share, share]),
+});
+export type MissionTakeoff = z.infer<typeof missionTakeoff>;
+
 /** A place over the Moon, in degrees, and kilometres above the ground (under it if negative; the centre is at -1737). */
 const moonPlace = z.object({
   lon: z.number().min(-360).max(360),
@@ -232,6 +245,14 @@ export const tutorialStep = z.object({
   more: z.array(z.object({ atSec: z.number().positive(), text: z.string().min(1) })).min(1).optional(),
   /** MISSION. Facts set beside the picture during a shot, each from its own moment on. */
   cards: z.array(z.object({ atSec: z.number().nonnegative(), title: z.string().min(1), lines: z.array(z.string().min(1)).min(1).max(3) })).min(1).max(4).optional(),
+  /** MISSION. The pilot's ship standing in its bay, or lifting off, during this step's `shot`. */
+  takeoff: missionTakeoff.optional(),
+  /**
+   * MISSION. The ship leaves the bay by itself, and that is still on film: the
+   * camera falls in behind it and is the pilot's by the time the ship is. Needs
+   * the `launched` condition.
+   */
+  away: z.literal(true).optional(),
   /** MISSION. Change the rift's state. */
   rift: missionRiftCue.optional(),
   /** MISSION. Ships to show coming out of the rift during this step's `shot`. */
@@ -298,6 +319,10 @@ export const tutorialSchema = z.object({
     if ((step.more ?? step.cards) && !isFilmed(step)) refuse("more", "`more` and `cards` belong to a `shot` or an `orbit`");
     if (!step.title && !step.orbit) refuse("title", "only a step in orbit can do without a title");
     if (step.arrivals && !step.shot) refuse("arrivals", "arrivals are only seen during a `shot`");
+    if (step.takeoff && !step.shot) refuse("takeoff", "a takeoff is only seen during a `shot`");
+    if (step.away && (step.condition.kind !== "launched" || isFilmed(step))) {
+      refuse("away", "`away` needs the `launched` condition, and brings its own camera");
+    }
     if (step.shot?.ride && !step.arrivals?.to) refuse("shot", "a `ride` needs `arrivals` with a `to` to fly along with");
     if ((step.rift || step.arrivals) && !config.rift) refuse("rift", "the tutorial authors no `rift`");
     if (step.wave?.some((ship) => !ship.at) && !config.rift) refuse("wave", "a wave ship without `at` needs a `rift`");

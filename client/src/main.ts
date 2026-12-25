@@ -1465,6 +1465,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           audio,
           arena: session.sim.world.arena,
           particles: quality.current.particles,
+          view: runtime!.viewManager,
           moon,
           onOpening: (playing) => music.setScreen(playing ? "opening" : "match"),
           screen: {

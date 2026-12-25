@@ -377,6 +377,12 @@ export class ViewManager {
   private readonly repairGates: RepairGateViews;
   readonly carriers: CarrierViews | null;
   /**
+   * A ship a film has taken over: drawn `lift` above where the sim has it,
+   * tilted in its own axes, and with its engine flames at `throttle`. They leave
+   * no smoke: it would gather round a ship that is going nowhere.
+   */
+  staged: { id: EntityId; throttle: number; lift: number; tilt: Quaternion } | null = null;
+  /**
    * The team the viewer flies for. Physical flag colours are team-stable and
    * ignore it, but the SHIELD BUBBLES do not: it is what decides whether a hull
    * on screen wears the friendly blue shell or the enemy red one. Callers may
@@ -1141,12 +1147,18 @@ export class ViewManager {
       // node.rotationQuaternion actually uses; RH lands +Z on the nose.
       // `shipOrientation.test.ts` pins this against the legacy Euler pose.
       Quaternion.FromLookDirectionRHToRef(this.sForward, this.sBankedUp, view.quat);
+      let flames = s;
+      if (this.staged?.id === s.id) {
+        flames = { ...s, throttle: this.staged.throttle };
+        view.node.position.y += this.staged.lift;
+        view.quat.multiplyInPlace(this.staged.tilt);
+      }
 
       view.rig?.updateModules(s.modules, this.drawnPosition(s.targetId), frameDtMs);
       view.rig?.updateEmitters(s, prevShip, nowMs);
-      view.rig?.updatePlumes(s, prevShip, frameDtMs);
+      view.rig?.updatePlumes(flames, prevShip, frameDtMs);
       // Per-instance emissive light (render.emissiveGlow): signal → 10%..100%.
-      if (view.glowSource) setThrustGlow(view.node, evalSignal(view.glowSource, s, prevShip));
+      if (view.glowSource) setThrustGlow(view.node, evalSignal(view.glowSource, flames, prevShip));
       // Re-asserted every frame rather than cached on the view: a ship can
       // change teams (mode swaps, rejoin) and the bubble ignores a relation it
       // is already wearing, so this costs a comparison and no Babylon writes.
@@ -1349,6 +1361,12 @@ export class ViewManager {
     if (id === this.filmed) return;
     for (const [ship, view] of this.ships) if (view.rig) view.rig.bare = ship === id;
     this.filmed = id;
+  }
+
+  /** A ship as it stands on screen: the node it is drawn at, and the model it was made from. */
+  drawn(id: EntityId): { node: TransformNode; hull: Mesh } | null {
+    const view = this.ships.get(id);
+    return view ? { node: view.node, hull: view.master } : null;
   }
 
   /** Half the length of a ship as it was last drawn, and where its middle is from its position. */

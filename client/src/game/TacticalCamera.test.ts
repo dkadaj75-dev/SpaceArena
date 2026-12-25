@@ -379,6 +379,48 @@ describe("TacticalCamera cinematic shot (hangar launch)", () => {
     expect(rigCamera.camera.position.subtract(follow.position).length()).toBeLessThan(14);
   });
 
+  it("glides back without a jump at either end when it is asked to", () => {
+    const rigCamera = rig();
+    const follow = new TransformNode("follow", rigCamera.camera.getScene());
+    rigCamera.follow(follow);
+    rigCamera.setChaseFrame(Math.PI / 2, 0, { x: 0, y: 1, z: 0 });
+    rigCamera.setChaseMode(true);
+    const { fov, lowerRadiusLimit } = rigCamera.camera;
+    const eye = { x: 9, y: 3, z: -4 };
+    rigCamera.setCinematicShot(eye, { x: 0, y: 0, z: 0 }, 0.5);
+    rigCamera.update(1 / 60);
+
+    rigCamera.glideBack(1);
+    expect(rigCamera.isCinematic).toBe(false);
+    const path: Vector3[] = [];
+    for (let i = 0; i < 70; i++) {
+      follow.position.z += 0.3;
+      rigCamera.update(1 / 60);
+      rigCamera.camera.getViewMatrix(true);
+      path.push(rigCamera.camera.position.clone());
+    }
+    expect(Vector3.Distance(path[0]!, new Vector3(eye.x, eye.y, eye.z))).toBeLessThan(0.1);
+    for (let i = 1; i < path.length; i++) expect(Vector3.Distance(path[i]!, path[i - 1]!)).toBeLessThan(0.9);
+    expect(rigCamera.camera.fov).toBeCloseTo(fov, 9);
+    expect(rigCamera.camera.lowerRadiusLimit).toBeCloseTo(lowerRadiusLimit!, 9);
+    expect(path.at(-1)!.x).toBeCloseTo(0, 3); // straight behind it
+    expect(path.at(-1)!.z).toBeLessThan(follow.position.z);
+  });
+
+  it("drops a glide for the next shot", () => {
+    const rigCamera = rig();
+    rigCamera.follow(new TransformNode("follow", rigCamera.camera.getScene()));
+    rigCamera.setChaseMode(true);
+    rigCamera.setCinematicShot(EYE, AIM);
+    rigCamera.glideBack(1);
+    rigCamera.update(0.3);
+    rigCamera.setCinematicShot(EYE, AIM);
+    rigCamera.setCinematicShot(null);
+    rigCamera.update(1 / 60);
+    rigCamera.camera.getViewMatrix(true);
+    expect(rigCamera.camera.position.length()).toBeLessThan(14);
+  });
+
   it("is idempotent in both directions", () => {
     const rigCamera = rig();
     rigCamera.setChaseMode(true);

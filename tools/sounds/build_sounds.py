@@ -563,6 +563,26 @@ def base_alarm():
     return outdoors(mix((horn, 1.0), (horn, 1.0, 1.7), (horn, 1.0, 3.4)), 0.9, 2.4, 1500), -18.5
 
 
+def lift_off():
+    """A small ship leaves the deck of its bay and takes its legs in. Cut to the steps `wheels-up`
+    and `lift-off` of the solo mission: 8 s, with a leg home at 4.8, 5.8 and 7.1."""
+    n = 9.4
+    s = t(n)
+    ramp = np.sin(np.pi / 2 * np.clip(s / 1.8, 0, 1)) ** 2 * np.clip((n - s) / 1.9, 0, 1) ** 1.4
+    jets = sweep_lp(loop_layer("thrusterFire_001", n, 0.85) * 0.22, 260, 900, 0.6)
+    spool = tone(n, 58, 96, 0.8) + 0.3 * tone(n, 174, 288, 0.8)
+    clamps = decay(load("metal_05", 0.6), 0.25)
+    air = decay(band(noise(1.4), 900, 5200), 0.42, 0.05)
+    servo = lambda sec, f: swell(tone(sec, f, f * 1.12, 1.0) + 0.5 * tone(sec, f * 2.01, f * 2.26, 1.0) + 0.5 * band(noise(sec), f * 2, f * 5), 0.25, 0.3)
+    home = lambda name, rate: decay(load(name, rate), 0.22)
+    return space(mix(
+        (drive(mix((jets * ramp, 1.0), (spool * ramp, 0.34)), 1.3), 0.8),
+        (clamps, 0.8, 0.05), (air, 0.16, 0.1), (air, 0.07, 1.0),
+        (servo(4.3, 210), 0.05, 0.5), (servo(4.6, 187), 0.045, 1.2), (servo(5.2, 236), 0.045, 1.9),
+        (home("impactMetal_003", 0.62), 0.5, 4.8), (home("impactMetal_004", 0.58), 0.45, 5.8), (home("impactMetal_003", 0.5), 0.6, 7.1),
+    ), 0.4, 1.6, 1500), -17.5
+
+
 def rift_loop():
     """Standing under it."""
     n = 10.0
@@ -670,7 +690,7 @@ ONE_SHOTS = [laser_fire, kinetic_fire, missile_fire, hit_thud, shield_hit, shiel
              repair_pulse, boost_engage, boost_disengage, explosion_light, explosion_ship, explosion_heavy,
              explosion_rock, launch_thrust, lock_acquired, lock_lost, fire_blocked, kill_confirm, boundary_warn,
              countdown_tick, countdown_go, hangar_countdown_tick, hangar_countdown_go,
-             rift_stir, rift_open, rift_pass, rift_shut, base_alarm]
+             rift_stir, rift_open, rift_pass, rift_shut, base_alarm, lift_off]
 LOOPS = [engine_hum, engine_thrust, beam_fire, rift_loop]
 # Takes per sound (each function gets the take index). Keep in step with `takes` in samples.ts.
 TAKES = {laser_fire: 4, kinetic_fire: 4, missile_fire: 2, hit_thud: 3, shield_hit: 3,

@@ -1,4 +1,4 @@
-import { NullEngine, Scene } from "@babylonjs/core";
+import { NullEngine, Quaternion, Scene, Vector3 } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ConfigService, ShipConfig, Snapshot } from "@space-arena/shared";
 import { COSMETICS } from "./__fixtures__/shopContent.js";
@@ -143,5 +143,24 @@ describe("MVP showcase paint", () => {
 
     expect(view.showMvp(MVP_ID)).toBe(true);
     expect(sourceNameOf("mvp.hero")).toBe(matchMaster);
+  });
+});
+
+describe("a ship a film has taken over", () => {
+  it("is drawn where the film has it, and back where the sim does as soon as it is let go", () => {
+    const live = snapshot(null);
+    view.render(live, live, 1, 16);
+    const { node } = view.drawn(MVP_ID)!;
+    const level = node.rotationQuaternion!.clone();
+    view.staged = { id: MVP_ID, throttle: 0.3, lift: -2, tilt: Quaternion.RotationAxis(Vector3.Forward(), 0.2) };
+    for (let i = 0; i < 3; i++) view.render(live, live, 1, 16);
+    expect(node.position.y).toBe(-2);
+    expect(Math.abs(Quaternion.Dot(node.rotationQuaternion!, level))).toBeCloseTo(Math.cos(0.1), 5);
+
+    view.staged = { ...view.staged, id: MVP_ID + 1 };
+    view.render(live, live, 1, 16);
+    expect(node.position.y).toBe(0);
+    expect(Math.abs(Quaternion.Dot(node.rotationQuaternion!, level))).toBeCloseTo(1, 6);
+    expect(view.drawn(99)).toBeNull();
   });
 });

@@ -383,35 +383,142 @@
       "id": "scramble",
       "stage": "flight",
       "title": "Launch bay · 03:13",
-      "text": "Pilot, you are our only fighter tonight. Protect that reactor. Go!",
+      "text": "Pilot, you are our only fighter tonight.",
       "sound": "sounds/sfx/base_alarm.mp3",
+      "takeoff": {
+        "rise": [
+          0,
+          0
+        ],
+        "gear": [
+          0,
+          0
+        ]
+      },
       "shot": {
         "from": {
-          "x": -2.6,
-          "y": 9.4,
-          "z": -211
+          "x": -3.4,
+          "y": 5.75,
+          "z": -209.6
         },
         "to": {
-          "x": -2.0,
-          "y": 8.9,
-          "z": -211.6
+          "x": -1.9,
+          "y": 5.6,
+          "z": -209.4
         },
         "lookAt": {
           "x": 0,
-          "y": 8.2,
+          "y": 5.85,
           "z": -214
-        }
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 5.85,
+          "z": -213.8
+        },
+        "fov": 32,
+        "fovTo": 27
       },
       "condition": {
         "kind": "dwell",
-        "seconds": 4.5
+        "seconds": 5
+      }
+    },
+    {
+      "id": "wheels-up",
+      "stage": "flight",
+      "title": "Launch bay · 03:14",
+      "text": "Clamps off. Bay doors are open.",
+      "sound": "sounds/sfx/lift_off.mp3",
+      "takeoff": {
+        "rise": [
+          0,
+          0.5
+        ],
+        "gear": [
+          0,
+          0.6
+        ]
+      },
+      "shot": {
+        "from": {
+          "x": 2.5,
+          "y": 5.55,
+          "z": -211.6
+        },
+        "to": {
+          "x": 2.3,
+          "y": 5.75,
+          "z": -211.9
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 5.6,
+          "z": -213.7
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 6.5,
+          "z": -213.8
+        },
+        "fov": 34,
+        "fovTo": 34
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4
+      }
+    },
+    {
+      "id": "lift-off",
+      "stage": "flight",
+      "title": "Launch bay · 03:14",
+      "text": "Protect that reactor. Go!",
+      "takeoff": {
+        "rise": [
+          0.5,
+          1
+        ],
+        "gear": [
+          0.6,
+          1
+        ]
+      },
+      "shot": {
+        "from": {
+          "x": -4.6,
+          "y": 6.0,
+          "z": -216.4
+        },
+        "to": {
+          "x": -3.2,
+          "y": 8.45,
+          "z": -219.6
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 6.9,
+          "z": -213.6
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 8.1,
+          "z": -211.5
+        },
+        "fov": 46,
+        "fovTo": 52
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4
       }
     },
     {
       "id": "launch",
       "stage": "flight",
-      "title": "SCRAMBLE",
-      "text": "The doors are open. Remember: if we lose the reactor, we lose the station.",
+      "title": "Launch bay · 03:14",
+      "text": "If we lose the reactor, we lose the station.",
+      "away": true,
       "wave": [
         {
           "role": "raider",
