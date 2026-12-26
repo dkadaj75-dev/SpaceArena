@@ -17,10 +17,11 @@ describe("shipped gamemode launch policy", () => {
     const modes = shippedModes();
     expect(modes.filter((mode) => mode.launch === "offline").map((mode) => mode.id).sort()).toEqual([
       "gamemode.solo",
+      "gamemode.solo-europa",
       "gamemode.solo-mars",
       "gamemode.tutorial",
     ]);
-    expect(modes.filter((mode) => mode.launch === "online")).toHaveLength(modes.length - 3);
+    expect(modes.filter((mode) => mode.launch === "online")).toHaveLength(modes.length - 4);
   });
 
   it("gives every online mode a ten-second usable bot backfill policy", () => {

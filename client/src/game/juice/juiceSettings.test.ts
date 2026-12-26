@@ -218,8 +218,8 @@ describe("shieldRipplePose", () => {
     // How opaque the RIM is; looked straight through, the shell has a tenth of it.
     const shipped = juiceSettingsOf(JSON.parse(readFileSync("content/themes/default.json", "utf8")) as ThemeConfig).shieldRipple;
     for (const band of [ripple, shipped]) {
-      expect(band.minAlpha).toBeCloseTo(0.13, 6);
-      expect(band.maxAlpha).toBeCloseTo(0.17, 6);
+      expect(band.minAlpha).toBeCloseTo(0.095, 6);
+      expect(band.maxAlpha).toBeCloseTo(0.12, 6);
       expect(band.impactAlpha).toBeCloseTo(0.5, 6);
     }
     // Both sides of the fight read from the same band; only the tint differs.

@@ -11,6 +11,11 @@ flown alone and on one life. After a win the end card offers the next one.
    already open over a town, held there by three anchors. The player flies in, takes the anchors down one at a time,
    turns back in between to save the town's air plant, and finds the last anchor guarded by a second gunship. The film
    goes from the globe to the canyon to the towns going dark.
+3. **Conamara** (`tutorials/solo-europa.json`). Two weeks after Mars, on Europa, a moon of Jupiter. A ring of alien
+   blades hangs under a rift and cuts through the ice over a city. Above the ice it sees and burns whatever flies, so
+   the player goes in low, through a crack, puts out its three eyes while the ice runs out, and then breaks its heart.
+   It falls, the ice breaks up, and they have to outfly the break back down the crack. The film goes from the white moon
+   to the ice of Conamara, and to the hour when what lives in the ocean below stopped calling.
 
 ## How it fits together
 
@@ -19,18 +24,21 @@ director as flight school.
 
 | Piece | Where |
 | --- | --- |
-| Story, camera shots, waves, words | `content/tutorials/solo.json`, `solo-mars.json` |
-| Rules: no respawn, never ends by itself | `content/gamemodes/solo.json`, `solo-mars.json` |
+| Story, camera shots, waves, words | `content/tutorials/solo.json`, `solo-mars.json`, `solo-europa.json` |
+| Rules: no respawn, never ends by itself | `content/gamemodes/solo.json`, `solo-mars.json`, `solo-europa.json` |
 | The station itself | `content/arenas/station-33.json`, built by `tools/arena-kit` (`station.py`, `station_props.py`) |
 | The canyon and the town | `content/arenas/valles-marineris.json`, built by `tools/arena-kit` (`valles.py`, `valles_props.py`); its sky by `tools/moon-kit/canyon.py` |
+| The ice, the crack, the pit and the gate | `content/arenas/conamara.json`, built by `tools/arena-kit` (`conamara.py`, `conamara_props.py`); its sky by `tools/moon-kit` (`europa_sky.py`, `jupiter.py`) |
 | The enemies' hulls, which no player can fly | `content/ships/raider.json`, `content/ships/gunship.json` |
-| How they fly and shoot | `content/bots/raider.json`, `gunship.json`; on Mars also `raider-siege.json` (after the plant) and `gunship-guard.json` (after the pilot) |
+| How they fly and shoot | `content/bots/raider.json`, `gunship.json`; on Mars also `raider-siege.json` (after the plant) and `gunship-guard.json` (after the pilot), which guards the ring on Europa too |
 | Steps, waves, win and loss | `client/src/game/tutorial/TutorialDirector.ts` |
 | The ship on its landing gear, and lifting off | `client/src/game/solo/Takeoff.ts` |
 | An anchor: its blades, core and beam, and how it comes down | `client/src/game/solo/Anchor.ts` |
+| The ring over the ice: its blades, eyes, heart and beam, and its fall | `client/src/game/solo/Ring.ts` |
+| Breaking ice, steam, and the light under the ice | `client/src/game/solo/Ice.ts` |
 | Rift, reactor field, camera, end card | `client/src/game/solo/` (loaded only when a mission starts) |
-| The Moon and Mars in the openings | `client/src/game/solo/OrbitView.ts`, with pictures made by `tools/moon-kit` |
-| Rift, alarm, lift-off and anchor sounds, the openings' scores | `tools/sounds/build_sounds.py`, from the CC0 layers |
+| The Moon, Mars and Europa in the openings | `client/src/game/solo/OrbitView.ts`, with pictures made by `tools/moon-kit` |
+| Rift, alarm, lift-off, anchor, ring and ice sounds, the openings' scores | `tools/sounds/build_sounds.py`, from the CC0 layers |
 
 ## Authoring
 
@@ -43,11 +51,21 @@ Fields a tutorial gains, checked by `shared/src/schemas/tutorial.ts`:
   the end card if the player fails.
 - `anchors` stand on the ground, each tied to the rift by a beam. A step that ends with `anchor-destroyed` sends the
   player to one: it is a target from then on, with a gold marker on it and its hull in the bar at the top.
+  An anchor with a `form` of `eye` or `heart` hangs in the air instead, as part of the `ring`. A step that ends with
+  `anchors-destroyed` sends the player to several, in any order: `count` of them, or all.
+- `ring` hangs the ring of blades under the rift, with its beam on `cutsAt`. A step's `ring: "open"` lays its heart open
+  and `ring: "fall"` brings it down.
+- `clock` is something that runs out while the pilot flies, shown in the bar on the left in its own `unit`: `from` at first and
+  `perSec` less every second. Each of the `anchors` that is destroyed slows it, and with none left it stops. At nothing the
+  mission has failed.
+- `gaze` is what a pilot risks who flies higher than `above`, in the steps that are `watched`: `warning` for `graceSec`,
+  and then `damage` every `everySec`.
+- `vents` steam the whole time.
 - `goal: "defend"` on a step puts the gold marker on what is defended.
 - `pilot.spawnPoint` pins the player to one launch pad. `pilot.lostText` is what the end card says when they are shot down.
 - On a step, `shot` is a camera move from `from` to `to`. It needs a `dwell` condition, which is its length.
 - `shot.fov` and `fovTo` are the lens, in degrees from top to bottom. Around 30 is a close-up.
-- `orbit` is a shot too, but from high above the Moon or Mars: `from`, `to`, `lookAt` and `lookTo` are `lon`, `lat` and `km`
+- `orbit` is a shot too, but from high above the Moon, Mars or Europa: `from`, `to`, `lookAt` and `lookTo` are `lon`, `lat` and `km`
   above the ground. `side` picks the pictures, `up: "horizon"` keeps the skyline level, `flickerSec` cuts the lights
   on the ground for a moment, and `glint` puts a light where there should be none.
 - `speaker` is who says the line. Leave it out for the `instructor`; leave it empty for a narrator, who has no name.
@@ -65,6 +83,14 @@ Fields a tutorial gains, checked by `shared/src/schemas/tutorial.ts`:
   They pass the camera unless `to` says where they are headed, `sec` is how long they take, and `headStart`
   is how far along the first one already is when the shot begins.
 - `signal` stands a beam of light up out of the ground, from that step on.
+- `place` puts the pilot's ship somewhere else behind the back of a shot, and `clear` takes away whatever still flies
+  against them. Both happen as well for a player who skips the shot.
+- `deepLight` is a great light that passes under the ground during a shot.
+- `chase` has something come up behind the pilot along `route`, from `headStart` behind them and at `speed`, never more
+  than `leash` behind. It builds up its speed over the first four seconds. If it catches them the mission has failed. It needs a `reach`
+  condition, which is where it ends.
+- The `reach` condition is met within `radius` of `at`, and the gold marker shows the way there. With a `wave` in the same
+  step, a `wave-cleared` step after it is left out if the pilot has already shot everything down.
 - `shot.ride` fixes the camera to the first arrival, for close-ups. The shot's points are then in the ship's own
   axes: `z` towards its nose, `y` up, `x` to its right.
 - `wave` spawns up to six attackers, out of the rift unless a ship has its own `at`. End it with the
@@ -81,9 +107,9 @@ lift-off in the meantime.
 Trying again after a loss starts at the station, not at the film. If the pictures do not arrive within twelve
 seconds, or the device cannot draw them, the mission starts at the station as well.
 
-The films' music is the theme's `opening` and `opening-mars` tracks. Each is written to the cuts and to the moments in
-`flickerSec`, so a change to the lengths of those steps needs the same change in `opening()` or `opening_mars()` in
-`tools/sounds/build_sounds.py`.
+The films' music is the theme's `opening`, `opening-mars` and `opening-europa` tracks. Each is written to the cuts and to the moments in
+`flickerSec`, so a change to the lengths of those steps needs the same change in `opening()`, `opening_mars()` or
+`opening_europa()` in `tools/sounds/build_sounds.py`.
 
 The sound of the lift-off is cut to the lengths of `wheels-up` and `lift-off`, in `lift_off()` in the same file.
 
@@ -91,6 +117,13 @@ The sound of the lift-off is cut to the lengths of `wheels-up` and `lift-off`, i
 
 `render.haze` in an arena gives it air: the ground, the buildings and the ships fade into `color` with distance, about
 two thirds of the way at `reach`. Nothing that glows does. `client/src/core/haze.ts` is all of it.
+
+## A planet and stars in the sky
+
+A panorama goes soft when a camera zooms in on it, so an arena can hang two things in front of it:
+`render.skyDisc`, a picture of a planet or a moon, and `render.skyStars`, stars drawn as points, of which the `named` ones
+stand where they are told. The drawing is in `client/src/core/skyDisc.ts`. Over Conamara these are Jupiter, the sun, and the
+Earth and the Moon, as far from the sun as they ever get from there.
 
 ## Repair gates
 
@@ -113,9 +146,14 @@ Their strength is therefore theirs alone: changing it never touches multiplayer.
 On Mars there are two more: `hull` of each anchor, and `hull` of the gunship in the last wave, which comes with less
 than a whole one. The pilot's ship there has better modules than on the Moon (`pilot.fitting`).
 
+On Europa they are `clock.perSec` with the hulls of the eyes and the heart, `gaze`, and the `speed`, `headStart` and
+`leash` of the `chase`. The numbers of the chase follow from the ship: the interceptor cruises at 31 units a second and
+boosts at 53, and the ice comes on at 27.
+
 The pilot has one life: the game mode turns respawning off, and being shot down ends the mission.
 
 With the shipped numbers a rookie bot in the player's seat wins five times out of six. On the Moon that takes it about
 two minutes of flying, with 50 to 60% of the reactor and 15 to 65% of its hull left. On Mars it takes about three, with
-10 to 50% of its hull, given the repairs a player finds at the gates. A player who does nothing loses on the Moon; on
-Mars, where the anchors have to be destroyed, they get nowhere.
+10 to 50% of its hull, given the repairs a player finds at the gates. On Europa a rookie bot wins seven times out of nine,
+with more than half of the ice left. A player who does nothing loses on the Moon and on
+Europa; on Mars, where the anchors have to be destroyed, they get nowhere.

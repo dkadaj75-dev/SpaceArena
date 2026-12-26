@@ -1,11 +1,12 @@
-"""Fetch the surveys that `bake.py` and `mars.py` work from, shrunk while they stream past. Nothing big is kept on disk.
+"""Fetch the surveys that `bake.py`, `mars.py` and `europa.py` work from, shrunk while they stream past. Nothing big is kept on disk.
 
-    python fetch.py [work-dir] [moon|mars|<name of a survey>]
+    python fetch.py [work-dir] [moon|mars|europa|<name of a survey>]
 
 The mosaics are the ones the US Geological Survey publishes, and are in the public domain. The Moon: heights by NASA's
 Lunar Reconnaissance Orbiter (LOLA), brightness and colour by Clementine; 28 GB, of which this reads 9. Mars: heights by
 Mars Global Surveyor (MOLA), colour by the Viking orbiters; 16 GB, of which this reads 3, most of it around Valles
-Marineris. Run it again to carry on from where it stopped.
+Marineris. Europa: the map of the whole moon from Voyager and Galileo pictures, and three of Galileo's passes over the ice
+round Conamara; 230 MB, and small enough to be kept as they are. Run it again to carry on from where it stopped.
 """
 import struct
 import sys
@@ -33,6 +34,10 @@ MARS = {
     "valles-colour": dict(file="Mars_Viking_MDIM21_ClrMosaic_global_232m.tif", save="valles-rgb", dtype="u1", bands=(0, 1, 2), shrink=2, rows=1, window=VALLES),
 }
 SURVEYS = MOON | MARS
+STRIPS = "https://astrogeo-ard.s3.us-west-2.amazonaws.com/jupiter/europa/galileo_voyager/usgs_controlled_mosaics/"
+EUROPA = {"europa-global.tif": MOSAICS + "Europa_Voyager_GalileoSSI_global_mosaic_500m.tif"} | {
+    f"{name}.{kind}": f"{STRIPS}{name}/{name}_GalileoSSI_Equi.{label}"
+    for name in ("12ESDKLNCL01", "E6ESDRKLIN01", "E6ESBRTPLN01") for kind, label in (("tif", "tif"), ("lbl", "isis.lbl"))}
 NOTHING = -32768
 
 
@@ -109,9 +114,25 @@ def fetch(work, file, save, dtype, bands, shrink, rows, window=None):
     print(out, shape, f"{time.time() - started:.0f} s", flush=True)
 
 
+def whole(work, save, url):
+    """A file as it is. Half of one is never left under its own name."""
+    if (work / save).exists():
+        return
+    part = work / f"{save}.part"
+    with requests.get(url, stream=True, timeout=60) as answer, part.open("wb") as out:
+        answer.raise_for_status()
+        for chunk in answer.iter_content(1 << 20):
+            out.write(chunk)
+    part.rename(work / save)
+    print(work / save, flush=True)
+
+
 if __name__ == "__main__":
     work = Path(sys.argv[1] if len(sys.argv) > 1 else "moon-work")
     work.mkdir(parents=True, exist_ok=True)
     asked = sys.argv[2:] or ["moon"]
-    for name in [n for a in asked for n in {"moon": MOON, "mars": MARS}.get(a, [a])]:
-        fetch(work, **SURVEYS[name])
+    for name in [n for a in asked for n in {"moon": MOON, "mars": MARS, "europa": EUROPA}.get(a, [a])]:
+        if name in EUROPA:
+            whole(work, name, EUROPA[name])
+        else:
+            fetch(work, **SURVEYS[name])

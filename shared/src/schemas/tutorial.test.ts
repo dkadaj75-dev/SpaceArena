@@ -7,6 +7,8 @@ import { gamemodeSchema } from "./gamemode.js";
 import { hardpointsOf, shipSchema } from "./ship.js";
 import { moduleSchema, type ModuleConfig } from "./module.js";
 import { arenaSchema } from "./arena.js";
+import { propSchema } from "./prop.js";
+import { StaticWorld } from "../collision/staticWorld.js";
 import { botprofileSchema } from "./botprofile.js";
 import { BASICS_TUTORIAL_ID, campaignOf, isMission, tutorialSchema, type TutorialConfig } from "./tutorial.js";
 
@@ -454,6 +456,94 @@ describe("shipped mission — Coprates Deep", () => {
       const { behaviors } = botprofileSchema.parse(load(`bots/${profile!.replace("bot.", "")}.json`));
       expect(behaviors.engage).toMatchObject({ targetPreference: "largest" });
     }
+  });
+
+  it("sends nothing the player could own", () => {
+    for (const id of new Set(waves.flatMap((step) => step.wave!.map((ship) => ship.ship))))
+      expect(load(`ships/${id.replace("ship.", "")}.json`)).toMatchObject({ playable: false });
+  });
+
+  it("tells a thumb what to do wherever it tells a mouse", () => {
+    for (const { hint, hintTouch } of flown) if (/shift|click|\bkey|press [a-z]\b/i.test(hint ?? "")) expect(hintTouch, hint).toBeTruthy();
+  });
+});
+
+describe("shipped mission — Conamara", () => {
+  const mission = tutorialSchema.parse(load("tutorials/solo-europa.json")) as TutorialConfig;
+  const mode = gamemodeSchema.parse(load("gamemodes/solo-europa.json"));
+  const arena = arenaSchema.parse(load("arenas/conamara.json"));
+  const flown = mission.steps.filter((step) => !step.shot && !step.orbit);
+  const waves = mission.steps.filter((step) => step.wave);
+  const chase = mission.steps.find((step) => step.chase)!;
+  const far = (a: { x: number; y?: number; z: number }, b: { x: number; y?: number; z: number }) =>
+    Math.hypot(a.x - b.x, (a.y ?? 0) - (b.y ?? 0), a.z - b.z);
+
+  it("comes after Mars on the menu", () => {
+    const others = ["solo", "solo-mars"].map((id) => tutorialSchema.parse(load(`tutorials/${id}.json`)) as TutorialConfig);
+    expect(campaignOf([mission, ...others]).map(({ id }) => id)).toEqual([...others.map(({ id }) => id), mission.id]);
+  });
+
+  it("is flown offline for no reward, on one life, in a mode that never ends itself", () => {
+    expect(mission.gamemode).toBe(mode.id);
+    expect(mode.launch).toBe("offline");
+    expect(mode.rewards).toMatchObject({ win: 0, loss: 0, perKill: 0 });
+    expect(mode.respawn.enabled).toBe(false);
+    expect(mode.eliminationEndsMatch).toBe(false);
+    const total = mission.anchors!.length + waves.reduce((sum, step) => sum + step.wave!.length, 0);
+    expect((mode.winCondition as { count: number }).count).toBeGreaterThan(total);
+  });
+
+  it("opens above Europa, with time to read every line", () => {
+    const opening = mission.steps.filter((step) => step.orbit);
+    expect(opening.map((step) => step.orbit!.side)).toEqual(["europa", "conamara", "conamara"]);
+    expect(mission.steps.slice(0, opening.length)).toEqual(opening);
+    for (const step of mission.steps.filter((step) => step.shot ?? step.orbit)) {
+      const length = step.condition.kind === "dwell" ? step.condition.seconds : 0;
+      const lines = [{ atSec: 0, text: step.text }, ...(step.more ?? [])];
+      lines.forEach((line, i) => expect((lines[i + 1]?.atSec ?? length) - line.atSec, line.text).toBeGreaterThan(line.text.length / 17));
+    }
+  });
+
+  it("leaves time to win: the ring needs longer to cut through than a slow pilot needs to stop it", () => {
+    const { from, perSec } = mission.clock!;
+    expect(from / perSec).toBeGreaterThan(240);
+  });
+
+  it("only asks the watched pilot to go where the ring cannot see them", () => {
+    for (const { id, condition } of mission.steps.filter((step) => step.watched))
+      if (condition.kind === "reach") expect((condition.at.y ?? 0) + condition.radius, id).toBeLessThan(mission.gaze!.above);
+  });
+
+  it("has the pilot put out every eye, then the heart in the middle of the ring", () => {
+    const { position, radius } = mission.ring!;
+    const eyes = mission.anchors!.filter(({ form }) => form === "eye");
+    expect(eyes).toHaveLength(3);
+    for (const eye of eyes) expect(far(eye.position, position)).toBeCloseTo(radius, 0);
+    expect(mission.anchors!.filter(({ form }) => form === "heart").map((heart) => heart.position)).toEqual([position]);
+    const sent = flown.flatMap(({ condition }) => (condition.kind === "anchors-destroyed" ? [condition] : []));
+    expect(sent.map(({ count }) => count)).toEqual([1, undefined]);
+    for (const { anchors } of sent) expect([...anchors].sort()).toEqual(eyes.map(({ id }) => id).sort());
+    expect(flown.some(({ condition }) => condition.kind === "anchor-destroyed" && condition.anchor === "heart")).toBe(true);
+  });
+
+  it("chases the pilot along a way that is open, from where they are put to where it ends", () => {
+    const { route, headStart, speed } = chase.chase!;
+    const { place } = mission.steps[mission.steps.indexOf(chase) - 1]!;
+    const end = chase.condition as { at: { x: number; y: number; z: number }; radius: number };
+    expect(Math.min(...route.map((point) => far(point, place!.at)))).toBeLessThan(25);
+    expect(headStart).toBeGreaterThan(2 * speed);
+    const props = new Map((arena.propPlacements ?? []).map(({ propId }) => [propId, propSchema.parse(load(`props/${propId.replace("prop.", "")}.json`))]));
+    const solid = new StaticWorld(arena.propPlacements ?? [], (id) => props.get(id));
+    let passed = Infinity;
+    for (let i = 1; i < route.length; i++) {
+      const [a, b] = [route[i - 1]!, route[i]!];
+      for (let t = 0; t <= 1; t += 0.1) {
+        const at = { x: a.x + (b.x - a.x) * t, y: a.y! + (b.y! - a.y!) * t, z: a.z + (b.z - a.z) * t };
+        passed = Math.min(passed, far(at, end.at));
+        expect(solid.sphereContact(at, 4), JSON.stringify(at)).toBeNull();
+      }
+    }
+    expect(passed).toBeLessThan(end.radius);
   });
 
   it("sends nothing the player could own", () => {

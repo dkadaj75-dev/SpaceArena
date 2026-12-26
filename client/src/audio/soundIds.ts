@@ -244,7 +244,7 @@ export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {
   fadeInSec: 1,
   fadeOutSec: 1,
   tracks: {},
-  screens: { boot: null, menu: null, hangar: null, shop: null, opening: null, "opening-mars": null, match: null },
+  screens: { boot: null, menu: null, hangar: null, shop: null, opening: null, "opening-mars": null, "opening-europa": null, match: null },
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
@@ -302,6 +302,7 @@ export function audioSettingsOf(theme: ThemeConfig | undefined): AudioSettings {
         shop: music?.screens?.shop ?? null,
         opening: music?.screens?.opening ?? null,
         "opening-mars": music?.screens?.["opening-mars"] ?? null,
+        "opening-europa": music?.screens?.["opening-europa"] ?? null,
         match: music?.screens?.match ?? null,
       },
     },

@@ -349,6 +349,12 @@
           "volume": 1,
           "loop": false,
           "license": "Made for the game by tools/sounds/build_sounds.py"
+        },
+        "opening-europa": {
+          "src": "content/sounds/OpeningEuropa.mp3",
+          "volume": 1,
+          "loop": false,
+          "license": "Made for the game by tools/sounds/build_sounds.py"
         }
       },
       "screens": {
@@ -358,6 +364,7 @@
         "shop": "main-menu",
         "opening": "opening",
         "opening-mars": "opening-mars",
+        "opening-europa": "opening-europa",
         "match": "arenas"
       }
     },
@@ -499,8 +506,8 @@
       "periodMs": 1400,
       "radiusScale": 1.18,
       "scaleWobble": 0.02,
-      "minAlpha": 0.13,
-      "maxAlpha": 0.17,
+      "minAlpha": 0.095,
+      "maxAlpha": 0.12,
       "impactAlpha": 0.5,
       "impactDecayMs": 420,
       "panelCount": 122,

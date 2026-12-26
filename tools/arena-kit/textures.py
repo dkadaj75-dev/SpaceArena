@@ -1,6 +1,6 @@
-"""Texture sets for the arena kit: one hard-surface trim sheet, plus lunar rock and ground.
+"""Texture sets for the arena kit: one hard-surface trim sheet, plus lunar rock and ground, and Europa's ice.
 
-    python tools/arena-kit/textures.py
+    python tools/arena-kit/textures.py [ice]
 
 Everything is drawn into a height field first; normals, occlusion, edge wear and
 dirt are derived from it, so the maps can never disagree. The sheet repeats in
@@ -8,6 +8,7 @@ U. Its rows are listed in ROWS and are the contract `kit.py` maps UVs against.
 Needs numpy and Pillow. Same input, same bytes out.
 """
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -362,12 +363,41 @@ def stone(name, source, tint, contrast, macro_from=None):
     save(f"{name}_orm.jpg", np.stack([load("ao")[..., 0], np.clip(load("rough")[..., 0], 0.7, 1), np.zeros((1024, 1024))], -1), 85)
 
 
+def ice():
+    """Europa's ice: frost over glass, crazed with fine cracks. All of it invented, and it repeats without a seam."""
+    n, rng = 1024, np.random.default_rng(1610)
+    f = np.hypot(np.fft.fftfreq(n)[:, None] * n, np.fft.fftfreq(n)[None] * n)
+
+    def field(low, high):
+        """Smooth noise with nothing broader than `low` or finer than `high` waves across the tile."""
+        a = np.fft.ifft2(np.fft.fft2(rng.normal(size=(n, n))) * np.exp(-(f / high) ** 2) * (1 - np.exp(-(f / low) ** 2))).real
+        return a / a.std()
+    crazed = sum(k * np.exp(-(field(2, w) / t) ** 2) for w, t, k in ((7, 0.018, 1.0), (13, 0.022, 0.7), (26, 0.03, 0.45)))
+    crazed = np.clip(crazed, 0, 1)
+    frost = np.clip(0.5 + 0.42 * field(2, 9) + 0.12 * field(8, 40), 0, 1)
+    grain = field(60, 220)
+    dents = field(5, 24)
+    h = frost * (0.9 * grain + 1.2) + 1.6 * dents * (0.4 + 0.6 * frost) + 0.5 * field(24, 80) - 3.2 * crazed
+    g = lambda axis: (np.roll(h, -1, axis) - np.roll(h, 1, axis)) / 2 * 0.17
+    nrm = np.stack([-g(1), g(0), np.ones_like(h)], -1)
+    nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+    tone = 0.56 * (1 + 0.10 * (frost - 0.5) + 0.028 * grain * frost + 0.10 * crazed)
+    save("ice_albedo.jpg", srgb(tone[..., None] * np.array([0.90, 0.985, 1.05])), 88)
+    save("ice_normal.jpg", nrm * 0.5 + 0.5, 88)
+    rough = np.clip(0.30 + 0.42 * frost + 0.03 * grain + 0.2 * crazed, 0.2, 0.95)
+    ao = np.clip(1 - 0.35 * crazed - 0.04 * np.maximum(-dents, 0), 0.4, 1)
+    save("ice_orm.jpg", np.stack([ao, rough, np.zeros_like(rough)], -1), 85)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    if sys.argv[1:] == ["ice"]:
+        ice()
+        sys.exit()
     with ProcessPoolExecutor(5) as pool:
         rows = [pool.submit(f) for f in (hull, tech, trim, deck, hazard, cable, light, plain)]
         stones = [pool.submit(stone, "rock", "rock_face_03", (0.235, 0.232, 0.228), 0.85),
-                  pool.submit(stone, "ground", "aerial_ground_rock", (0.300, 0.296, 0.290), 0.7)]
+                  pool.submit(stone, "ground", "aerial_ground_rock", (0.300, 0.296, 0.290), 0.7), pool.submit(ice)]
         sheet([r.result() for r in rows])
         for s in stones:
             s.result()

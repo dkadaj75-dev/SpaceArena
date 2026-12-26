@@ -1368,7 +1368,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       if (!isMission(config)) markTutorialCompleted();
       else if (outcome === "completed") markMissionCompleted(config.id);
       const score = { kills: tutorial?.kills ?? 0, seconds: tutorial?.flightSec ?? 0 };
-      const downed = tutorial?.downed ?? false;
+      const { downed = false, loss = null } = tutorial ?? {};
       tutorial = null;
       tutorialOverlay?.dispose();
       tutorialOverlay = null;
@@ -1376,8 +1376,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         // See who did it before being told how it went.
         if (downed && runtime?.killCam.playing) {
           const from = runtime.killCam.wreckEye;
-          afterKillCam = () => mission?.conclude(outcome, score, from);
-        } else mission.conclude(outcome, score, downed ? tacticalCamera.camera.globalPosition : null);
+          afterKillCam = () => mission?.conclude(outcome, score, from, loss);
+        } else mission.conclude(outcome, score, downed ? tacticalCamera.camera.globalPosition : null, loss);
         return;
       }
       if (outcome === "completed") {
@@ -2419,6 +2419,9 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       audio,
       get audioFeedback() {
         return runtime?.audioFeedback;
+      },
+      get tutorial() {
+        return tutorial;
       },
       get screenShake() {
         return runtime?.screenShake;

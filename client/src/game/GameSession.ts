@@ -482,6 +482,22 @@ export class GameSession {
     applyDamageToShip(this.sim.world, id, null, Number.MAX_SAFE_INTEGER, "kinetic");
   }
 
+  /** Hit a ship with something nobody fired: heat, for the most part, so its shield takes the first of it. */
+  strike(id: EntityId, damage: number): void {
+    applyDamageToShip(this.sim.world, id, null, damage, "energy", undefined, undefined, false);
+  }
+
+  /** Put the player's ship somewhere else, level, still, and all at once: only while nobody is looking. */
+  placePlayer(pos: { x: number; y?: number; z: number }, heading: number): void {
+    const { transforms, velocities } = this.sim.world;
+    const at = transforms.get(this.playerId);
+    if (!at) return;
+    Object.assign(at, { pos: { x: pos.x, y: pos.y ?? 0, z: pos.z }, heading, pitch: 0, up: { x: 0, y: 1, z: 0 } });
+    const velocity = velocities.get(this.playerId);
+    if (velocity) velocity.x = velocity.y = velocity.z = 0;
+    this.prev = this.cur = this.sim.snapshot();
+  }
+
   /** Take the player's ship out of the match for good: no wreck, no kill, no respawn. */
   retirePlayer(): void {
     if (!this.sim.hasShip(this.playerId)) return;

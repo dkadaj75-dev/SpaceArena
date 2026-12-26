@@ -1,0 +1,777 @@
+{
+  "id": "arena.conamara",
+  "type": "arena",
+  "version": 1,
+  "name": "Conamara",
+  "bounds": {
+    "shape": "box",
+    "width": 900.0,
+    "height": 450.0,
+    "floorY": -80.0,
+    "ceilingY": 170.0
+  },
+  "asteroidPlacements": [],
+  "propPlacements": [
+    {
+      "propId": "prop.conamara-ground-0",
+      "position": {
+        "x": -393.75,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-1",
+      "position": {
+        "x": -281.25,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-2",
+      "position": {
+        "x": -168.75,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-3",
+      "position": {
+        "x": -56.25,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-4",
+      "position": {
+        "x": 56.25,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-5",
+      "position": {
+        "x": 168.75,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-6",
+      "position": {
+        "x": 281.25,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-7",
+      "position": {
+        "x": 393.75,
+        "y": 0.0,
+        "z": -127.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-8",
+      "position": {
+        "x": -393.75,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-9",
+      "position": {
+        "x": -281.25,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-10",
+      "position": {
+        "x": -168.75,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-11",
+      "position": {
+        "x": -56.25,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-12",
+      "position": {
+        "x": 56.25,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-13",
+      "position": {
+        "x": 168.75,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-14",
+      "position": {
+        "x": 281.25,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-ground-15",
+      "position": {
+        "x": 393.75,
+        "y": 0.0,
+        "z": 97.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-hills",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-gate",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-homes",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-store",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-pad",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-dish",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-lamps",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.conamara-rocks",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": -116.1482,
+        "y": -26.2432,
+        "z": 45.9389
+      },
+      "rotation": {
+        "y": 1.4112
+      }
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": 41.8724,
+        "y": -26.7828,
+        "z": -37.9913
+      },
+      "rotation": {
+        "y": 2.247
+      }
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": 175.5373,
+        "y": -29.9463,
+        "z": -31.4679
+      },
+      "rotation": {
+        "y": 0.9661
+      }
+    }
+  ],
+  "navGraph": {
+    "nodes": [
+      {
+        "id": "nav-crack-0",
+        "position": {
+          "x": -198.4142,
+          "y": 16.222,
+          "z": 5.5257
+        }
+      },
+      {
+        "id": "nav-crack-1",
+        "position": {
+          "x": -159.0414,
+          "y": -11.1552,
+          "z": 27.0627
+        }
+      },
+      {
+        "id": "nav-crack-2",
+        "position": {
+          "x": -118.352,
+          "y": -23.2775,
+          "z": 45.521
+        }
+      },
+      {
+        "id": "nav-crack-3",
+        "position": {
+          "x": -73.9846,
+          "y": -23.4946,
+          "z": 43.7506
+        }
+      },
+      {
+        "id": "nav-crack-4",
+        "position": {
+          "x": -36.1637,
+          "y": -25.005,
+          "z": 20.4171
+        }
+      },
+      {
+        "id": "nav-crack-5",
+        "position": {
+          "x": -8.0471,
+          "y": -24.1927,
+          "z": -14.4188
+        }
+      },
+      {
+        "id": "nav-crack-6",
+        "position": {
+          "x": 17.757,
+          "y": -23.9224,
+          "z": -50.9544
+        }
+      },
+      {
+        "id": "nav-crack-7",
+        "position": {
+          "x": 54.4674,
+          "y": -24.5405,
+          "z": -76.1971
+        }
+      },
+      {
+        "id": "nav-crack-8",
+        "position": {
+          "x": 98.6206,
+          "y": -22.3664,
+          "z": -78.435
+        }
+      },
+      {
+        "id": "nav-crack-9",
+        "position": {
+          "x": 138.7383,
+          "y": -23.4337,
+          "z": -59.2099
+        }
+      },
+      {
+        "id": "nav-crack-10",
+        "position": {
+          "x": 174.5403,
+          "y": -26.745,
+          "z": -32.1633
+        }
+      },
+      {
+        "id": "nav-crack-11",
+        "position": {
+          "x": 212.9676,
+          "y": -35.048,
+          "z": -9.0944
+        }
+      },
+      {
+        "id": "nav-pit-0",
+        "position": {
+          "x": 178.0,
+          "y": 30.0,
+          "z": 8.0
+        }
+      },
+      {
+        "id": "nav-pit-1",
+        "position": {
+          "x": 202.603,
+          "y": 30.0,
+          "z": -51.397
+        }
+      },
+      {
+        "id": "nav-pit-2",
+        "position": {
+          "x": 262.0,
+          "y": 30.0,
+          "z": -76.0
+        }
+      },
+      {
+        "id": "nav-pit-3",
+        "position": {
+          "x": 321.397,
+          "y": 30.0,
+          "z": -51.397
+        }
+      },
+      {
+        "id": "nav-pit-4",
+        "position": {
+          "x": 346.0,
+          "y": 30.0,
+          "z": 8.0
+        }
+      },
+      {
+        "id": "nav-pit-5",
+        "position": {
+          "x": 321.397,
+          "y": 30.0,
+          "z": 67.397
+        }
+      },
+      {
+        "id": "nav-pit-6",
+        "position": {
+          "x": 262.0,
+          "y": 30.0,
+          "z": 92.0
+        }
+      },
+      {
+        "id": "nav-pit-7",
+        "position": {
+          "x": 202.603,
+          "y": 30.0,
+          "z": 67.397
+        }
+      },
+      {
+        "id": "nav-ice-0",
+        "position": {
+          "x": -280.0,
+          "y": 28.2301,
+          "z": 118.0
+        }
+      },
+      {
+        "id": "nav-ice-1",
+        "position": {
+          "x": -140.0,
+          "y": 39.477,
+          "z": 118.0
+        }
+      },
+      {
+        "id": "nav-ice-2",
+        "position": {
+          "x": 0.0,
+          "y": 35.2843,
+          "z": 118.0
+        }
+      },
+      {
+        "id": "nav-ice-3",
+        "position": {
+          "x": 130.0,
+          "y": 33.833,
+          "z": 118.0
+        }
+      },
+      {
+        "id": "nav-ice-4",
+        "position": {
+          "x": -280.0,
+          "y": 28.105,
+          "z": -128.0
+        }
+      },
+      {
+        "id": "nav-ice-5",
+        "position": {
+          "x": -140.0,
+          "y": 29.4371,
+          "z": -128.0
+        }
+      },
+      {
+        "id": "nav-ice-6",
+        "position": {
+          "x": 0.0,
+          "y": 32.395,
+          "z": -128.0
+        }
+      },
+      {
+        "id": "nav-ice-7",
+        "position": {
+          "x": 130.0,
+          "y": 33.4019,
+          "z": -128.0
+        }
+      },
+      {
+        "id": "nav-gate",
+        "position": {
+          "x": -250.0,
+          "y": 34.0,
+          "z": 10.0
+        },
+        "hub": true
+      }
+    ],
+    "links": [
+      [
+        "nav-crack-0",
+        "nav-crack-1"
+      ],
+      [
+        "nav-crack-1",
+        "nav-crack-2"
+      ],
+      [
+        "nav-crack-2",
+        "nav-crack-3"
+      ],
+      [
+        "nav-crack-3",
+        "nav-crack-4"
+      ],
+      [
+        "nav-crack-4",
+        "nav-crack-5"
+      ],
+      [
+        "nav-crack-5",
+        "nav-crack-6"
+      ],
+      [
+        "nav-crack-6",
+        "nav-crack-7"
+      ],
+      [
+        "nav-crack-7",
+        "nav-crack-8"
+      ],
+      [
+        "nav-crack-8",
+        "nav-crack-9"
+      ],
+      [
+        "nav-crack-9",
+        "nav-crack-10"
+      ],
+      [
+        "nav-crack-10",
+        "nav-crack-11"
+      ],
+      [
+        "nav-pit-0",
+        "nav-pit-1"
+      ],
+      [
+        "nav-pit-1",
+        "nav-pit-2"
+      ],
+      [
+        "nav-pit-2",
+        "nav-pit-3"
+      ],
+      [
+        "nav-pit-3",
+        "nav-pit-4"
+      ],
+      [
+        "nav-pit-4",
+        "nav-pit-5"
+      ],
+      [
+        "nav-pit-5",
+        "nav-pit-6"
+      ],
+      [
+        "nav-pit-6",
+        "nav-pit-7"
+      ],
+      [
+        "nav-pit-7",
+        "nav-pit-0"
+      ],
+      [
+        "nav-ice-0",
+        "nav-ice-1"
+      ],
+      [
+        "nav-ice-1",
+        "nav-ice-2"
+      ],
+      [
+        "nav-ice-2",
+        "nav-ice-3"
+      ],
+      [
+        "nav-ice-4",
+        "nav-ice-5"
+      ],
+      [
+        "nav-ice-5",
+        "nav-ice-6"
+      ],
+      [
+        "nav-ice-6",
+        "nav-ice-7"
+      ],
+      [
+        "nav-crack-11",
+        "nav-pit-0"
+      ],
+      [
+        "nav-gate",
+        "nav-crack-0"
+      ],
+      [
+        "nav-gate",
+        "nav-ice-0"
+      ],
+      [
+        "nav-gate",
+        "nav-ice-4"
+      ],
+      [
+        "nav-ice-3",
+        "nav-pit-7"
+      ],
+      [
+        "nav-ice-7",
+        "nav-pit-1"
+      ]
+    ]
+  },
+  "spawnPoints": [
+    {
+      "id": "sp-blue-1",
+      "team": 0,
+      "position": {
+        "x": -268.0,
+        "y": 12.5,
+        "z": -36.0
+      },
+      "heading": 0.55
+    },
+    {
+      "id": "sp-red-1",
+      "team": 1,
+      "position": {
+        "x": 262.0,
+        "y": 138.0,
+        "z": 8.0
+      },
+      "heading": 3.141593
+    }
+  ],
+  "spawnLaunch": true,
+  "repairGates": [
+    {
+      "id": "repair-1",
+      "position": {
+        "x": -116.1482,
+        "y": -26.2432,
+        "z": 45.9389
+      },
+      "radius": 8.5,
+      "heading": 0.1596,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    },
+    {
+      "id": "repair-2",
+      "position": {
+        "x": 41.8724,
+        "y": -26.7828,
+        "z": -37.9913
+      },
+      "radius": 8.5,
+      "heading": -0.6762,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    },
+    {
+      "id": "repair-3",
+      "position": {
+        "x": 175.5373,
+        "y": -29.9463,
+        "z": -31.4679
+      },
+      "radius": 8.5,
+      "heading": 0.6047,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    }
+  ],
+  "lighting": {
+    "ambientColor": "#a9b8c6",
+    "ambientIntensity": 0.3,
+    "groundBounceColor": "#4f6473",
+    "directionalIntensity": 1.75
+  },
+  "render": {
+    "skybox": {
+      "texture": "skyboxes/conamara.webp",
+      "intensity": 0.95,
+      "tint": "#ffffff",
+      "sun": {
+        "dir": [
+          0.902,
+          0.3584,
+          -0.2406
+        ],
+        "color": "#fff4e6",
+        "intensity": 1.75
+      }
+    },
+    "skyDisc": {
+      "texture": "textures/europa/jupiter.webp",
+      "dir": [
+        -0.9945,
+        0.1045,
+        0.0
+      ],
+      "up": [
+        0,
+        0,
+        1
+      ],
+      "degrees": 12.4
+    },
+    "skyStars": {
+      "count": 4200,
+      "named": [
+        {
+          "name": "Sun",
+          "dir": [
+            0.902,
+            0.3584,
+            -0.2406
+          ],
+          "color": "#fff6ea",
+          "size": 34
+        },
+        {
+          "name": "Earth",
+          "dir": [
+            0.8622,
+            0.3162,
+            -0.3957
+          ],
+          "color": "#3f8cff",
+          "size": 17
+        },
+        {
+          "name": "Moon",
+          "dir": [
+            0.8605,
+            0.3148,
+            -0.4005
+          ],
+          "color": "#9a9a94",
+          "size": 5
+        }
+      ]
+    },
+    "boundaryShield": {
+      "baseOpacity": 1,
+      "glowStartDistance": 14,
+      "redTransitionDistance": 5,
+      "warnDistance": 8,
+      "blueColor": "#45c8ff",
+      "redColor": "#ff405c",
+      "hexDensity": 128,
+      "hexLineWidth": 0.012,
+      "warningNotification": "notification.boundary-warning"
+    }
+  }
+}

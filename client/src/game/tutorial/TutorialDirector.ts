@@ -1,4 +1,5 @@
 import {
+  anchorsOf,
   angleDelta,
   createLogger,
   isFilmed,
@@ -62,8 +63,14 @@ export interface TutorialHost {
   stage?(step: TutorialStep, cut: boolean): void;
 }
 
-/** An anchor as a target: its core, over the ground it stands on (as `solo/Anchor` draws it), and how far round that a shot counts. */
+/** An anchor as a target: its core, over the ground a stake stands on (as `solo/Anchor` draws it), and how far round that a shot counts. */
 export const ANCHOR = { middle: 17, radius: 9 } as const;
+/** A pilot who gets back under cover is forgotten this many times faster than they were noticed. */
+const FORGET = 1.6;
+/** What chases the pilot catches up this much faster while it is further behind than its leash. */
+const LEASH_PULL = 2.5;
+/** Seconds it takes to get up to its speed: a pilot fresh out of a film first has to find the stick. */
+const CHASE_WINDUP_SEC = 4;
 const ENEMY_TEAM = 1;
 
 /** Once the boss is gone the rest of its wave follows: ms until the first, and between two. */
@@ -107,6 +114,16 @@ export class TutorialDirector {
   private readonly fallen = new Set<string>();
   /** A mission failed because its pilot was shot down. */
   downed = false;
+  /** Why it failed, when that was not the defended target or the pilot being shot down. */
+  loss: { title: string; text: string } | null = null;
+  /** What is left of the mission's `clock`, 1 to 0. */
+  clockLeft = 1;
+  /** How sure the mission's `gaze` is of the pilot, 0 to 1, and how often it has struck. */
+  stare = 0;
+  strikes = 0;
+  private strikeInSec = 0;
+  /** What the pilot is running from: how far along its route it is, and how far behind them. */
+  chase: { route: Route; front: number; gap: number } | null = null;
   /** Ships about to go the way of the boss. */
   private doomed: { id: EntityId; inMs: number }[] = [];
   /** Actors destroyed, and seconds spent flying: the mission's score. */
@@ -186,6 +203,7 @@ export class TutorialDirector {
 
     if (this.session && cur && prev) this.sampleShip(cur, prev);
     this.scuttle(dtMs);
+    if (this.session && cur && !isFilmed(step) && this.press(step, dtMs / 1000, cur)) return;
     this.signals.noneLeft = this.spawned > 0 && this.actors.size === 0;
 
     if (this.awaitingHold) {
@@ -202,6 +220,48 @@ export class TutorialDirector {
     this.advance();
   }
 
+  /** What the mission does to a pilot who takes too long, flies too high or is too slow. True if that was the end of it. */
+  private press(step: TutorialStep, dt: number, cur: Snapshot): boolean {
+    const { clock, gaze, anchors = [] } = this.config;
+    const session = this.session!;
+    const ship = findShip(cur, session.playerId);
+    if (!ship || cur.phase !== "live") return false;
+    if (clock) {
+      const standing = anchors.length === 0 ? 1 : anchors.filter(({ id }) => !this.fallen.has(id)).length / anchors.length;
+      this.clockLeft = Math.max(0, this.clockLeft - (clock.perSec * standing * dt) / clock.from);
+      if (this.clockLeft <= 0) {
+        this.loss = { title: clock.lostTitle, text: clock.lostText };
+        this.end("failed");
+        return true;
+      }
+    }
+    if (gaze) {
+      const seen = step.watched === true && !ship.launchLocked && ship.pos.y > gaze.above;
+      this.stare = Math.min(1, Math.max(0, this.stare + (seen ? dt : -dt * FORGET) / gaze.graceSec));
+      this.strikeInSec = this.stare < 1 ? 0 : this.strikeInSec - dt;
+      if (this.stare >= 1 && this.strikeInSec <= 0) {
+        this.strikeInSec = gaze.everySec;
+        this.strikes++;
+        session.strike(session.playerId, gaze.damage);
+      }
+    }
+    if (step.chase && this.chase) {
+      const { route } = this.chase;
+      const at = route.project(ship.pos);
+      const pull = this.chase.gap > step.chase.leash ? LEASH_PULL : 1;
+      this.chase.front += step.chase.speed * pull * Math.min(1, this.signals.elapsedSec / CHASE_WINDUP_SEC) * dt;
+      this.chase.gap = at - this.chase.front;
+      if (this.chase.gap <= 0) {
+        // Its end is the pilot's: the ship breaks up, and the event of that ends the mission.
+        this.loss = { title: step.chase.lostTitle, text: step.chase.lostText };
+        this.chase.gap = 0;
+        this.chase.front = at;
+        if (session.sim.hasShip(session.playerId)) session.scuttle(session.playerId);
+      }
+    }
+    return false;
+  }
+
   /** Read this frame's snapshot facts off the player's ship. */
   private sampleShip(cur: Snapshot, prev: Snapshot): void {
     const session = this.session;
@@ -213,6 +273,11 @@ export class TutorialDirector {
     if (!ship.launchLocked) {
       this.signals.throttle = Math.max(this.signals.throttle, ship.throttle);
       this.signals.slowest = Math.min(this.signals.slowest, ship.throttle);
+    }
+    const condition = this.currentStep?.condition;
+    if (condition?.kind === "reach") {
+      const { x, y = 0, z } = condition.at;
+      if (Math.hypot(ship.pos.x - x, ship.pos.y - y, ship.pos.z - z) < condition.radius) this.signals.reached = true;
     }
     const before = findShip(prev, session.playerId);
     if (before && before !== ship) {
@@ -334,13 +399,17 @@ export class TutorialDirector {
         this.enter(i);
         return;
       }
+      this.rearrange(step);
       this.host.stage?.(step, true);
     }
     this.end("completed");
   }
 
   private advance(): void {
-    const next = this.index + 1;
+    let next = this.index + 1;
+    // No order to shoot down what the pilot has shot down on the way here.
+    const { condition, wave } = this.steps[next] ?? {};
+    if (condition?.kind === "wave-cleared" && !wave && this.spawned > 0 && this.actors.size === 0) next++;
     if (next >= this.steps.length) {
       this.end("completed");
       return;
@@ -371,19 +440,32 @@ export class TutorialDirector {
   /** Do what a step does to the world. Waits for the match, on a step that opens one. */
   private act(step: TutorialStep): void {
     this.unstaged = false;
-    this.wakeAnchor(step);
+    anchorsOf(step.condition).forEach((anchor) => this.wakeAnchor(anchor));
+    this.rearrange(step);
+    this.chase = null;
+    if (step.chase && this.session) {
+      const route = new Route(step.chase.route);
+      const ship = findShip(this.session.curSnapshot, this.session.playerId);
+      this.chase = { route, front: (ship ? route.project(ship.pos) : 0) - step.chase.headStart, gap: step.chase.headStart };
+    }
     if (step.spawn) this.spawn(step.spawn);
     step.wave?.forEach((ship, i, wave) => this.spawn(ship, ship.at ?? this.riftExit(i, wave.length)));
     this.host.stage?.(step, false);
   }
 
+  /** What a step does behind the back of its shot. It has to be done even if the shot is skipped. */
+  private rearrange({ clear, place }: TutorialStep): void {
+    if (clear) this.doomed = [...this.actors.keys()].map((id, i) => ({ id, inMs: i * SCUTTLE_GAP_MS }));
+    if (place) this.session?.placePlayer(place.at, place.heading);
+  }
+
   /** The anchor a step is about becomes a target, in the order of the story and not of who flies past which one first. */
-  private wakeAnchor({ condition }: TutorialStep): void {
-    if (condition.kind !== "anchor-destroyed" || !this.session) return;
-    const anchor = this.config.anchors?.find(({ id }) => id === condition.anchor);
-    if (!anchor || this.fallen.has(anchor.id)) return;
+  private wakeAnchor(which: string): void {
+    const anchor = this.config.anchors?.find(({ id }) => id === which);
+    if (!anchor || !this.session || this.fallen.has(which) || [...this.anchors.values()].includes(which)) return;
     const { x, y = 0, z } = anchor.position;
-    this.anchors.set(this.session.spawnStructure(anchor.name, { x, y: y + ANCHOR.middle, z }, ANCHOR.radius, anchor.hull, ENEMY_TEAM), anchor.id);
+    const middle = anchor.form === "stake" ? ANCHOR.middle : 0;
+    this.anchors.set(this.session.spawnStructure(anchor.name, { x, y: y + middle, z }, ANCHOR.radius, anchor.hull, ENEMY_TEAM), which);
   }
 
   /** Ship `i` of `n` starts inside the rift, fanned out so none is on top of another. */
@@ -471,5 +553,47 @@ export class TutorialDirector {
     this.finished = true;
     this.session = null;
     this.host.present(null);
+  }
+}
+
+/** A line through the arena, and how far along it something is. */
+export class Route {
+  readonly length: number;
+  private readonly points: { x: number; y: number; z: number; at: number }[];
+
+  constructor(points: NonNullable<TutorialStep["chase"]>["route"]) {
+    let at = 0;
+    this.points = points.map(({ x, y = 0, z }, i) => {
+      const last = points[i - 1];
+      if (last) at += Math.hypot(x - last.x, y - (last.y ?? 0), z - last.z);
+      return { x, y, z, at };
+    });
+    this.length = at;
+  }
+
+  /** How far along it the point nearest to `pos` is. */
+  project(pos: { x: number; y: number; z: number }): number {
+    let nearest = Infinity;
+    let along = 0;
+    for (let i = 1; i < this.points.length; i++) {
+      const a = this.points[i - 1]!;
+      const b = this.points[i]!;
+      const run = b.at - a.at;
+      const t = Math.min(1, Math.max(0, ((pos.x - a.x) * (b.x - a.x) + (pos.y - a.y) * (b.y - a.y) + (pos.z - a.z) * (b.z - a.z)) / run ** 2));
+      const off = Math.hypot(a.x + (b.x - a.x) * t - pos.x, a.y + (b.y - a.y) * t - pos.y, a.z + (b.z - a.z) * t - pos.z);
+      if (off < nearest) {
+        nearest = off;
+        along = a.at + run * t;
+      }
+    }
+    return along;
+  }
+
+  /** The point `along` units from its beginning. */
+  point(along: number): { x: number; y: number; z: number } {
+    const i = Math.max(1, this.points.findIndex((p, k) => k > 0 && p.at >= along));
+    const [a, b] = along >= this.length ? this.points.slice(-2) : [this.points[i - 1]!, this.points[i]!];
+    const t = Math.min(1, Math.max(0, (along - a!.at) / (b!.at - a!.at)));
+    return { x: a!.x + (b!.x - a!.x) * t, y: a!.y + (b!.y - a!.y) * t, z: a!.z + (b!.z - a!.z) * t };
   }
 }

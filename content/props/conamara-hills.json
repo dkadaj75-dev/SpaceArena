@@ -1,0 +1,12 @@
+{
+  "id": "prop.conamara-hills",
+  "type": "prop",
+  "version": 1,
+  "name": "Conamara Beyond",
+  "category": "terrain",
+  "impactDamage": 0,
+  "render": {
+    "recipe": "model.static",
+    "model": "props/conamara-hills.glb"
+  }
+}

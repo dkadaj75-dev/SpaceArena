@@ -71,7 +71,7 @@ describe("MissionScreen", () => {
     ["failed", "Try again"],
   ] as const)("ends on a card that says how it went: %s", (outcome, again) => {
     const { screen, callbacks } = mount();
-    screen.showResult(outcome, "Station 33", "For tonight.", { kills: 8, seconds: 125.7, integrity: 0.634 });
+    screen.showResult(outcome, "Station 33", "For tonight.", { kills: 8, seconds: 125.7, left: "64%" });
     const card = $("[data-mission-result]");
     expect(card.dataset["missionResult"]).toBe(outcome);
     expect([...card.querySelectorAll("dd")].map((dd) => dd.textContent)).toEqual(["8", "64%", "2:05"]);
@@ -85,7 +85,7 @@ describe("MissionScreen", () => {
 
   it("offers the next mission first, once this one is won", () => {
     const callbacks = { onSkip: vi.fn(), onAgain: vi.fn(), onMenu: vi.fn(), onNext: vi.fn() };
-    const score = { kills: 8, seconds: 125, integrity: 1 };
+    const score = { kills: 8, seconds: 125, left: "100%" };
     const labels = () => [...document.querySelectorAll("[data-mission-result] button")].map((each) => each.textContent);
     screen = new MissionScreen(document.body, "Reactor", callbacks);
     screen.showResult("failed", "Lost", "Gone.", score);

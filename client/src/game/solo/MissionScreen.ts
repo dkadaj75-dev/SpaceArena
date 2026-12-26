@@ -15,8 +15,8 @@ export interface MissionScore {
   kills: number;
   /** Seconds the pilot spent flying. */
   seconds: number;
-  /** What is left of the thing they defended, 0..1. */
-  integrity: number;
+  /** What is left of the thing they flew for, in words. */
+  left: string;
 }
 
 export interface MissionScreenCallbacks {
@@ -65,8 +65,9 @@ export class MissionScreen {
   private readonly goalText = element("span", "sa-mission-goal-text");
   private readonly placed: ArrowPlacement = { x: 0, y: 0, rotationRad: 0 };
   private readonly caption: HTMLElement;
+  private readonly warning = element("div", "sa-mission-warning");
   private alarmMs = 0;
-  private shown = { percent: -1, hostiles: -1 };
+  private shown = { left: "", hostiles: -1 };
 
   constructor(parent: HTMLElement, private readonly defended: string | undefined, private readonly callbacks: MissionScreenCallbacks) {
     injectStyle();
@@ -96,6 +97,8 @@ export class MissionScreen {
 
     this.goal.append(this.goalArrow, element("div", "sa-mission-goal-ring"), this.goalText);
     this.goal.hidden = true;
+    this.warning.setAttribute("role", "alert");
+    this.warning.hidden = true;
 
     this.root.append(
       this.goal,
@@ -108,6 +111,7 @@ export class MissionScreen {
       skip,
       this.gauge,
       this.boss,
+      this.warning,
     );
     parent.append(this.root);
     document.body.classList.add(MISSION_CLASS);
@@ -164,20 +168,29 @@ export class MissionScreen {
     this.alarmMs = ALARM_MS;
   }
 
-  updateGauge(integrity: number, hostiles: number, dtMs: number): void {
+  /** `integrity`: what is left, 0..1. `left` says it in something other than percent. */
+  updateGauge(integrity: number, hostiles: number, dtMs: number, left?: string): void {
     this.alarmMs = Math.max(0, this.alarmMs - dtMs);
     this.gauge.classList.toggle("hit", this.alarmMs > 0);
     const percent = Math.ceil(Math.max(0, integrity) * 100);
-    if (percent !== this.shown.percent) {
-      this.shown.percent = percent;
+    const text = left ?? `${percent}%`;
+    if (text !== this.shown.left) {
+      this.shown.left = text;
       this.gaugeFill.style.transform = `scaleX(${percent / 100})`;
-      this.gaugeText.textContent = `${percent}%`;
+      this.gaugeText.textContent = text;
       this.gauge.classList.toggle("critical", integrity < CRITICAL);
     }
     if (hostiles !== this.shown.hostiles) {
       this.shown.hostiles = hostiles;
       this.hostiles.textContent = hostiles === 0 ? "" : `${hostiles} hostile${hostiles === 1 ? "" : "s"}`;
     }
+  }
+
+  /** Tell the pilot something they have to act on now; an empty text takes it away. */
+  warn(text: string, tone: "alarm" | "notice"): void {
+    this.warning.hidden = text === "";
+    if (this.warning.textContent !== text) this.warning.textContent = text;
+    this.warning.classList.toggle("alarm", tone === "alarm");
   }
 
   /** What is left of the big one, 0..1; null while there is none. */
@@ -227,7 +240,7 @@ export class MissionScreen {
     const seconds = Math.floor(score.seconds % 60).toString().padStart(2, "0");
     for (const [name, value] of [
       ["Hostiles down", String(score.kills)],
-      ...(this.defended ? [[this.defended, `${Math.ceil(Math.max(0, score.integrity) * 100)}%`]] : []),
+      ...(this.defended ? [[this.defended, score.left]] : []),
       ["Time in flight", `${minutes}:${seconds}`],
     ] as [string, string][]) {
       stats.append(element("dt", "", name), element("dd", "", value));
@@ -484,6 +497,27 @@ body.sa-on-mission .hud-minimap canvas {
   text-shadow: 0 1px 3px var(--sa-n-900);
 }
 .sa-mission-goal.away .sa-mission-goal-text { top: -0.7em; }
+.sa-mission-warning {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + max(126px, 25vh));
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  text-align: center;
+  font: var(--sa-type-h3);
+  background: color-mix(in srgb, var(--sa-n-900) 72%, transparent);
+  border-radius: var(--sa-radius-small);
+  font-variant-numeric: tabular-nums;
+}
+.sa-mission-warning[hidden] { display: none; }
+.sa-mission-warning.alarm {
+  background: color-mix(in srgb, var(--sa-red-500) 38%, color-mix(in srgb, var(--sa-n-900) 80%, transparent));
+  animation: sa-mission-alarm 700ms ease-in-out infinite alternate;
+}
+@keyframes sa-mission-alarm { from { opacity: 0.72; } to { opacity: 1; } }
+@media (max-height: 500px) { .sa-mission-warning { top: calc(env(safe-area-inset-top, 0px) + 88px); font: var(--sa-type-body); } }
 .sa-mission-card {
   position: absolute;
   left: 50%;

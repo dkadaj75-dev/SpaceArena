@@ -52,6 +52,21 @@ describe("tutorial step conditions", () => {
     expect(conditionMet(any, signals({ toggled: new Set(["laser"]) }))).toBe(true);
   });
 
+  it("reach waits for the ship to have been there", () => {
+    const c: TutorialCondition = { kind: "reach", at: { x: 1, y: 2, z: 3 }, radius: 10 };
+    expect(conditionMet(c, signals())).toBe(false);
+    expect(conditionMet(c, signals({ reached: true }))).toBe(true);
+  });
+
+  it("anchors-destroyed wants all of them, or as many as it says, in any order", () => {
+    const all: TutorialCondition = { kind: "anchors-destroyed", anchors: ["a", "b", "c"] };
+    const one: TutorialCondition = { ...all, count: 1 };
+    expect(conditionMet(one, signals({ fallen: new Set(["d"]) }))).toBe(false);
+    expect(conditionMet(one, signals({ fallen: new Set(["c"]) }))).toBe(true);
+    expect(conditionMet(all, signals({ fallen: new Set(["c", "a"]) }))).toBe(false);
+    expect(conditionMet(all, signals({ fallen: new Set(["c", "a", "b"]) }))).toBe(true);
+  });
+
   it("lock-acquired reads the sim's completed lock", () => {
     const c: TutorialCondition = { kind: "lock-acquired" };
     expect(conditionMet(c, signals())).toBe(false);
