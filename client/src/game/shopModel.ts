@@ -1,4 +1,4 @@
-import { playerShips, type ConfigService, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
+import { playerShips, shopTerms, type ConfigService, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
 import type { OwnershipStore } from "./ownershipStore.js";
 import { moduleStats } from "./moduleSummary.js";
 import {
@@ -17,8 +17,8 @@ import {
  * talking to a server or to the offline ledger.
  *
  * THE BUY STEP IS REAL, ONLY THE COST IS NOT (see `offlineOwnership.ts`): the
- * price chip always renders the authored number and says FREE only because the
- * number is currently zero.
+ * price chip renders what {@link shopTerms} asks, and says FREE only because that
+ * is currently zero (`progression.freeShop`, for testing).
  */
 
 export type ShopTab = "ships" | "modules" | "paints";
@@ -87,23 +87,13 @@ export function priceLabel(price: number): string {
   return price <= 0 ? "FREE" : `${price} cr`;
 }
 
-/**
- * A hull's price. `ShipConfig` carries no price today — contract §1 puts prices
- * on modules and cosmetics — so every hull reads FREE until content authors
- * one, and this picks it up the moment it does.
- */
-export function shipPrice(ship: ShipConfig): number {
-  const price = (ship as { price?: unknown }).price;
-  return typeof price === "number" && price > 0 ? price : 0;
-}
-
 export function shipEntries(configs: Pick<ConfigService, "getAll">, owned: ShopOwnership): ShopEntry[] {
   const ownedShips = owned.ownedShips();
   return sortedShips(configs).map((ship) => ({
     id: ship.id,
     name: ship.name ?? ship.id,
     sub: `${ship.class} hull`,
-    price: shipPrice(ship),
+    price: shopTerms(configs, ship).price,
     state: ownedShips.has(ship.id) ? ("owned" as const) : ("buy" as const),
     chips: shipChips(ship),
   }));
@@ -130,16 +120,17 @@ export function moduleGroups(configs: Pick<ConfigService, "getAll">, owned: Shop
     (a, b) => a.level - b.level || (a.name ?? a.id).localeCompare(b.name ?? b.id),
   );
   for (const mod of modules) {
+    const { price, requiresLevel } = shopTerms(configs, mod);
     const entry: ShopEntry = {
       id: mod.id,
       name: mod.name ?? mod.id,
-      sub: moduleSubLine(mod),
-      price: mod.price,
+      sub: moduleSubLine(mod.family, requiresLevel),
+      price,
       state: ownedModules.has(mod.id) ? "owned" : "buy",
       // Four chips is what one row fits; moduleSummary already orders them by
       // what matters for the family.
       chips: moduleStats(mod).slice(0, 4),
-      ...(mod.requiresLevel > 1 ? { requiresLevel: mod.requiresLevel } : {}),
+      ...(requiresLevel > 1 ? { requiresLevel } : {}),
     };
     const list = byFamily.get(mod.family);
     if (list) list.push(entry);
@@ -159,8 +150,8 @@ export function moduleGroups(configs: Pick<ConfigService, "getAll">, owned: Shop
  * server refused with "requires level 3" (finding 44). A gate of 1 is no gate,
  * so it says nothing rather than "Lv 1 required".
  */
-function moduleSubLine(mod: ModuleConfig): string {
-  return mod.requiresLevel > 1 ? `${mod.family} · Requires Lv ${mod.requiresLevel}` : mod.family;
+function moduleSubLine(family: string, requiresLevel: number): string {
+  return requiresLevel > 1 ? `${family} · Requires Lv ${requiresLevel}` : family;
 }
 
 /**
@@ -206,7 +197,7 @@ export function paintEntries(
       id: cosmetic.id,
       name: cosmetic.name ?? cosmetic.id,
       sub: applicabilityLabel(cosmetic, shipName),
-      price: cosmetic.price,
+      price: shopTerms(configs, cosmetic).price,
       state: target.equipped ? "equipped" : isOwned ? "owned" : "buy",
       chips: [],
       paint: cosmeticSwatch(cosmetic),

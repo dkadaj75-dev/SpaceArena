@@ -1,4 +1,4 @@
-import { cosmeticsForShip, cosmeticDisplayName, cosmeticSwatch, type ConfigService } from "@space-arena/shared";
+import { cosmeticsForShip, cosmeticDisplayName, cosmeticSwatch, shopTerms, type ConfigService } from "@space-arena/shared";
 import type { OwnershipStore } from "./ownershipStore.js";
 
 export interface HangarSkinEntry {
@@ -25,7 +25,7 @@ export function hangarSkinEntries(
     return {
       id: cosmetic.id,
       name: cosmeticDisplayName(cosmetic),
-      price: cosmetic.price,
+      price: shopTerms(configs, cosmetic).price,
       primary: swatch.primary,
       accent: swatch.accent,
       owned: owned.has(cosmetic.id),

@@ -12,6 +12,7 @@
     1500
   ],
   "starterCredits": 250,
+  "freeShop": true,
   "rewards": {
     "perKill": 10,
     "win": 100,

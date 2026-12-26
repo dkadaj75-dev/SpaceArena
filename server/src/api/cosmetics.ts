@@ -3,6 +3,7 @@ import {
   buyCosmeticBodySchema,
   cosmeticAppliesTo,
   selectCosmeticBodySchema,
+  shopTerms,
   type CosmeticConfig,
   type ShipConfig,
 } from "@space-arena/shared";
@@ -40,13 +41,14 @@ export function createCosmeticsRouter(): Router {
         res.json({ cosmeticId: cosmetic.id, credits: profile.credits });
         return;
       }
+      const { price } = shopTerms(configs, cosmetic);
       const credits = withTransaction(() => {
-        if (!profilesRepo.tryDebit(req.userId!, cosmetic.price)) return null;
+        if (!profilesRepo.tryDebit(req.userId!, price)) return null;
         ownedCosmeticsRepo.grant(req.userId!, cosmetic.id);
         return profilesRepo.byUser(req.userId!)!.credits;
       });
       if (credits === null) {
-        sendError(res, 409, "insufficient-credits", `need ${cosmetic.price} credits, have ${profile.credits}`);
+        sendError(res, 409, "insufficient-credits", `need ${price} credits, have ${profile.credits}`);
         return;
       }
       res.json({ cosmeticId: cosmetic.id, credits });

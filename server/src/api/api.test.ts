@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
-import { loadoutFittingId, setGlobalLogLevel } from "@space-arena/shared";
+import { loadoutFittingId, setGlobalLogLevel, type ProgressionConfig } from "@space-arena/shared";
 import { loadContent, setConfigService } from "../configService.js";
 import { openDatabase, setDb } from "../db/index.js";
 import { clientMetricsRepo, profilesRepo } from "../db/repos.js";
@@ -22,7 +22,10 @@ async function newUser(email: string): Promise<{ auth: string; userId: string }>
 }
 
 beforeAll(async () => {
-  setConfigService(await loadContent());
+  const configs = await loadContent();
+  setConfigService(configs);
+  // These are about paying, whatever the shipped shop asks for just now.
+  configs.replace({ ...configs.get<ProgressionConfig>("progression", "progression.default")!, freeShop: false });
   setDb(openDatabase(":memory:"));
   app = createHttpApp();
 });

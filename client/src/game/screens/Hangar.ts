@@ -2,6 +2,7 @@ import type { Scene } from "@babylonjs/core";
 import {
   createLogger,
   playerShips,
+  shopTerms,
   type ConfigService,
   type HardpointMap,
   type ModuleConfig,
@@ -30,7 +31,7 @@ import { loadLocalLoadout, saveLocalLoadout } from "../offlineFittings.js";
 import { STARTER_SHIP_ID } from "../offlineOwnership.js";
 import type { OwnershipStore } from "../ownershipStore.js";
 import type { ParticleQuality } from "../ShipSocketRig.js";
-import { priceLabel, shipPrice } from "../shopModel.js";
+import { priceLabel } from "../shopModel.js";
 import type { TacticalCamera } from "../TacticalCamera.js";
 import { designTokenCssVars } from "../themeTokens.js";
 import {
@@ -792,8 +793,8 @@ export class Hangar {
   /** What stands between the pilot and a module: their level if it is too low, else its price. */
   private lockOf(module: ModuleConfig): string {
     const state = this.auth.getState();
-    const needs = module.requiresLevel ?? 0;
-    return state.status === "authed" && needs > state.profile.level ? `LEVEL ${needs}` : priceLabel(module.price);
+    const { price, requiresLevel } = shopTerms(this.configs, module);
+    return state.status === "authed" && requiresLevel > state.profile.level ? `LEVEL ${requiresLevel}` : priceLabel(price);
   }
 
   private fillPaints(list: HTMLElement, ship: ShipConfig): void {
@@ -812,7 +813,7 @@ export class Hangar {
       el("div", "hangar-list-title", `${ship.name ?? ship.id}, ${ship.class} ship`),
       el("div", "hangar-locked-stats", `${mounts} mounts on the hull · ${this.slots.length - mounts} systems inside`),
       el("div", "hangar-hint", "Not yours yet. Buy it to fit it and fly it: it comes ready to go."),
-      button("hangar-btn primary hangar-buy", `Buy · ${priceLabel(shipPrice(ship))}`, () =>
+      button("hangar-btn primary hangar-buy", `Buy · ${priceLabel(shopTerms(this.configs, ship).price)}`, () =>
         void this.account(() => this.ownership.buyShip(ship.id), "Purchase failed")),
     );
   }
