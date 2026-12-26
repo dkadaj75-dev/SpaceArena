@@ -28,7 +28,7 @@ export interface HangarStatPanel {
   powerDrawTotal: number;
   /**
    * Slots whose module the hull has no power left for. Not an error: the fit can be
-   * saved and flown, but these start switched off, and a gun among them stays off.
+   * saved and flown, but these cannot be switched on. Never a gun: those always fire.
    */
   unpowered: number[];
 }

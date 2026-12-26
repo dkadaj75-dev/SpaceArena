@@ -27,6 +27,7 @@ const MODULES: ModuleConfig[] = [
   weapon("module.laser-mk1", "Pulse Laser Mk I", "laser", 0, 2),
   weapon("module.laser-mk2", "Pulse Laser Mk II", "laser", 250, 4),
   weapon("module.laser-burst", "Burst Emitter", "laser", 300, 3, 9),
+  { ...system("module.shield-mk1", "Shield Mk I", "shield"), power: { draw: 4 } },
   system("module.reactor-mk1", "Reactor Mk I", "generator"),
   system("module.engine-mk1", "Engine Mk I", "engine"),
 ];
@@ -35,7 +36,7 @@ const MODULES: ModuleConfig[] = [
 const SHIPS: ShipConfig[] = [
   ship("ship.interceptor", "Interceptor", "light", [
     socket("hp-nose", "hardpoint", ["laser", "kinetic"], 0),
-    socket("hp-wing-l", "hardpoint", ["kinetic"], -1),
+    socket("hp-wing-l", "hardpoint", ["kinetic", "shield"], -1),
     socket("in-generator", "internal", ["generator"], 0),
   ], ["module.laser-mk1", null, null]),
   ship("ship.brawler", "Brawler", "heavy", [
@@ -60,7 +61,7 @@ let assets: AssetRegistry;
 let camera: ArcRotateCamera;
 const mounted: Hangar[] = [];
 
-const OWNED_MODULES = ["module.laser-mk1", "module.laser-burst", "module.kinetic-mk1", "module.kinetic-mk2", "module.reactor-mk1", "module.engine-mk1"];
+const OWNED_MODULES = ["module.laser-mk1", "module.laser-burst", "module.kinetic-mk1", "module.kinetic-mk2", "module.shield-mk1", "module.reactor-mk1", "module.engine-mk1"];
 const store = (seed: ConstructorParameters<typeof FakeOwnershipStore>[0] = {}): FakeOwnershipStore =>
   new FakeOwnershipStore({ ships: ["ship.interceptor", "ship.brawler"], modules: OWNED_MODULES, ...seed });
 
@@ -278,15 +279,21 @@ describe("before and after", () => {
     expect(figure("dps")).toBe("9");
   });
 
-  it("marks what asks for more power than is left, and warns once it is fitted", async () => {
+  it("marks what asks for more power than is left, and says what it leaves without: never a gun", async () => {
     await mount();
     expect(cards(".heavy")).toEqual(["module.kinetic-mk2"]);
-    expect(document.querySelector(".hangar-over")).toBeNull();
     card("module.kinetic-mk2").click();
-    expect(one<HTMLElement>('.hangar-spec[data-key="power"]').classList.contains("warn")).toBe(true);
-    expect(text(".hangar-over")).toMatch(/not enough power/i);
-    // Unwise, not forbidden.
     expect(loadouts()["ship.interceptor"]).toEqual({ "0": "module.kinetic-mk2" });
+    // More than the ship has, and it fires all the same.
+    expect(document.querySelector(".hangar-over")).toBeNull();
+    expect(slot("hp-nose").classList.contains("unpowered")).toBe(false);
+    slot("hp-wing-l").click();
+    card("module.shield-mk1").click();
+    expect(one<HTMLElement>('.hangar-spec[data-key="power"]').classList.contains("warn")).toBe(true);
+    expect(text(".hangar-over")).toBe("Not enough power. Stays off: Shield Mk I");
+    expect(slot("hp-wing-l").classList.contains("unpowered")).toBe(true);
+    // Unwise, not forbidden.
+    expect(loadouts()["ship.interceptor"]).toEqual({ "0": "module.kinetic-mk2", "1": "module.shield-mk1" });
   });
 });
 

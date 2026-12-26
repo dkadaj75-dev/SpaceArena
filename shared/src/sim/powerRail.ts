@@ -9,7 +9,7 @@ import type { ModuleRuntime } from "./components.js";
  * A module's own energy tank is a reservoir: it drains while the module works
  * and refills while it rests. The rail is the opposite kind of quantity — an
  * instantaneous current budget. A module occupies its `power.draw` for as long as it is active, and
- * the sum across active modules may never exceed the hull's `power.capacity`.
+ * nothing that can be switched on may take the sum past the hull's `power.capacity`.
  *
  * Capacity is a pure HULL stat since the transformer family was retired (owner
  * 2026-08-22): no bay widens the rail any more, so how much a ship can run at
@@ -31,6 +31,11 @@ import type { ModuleRuntime } from "./components.js";
  * now has no control that could bring it back, so the DEPLOYABLE is refused
  * instead and weapons hold the rail for the whole match. See
  * {@link isRailPermanent}.
+ *
+ * Since 2026-12-26 every fitted gun is therefore online, even where the guns
+ * alone ask for more than the hull delivers. A gun the rail could not seat used
+ * to be dead for the whole match: three Mk II lasers on a Brawler fired as two.
+ * What heavy guns cost is the power they leave for a shield.
  *
  * INTERNALS never contend, and never did. They are the ship's own systems — the
  * very things that *supply* the rail — and they have no toggle, so pricing them
@@ -118,9 +123,10 @@ export function modulesToShedFor(
 }
 
 /**
- * Which of `modules` may come up at SPAWN, filled greedily in slot order until
- * the rail is full. Everything else starts offline — this is the "install both,
- * only one runs" behaviour at the moment the ship appears.
+ * Which of `modules` may come up at SPAWN: everything that can never be switched
+ * off or on ({@link isRailPermanent}), and then the rest, greedily in slot order
+ * until the rail is full. Whatever is left starts offline — this is the "install
+ * both, only one runs" behaviour at the moment the ship appears.
  *
  * Slot order (not draw order) is the tie-break on purpose: the hangar list reads
  * top-down, so the pilot's first hardpoint is the one that boots. The hangar asks
@@ -131,23 +137,14 @@ export function railAdmitted<T extends Pick<ModuleRuntime, "moduleId" | "hardpoi
   modules: readonly T[],
   capacity: number,
 ): Set<T> {
-  const admitted = new Set<T>();
+  const configOf = (m: T): ModuleConfig | undefined => configs.get<ModuleConfig>("module", m.moduleId);
+  const admitted = new Set(modules.filter((m) => isRailPermanent(configOf(m))));
   let committed = 0;
-  // Permanents first, then everything else, each group in slot order. They can
-  // never be shed later (see {@link isRailPermanent}), so a rail that seats a
-  // deployable ahead of a gun would strand the gun for the whole match.
-  const order = [...modules].sort((a, b) => {
-    const pa = isRailPermanent(configs.get<ModuleConfig>("module", a.moduleId)) ? 0 : 1;
-    const pb = isRailPermanent(configs.get<ModuleConfig>("module", b.moduleId)) ? 0 : 1;
-    return pa !== pb ? pa - pb : a.hardpointIndex - b.hardpointIndex;
-  });
-  for (const m of order) {
-    const draw = powerDrawOf(configs.get<ModuleConfig>("module", m.moduleId));
-    if (draw === 0) {
-      admitted.add(m);
-      continue;
-    }
-    if (committed + draw > capacity) continue;
+  for (const m of admitted) committed += powerDrawOf(configOf(m));
+  for (const m of [...modules].sort((a, b) => a.hardpointIndex - b.hardpointIndex)) {
+    if (admitted.has(m)) continue;
+    const draw = powerDrawOf(configOf(m));
+    if (draw > 0 && committed + draw > capacity) continue;
     committed += draw;
     admitted.add(m);
   }

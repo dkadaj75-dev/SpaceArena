@@ -166,7 +166,7 @@ describe("FlightButtons", () => {
     expect(button("fire").classList).toContain("state-reloading");
     expect(text("fire", "rounds")).toBe("DRY");
     expect(text("fire", "cooldown-secs")).toBe("2");
-    // No power at launch: cold for the whole match.
+    // An older server left a gun without power: cold for the whole match.
     show([fitted(0, "module.cannon", { state: "retracted" })]);
     expect(button("fire").classList).toContain("unpowered");
   });
