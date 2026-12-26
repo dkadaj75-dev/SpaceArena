@@ -62,6 +62,7 @@ import {
   type ShipConfig,
 } from "@space-arena/shared";
 import { wireContentHotReload } from "./core/contentHotReload.js";
+import { loadContentJson } from "./core/contentLoader.js";
 import { recoverFromStaleContentPack } from "./core/contentRecovery.js";
 import { designTokenCssVars } from "./game/themeTokens.js";
 import { createUpdateGate } from "./core/swUpdate.js";
@@ -158,19 +159,6 @@ const chaseFrameScratch: FrameAttitude = { heading: 0, pitch: 0, up: { x: 0, y: 
 const FALLBACK_ARENA_ID = "arena.ring-nebula";
 
 /**
- * Content lives at `content/*` under the site base (BASE_URL is "/" everywhere
- * except GitHub Pages): the Vite plugin serves it in dev
- * (client/vite.config.ts), Express serves it in production
- * (server/src/staticSite.ts), and the service worker puts a network-first cache
- * in front of it so a new pack goes live without a redeploy (ROADMAP §11 6.5).
- */
-async function fetchLoader(relPath: string): Promise<unknown> {
-  const res = await fetch(`${import.meta.env.BASE_URL}content/${relPath}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${relPath}`);
-  return res.json();
-}
-
-/**
  * The one case the precached app shell cannot rescue: installed to the home
  * screen, opened with no network, and the content pack was never cached. The
  * shell boots, `ConfigService.load()` comes back empty, and every screen below
@@ -229,7 +217,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
 
   // --- Config pipeline ---
   const bus = new EventBus<ConfigEvents>();
-  const configService = new ConfigService(fetchLoader, bus);
+  const configService = new ConfigService(loadContentJson, bus);
   boot?.begin("content");
   const loadResult = await configService.load("manifest.json");
   if (loadResult.ok) {

@@ -481,12 +481,14 @@ export default defineConfig(({ command }) => ({
             handler: "NetworkFirst",
             options: {
               cacheName: "space-arena-content-json",
-              // 2s, not 5: the pack is ~170 small files, so on a link that is
+              // 2s, not 5: the pack is ~300 small files, so on a link that is
               // merely slow rather than dead this is the difference between a
               // brief stall and minutes of dead time before the cache is used.
               networkTimeoutSeconds: 2,
               cacheableResponse: { statuses: [200] },
-              expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              // The whole pack twice over, or a game opened offline is missing part of it: each
+              // build asks for its own copies (src/core/contentLoader.ts), so the last one's are here too.
+              expiration: { maxEntries: 800, maxAgeSeconds: 30 * 24 * 60 * 60 },
             },
           },
           {
