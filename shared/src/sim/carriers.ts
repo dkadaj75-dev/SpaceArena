@@ -33,6 +33,8 @@ const HEADROOM = 3;
 /** How far in front of a hangar a bot waits for someone inside, and how far it backs out of a hull's way. */
 const STANDOFF = 30;
 const CLEAR_OUT = 10;
+/** How much larger the rocks of the outskirts are than the ones they repeat: there are fewer of them. */
+const OUTSKIRTS_SCALE = 1.4;
 /** The hangar round its pads: how far it reaches up or down, back, and past the outermost one. */
 const HANGAR = { tall: 6, back: 11, side: 7 };
 
@@ -94,12 +96,42 @@ export function deckPads(rules: GamemodeCarriers, team: number, deck: DeckPose):
 }
 
 /**
- * The arena as a carrier mode plays it: pilots start on the carriers, through
- * the launch sequence, and rocks in the carriers' way stand above or below it.
+ * A round map made to reach farther. Its own rocks stay where they are, and the
+ * ones that end up outside its old edge when all is stretched stand again there,
+ * a quarter turn on, so that the outskirts are neither empty nor the same view.
  */
-export function carrierArena(configs: ConfigService, arena: ArenaConfig, gamemode: GamemodeConfig): ArenaConfig {
+function widened(arena: ArenaConfig, radius: number): ArenaConfig {
+  const { bounds, render } = arena;
+  if (bounds.shape !== "sphere" || radius <= bounds.radius) return arena;
+  const stretch = radius / bounds.radius;
+  const shield = render?.boundaryShield;
+  return {
+    ...arena,
+    bounds: { ...bounds, radius },
+    asteroidPlacements: [
+      ...arena.asteroidPlacements,
+      ...arena.asteroidPlacements
+        .filter(({ position: { x, y = 0, z } }) => Math.hypot(x, y, z) * stretch > bounds.radius + RUNWAY / 2)
+        .map((rock) => ({
+          ...rock,
+          position: { x: -rock.position.z * stretch, y: (rock.position.y ?? 0) * stretch, z: rock.position.x * stretch },
+          scale: (rock.scale ?? 1) * OUTSKIRTS_SCALE,
+        })),
+    ],
+    // As many hexagons to the metre as before.
+    ...(shield && { render: { ...render, boundaryShield: { ...shield, hexDensity: Math.round(shield.hexDensity * stretch) } } }),
+  };
+}
+
+/**
+ * The arena as a carrier mode plays it: as wide as the mode asks, pilots start on
+ * the carriers, through the launch sequence, and rocks in the carriers' way stand
+ * above or below it.
+ */
+export function carrierArena(configs: ConfigService, authored: ArenaConfig, gamemode: GamemodeConfig): ArenaConfig {
   const rules = gamemode.carriers;
-  if (!rules) return arena;
+  if (!rules) return authored;
+  const arena = widened(authored, rules.arenaRadius ?? 0);
   const lane = { inner: Infinity, outer: 0, low: Infinity, high: -Infinity };
   for (const propId of rules.props) {
     const bounds = configs.get<PropConfig>("prop", propId)?.collision?.bounds;

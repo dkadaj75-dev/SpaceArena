@@ -19,9 +19,10 @@
       "prop.carrier-blue",
       "prop.carrier-red"
     ],
-    "orbitRadius": 90,
+    "orbitRadius": 165,
+    "arenaRadius": 200,
     "y": -5,
-    "lapSec": 240,
+    "lapSec": 420,
     "startAngle": 1.9,
     "pads": [
       {

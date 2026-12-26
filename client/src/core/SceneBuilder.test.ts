@@ -473,6 +473,29 @@ describe("SceneBuilder static freezing (§10 5.6)", () => {
     builder.dispose();
   });
 
+  it("reaches as far as the mode it is played in asks, and the editor still sees the map itself", () => {
+    const builder = new SceneBuilder(scene, configs, bus, quality());
+    const ship = { id: "prop.test-carrier", type: "prop", version: 1, category: "structure", render: { recipe: "model.static" } };
+    const mode = {
+      id: "gamemode.test-wide", type: "gamemode", version: 1, name: "Wide", teams: "2v2",
+      winCondition: { type: "fragLimit", count: 10 },
+      carriers: { props: [ship.id], orbitRadius: 120, arenaRadius: 180, lapSec: 100, pads: [{ x: 0, y: 0, z: 0 }] },
+      respawn: { enabled: false, delay: 0 },
+      boundaryRule: { type: "bounce" },
+      rewards: { win: 0, loss: 0, perKill: 0 },
+    } satisfies Record<string, unknown>;
+    expect(configs.replace(ship)).toMatchObject({ ok: true });
+    expect(configs.replace(mode)).toMatchObject({ ok: true });
+    const reach = () => scene.getMeshByName("boundsShell")!.getBoundingInfo().boundingBox.extendSize.y;
+    builder.buildArena("arena.test", mode.id);
+    expect(reach()).toBeCloseTo(180, 0);
+    expect(configs.replace({ ...mode, carriers: { ...mode.carriers, arenaRadius: 150 } }).ok).toBe(true);
+    expect(reach()).toBeCloseTo(150, 0);
+    builder.buildArena("arena.test");
+    expect(reach()).toBeCloseTo(90, 0);
+    builder.dispose();
+  });
+
   it("adds diffuse-lit terrain at the sphere-intersection floor without coupling it to shield proximity", () => {
     expect(
       configs.replace({

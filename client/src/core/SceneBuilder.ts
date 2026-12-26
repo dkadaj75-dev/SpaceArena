@@ -25,12 +25,14 @@ import {
   type Scene,
 } from "@babylonjs/core";
 import {
+  carrierArena,
   createLogger,
   type ArenaConfig,
   type ArenaRender,
   type ConfigService,
   type EventBus,
   type ConfigEvents,
+  type GamemodeConfig,
   type QualityConfig,
   type PropConfig,
 } from "@space-arena/shared";
@@ -178,6 +180,7 @@ export class SceneBuilder {
   private quality: SceneQuality;
   private frozen = false;
   private arenaId: string | null = null;
+  private gamemodeId: string | null = null;
   private arena: ArenaConfig | null = null;
   private boundaryMaterial: StandardMaterial | ShaderMaterial | null = null;
   /** Render-only boundary faces; disabled outside their proximity band. */
@@ -229,7 +232,7 @@ export class SceneBuilder {
       !sameDust(previous.scene.dust, quality.scene.dust) ||
       !sameTerrain(previous.scene.terrain, quality.scene.terrain);
     if (needsRebuild && this.arenaId) {
-      const arena = this.configService.get<ArenaConfig>("arena", this.arenaId);
+      const arena = this.arenaAsPlayed();
       if (arena) {
         this.rebuild(arena);
         return;
@@ -242,14 +245,25 @@ export class SceneBuilder {
     }
   }
 
-  /** Builds the arena named by `arenaId`, subscribing to hot-reload for arena/asteroid types. */
-  buildArena(arenaId: string): void {
-    const arena = this.configService.get<ArenaConfig>("arena", arenaId);
+  /** The arena on show, as its mode plays it: one with carriers can reach farther than the map (`sim/carriers.ts`). */
+  private arenaAsPlayed(): ArenaConfig | undefined {
+    const arena = this.arenaId ? this.configService.get<ArenaConfig>("arena", this.arenaId) : undefined;
+    const mode = this.gamemodeId ? this.configService.get<GamemodeConfig>("gamemode", this.gamemodeId) : undefined;
+    return arena && mode ? carrierArena(this.configService, arena, mode) : arena;
+  }
+
+  /**
+   * Builds the arena named by `arenaId`, subscribing to hot-reload for arena/asteroid types.
+   * Without a `gamemodeId` it is the map as authored, which is what the editor works on.
+   */
+  buildArena(arenaId: string, gamemodeId: string | null = null): void {
+    this.arenaId = arenaId;
+    this.gamemodeId = gamemodeId;
+    const arena = this.arenaAsPlayed();
     if (!arena) {
       log.error(`arena config not found: ${arenaId}`);
       return;
     }
-    this.arenaId = arenaId;
 
     this.rebuild(arena);
 
@@ -258,9 +272,9 @@ export class SceneBuilder {
     this.clearSubscriptions();
     this.unsubscribers.push(
       this.bus.on("config:changed", (evt) => {
-        if (evt.type === "arena" || evt.type === "prop") {
+        if (evt.type === "arena" || evt.type === "prop" || (evt.type === "gamemode" && evt.id === this.gamemodeId)) {
           log.info(`rebuilding arena after ${evt.type} change: ${evt.id}`);
-          const fresh = this.configService.get<ArenaConfig>("arena", arenaId);
+          const fresh = this.arenaAsPlayed();
           if (fresh) this.rebuild(fresh);
         }
       }),

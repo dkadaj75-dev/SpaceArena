@@ -115,6 +115,11 @@ export const gamemodeCarriers = z.object({
   /** The ships' props, by team number. */
   props: z.array(z.string()).min(1),
   orbitRadius: z.number().positive(),
+  /**
+   * How far the arena reaches in this mode, for a round map too small to keep
+   * its carriers apart. The middle of the map stays as it is.
+   */
+  arenaRadius: z.number().positive().optional(),
   /** Height of the hangar deck. */
   y: z.number().default(0),
   /** Seconds once round. */

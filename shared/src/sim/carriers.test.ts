@@ -3,9 +3,9 @@ import { decodeFloat32Array } from "../collision/base64.js";
 import { StaticWorld } from "../collision/staticWorld.js";
 import type { ConfigService } from "../core/ConfigService.js";
 import { playerShips } from "../core/playerShips.js";
-import type { GamemodeConfig, PropConfig, ShipConfig } from "../schemas/index.js";
+import type { ArenaConfig, AsteroidConfig, GamemodeConfig, ModuleConfig, PropConfig, ShipConfig } from "../schemas/index.js";
 import { ArenaSimulation, LAUNCH_RUN_SEC } from "./ArenaSimulation.js";
-import { deckPose, fromDeck, newDeckPose, seatOnPad, toDeck } from "./carriers.js";
+import { carrierArena, deckPose, fromDeck, newDeckPose, seatOnPad, toDeck } from "./carriers.js";
 import { applyDamageToShip } from "./damage.js";
 import { INTERCEPTOR_FITTING, loadTestConfigs } from "./testutil.js";
 
@@ -54,7 +54,37 @@ describe("team carriers", () => {
         expect(furthest).toBeGreaterThan(bounds.radius * 0.85);
       }
     }
-    expect(deckPose(rules, 0, 60, newDeckPose()).angle).toBeGreaterThan(rules.startAngle + 1);
+    expect(deckPose(rules, 0, rules.lapSec / 4, newDeckPose()).angle).toBeGreaterThan(rules.startAngle + 1);
+  });
+
+  it.each(MODES)("%s: too far apart to shoot from one hangar into the other", (mode) => {
+    const rules = rulesOf(mode);
+    const mouth = configs.get<PropConfig>("prop", rules.props[0]!)!.collision!.bounds.max.z;
+    const apart = 2 * (rules.orbitRadius - mouth);
+    for (const { id, fire } of configs.getAll<ModuleConfig>("module")) expect(apart, id).toBeGreaterThan(fire?.range ?? 0);
+    for (const { id, core } of playerShips(configs)) expect(apart, id).toBeGreaterThan(core.sensors.lockRange);
+  });
+
+  it.each(ARENAS)("%s: wider than its map, with that map in the middle", (arenaId) => {
+    const map = configs.get<ArenaConfig>("arena", arenaId)!;
+    const mode = configs.get<GamemodeConfig>("gamemode", MODES[0]!)!;
+    const played = carrierArena(configs, map, mode);
+    if (map.bounds.shape !== "sphere" || played.bounds.shape !== "sphere") throw new Error("a round arena");
+    const edge = map.bounds.radius;
+    expect(played.bounds.radius).toBe(mode.carriers!.arenaRadius);
+    expect(played.bounds.radius).toBeGreaterThan(edge * 1.5);
+    const count = map.asteroidPlacements.length;
+    expect(played.asteroidPlacements.slice(0, count)).toEqual(map.asteroidPlacements);
+    const outskirts = played.asteroidPlacements.slice(count);
+    expect(outskirts.length).toBeGreaterThan(15);
+    for (const { asteroidId, position: { x, y = 0, z }, scale = 1 } of outskirts) {
+      const out = Math.hypot(x, y, z);
+      expect(out).toBeGreaterThan(edge);
+      expect(out + configs.get<AsteroidConfig>("asteroid", asteroidId)!.radius * scale).toBeLessThan(played.bounds.radius);
+    }
+    // The edge's hexagons keep their size, and a mode without carriers its map.
+    expect(played.render!.boundaryShield!.hexDensity / played.bounds.radius).toBeCloseTo(map.render!.boundaryShield!.hexDensity / edge, 1);
+    expect(carrierArena(configs, map, configs.get<GamemodeConfig>("gamemode", "gamemode.practice-bots-1v1")!)).toBe(map);
   });
 
   it.each(MODES)("%s: puts a position that came over the wire back on its pad, and leaves others alone", (mode) => {
