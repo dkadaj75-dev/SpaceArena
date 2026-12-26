@@ -139,8 +139,9 @@ configs too, and register them in `content/manifest.json`.
   (the shipped 10v10 CTF mode has 10 per side), or initial spawns overlap and respawns become predictable.
 - `heading` should point roughly toward the middle of the map — players spawn facing it.
 - **Team Deathmatch ignores them.** Its pilots launch from two carriers (`gamemode.carriers`, `shared/src/sim/carriers.ts`)
-  that circle the middle on opposite sides, close to the boundary. They fit a sphere of radius 126; rocks in their lane
-  are moved above or below it, so keep it thin there: 72 to 120 from the middle, 15 below to 29 above.
+  that circle the middle on opposite sides, close to the boundary. To keep them apart the mode widens a round map to
+  `carriers.arenaRadius` (200): the map stands in the middle as authored, its outer rocks are repeated larger beyond its
+  edge, and any in the carriers' lane move above or below it. That lane is 131 to 193 from the middle, 18 below to 32 above.
 
 ---
 

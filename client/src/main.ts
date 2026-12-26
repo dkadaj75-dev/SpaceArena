@@ -454,6 +454,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   // hardcoding an id in either split the client's view of the arena from the sim's.
   const sceneBuilder = new SceneBuilder(scene, configService, bus, quality.current);
   let currentArenaId: string | null = null;
+  /** The mode it is played in, which can make the arena larger than its map. */
+  let currentModeId: string | null = null;
   /**
    * Arena the SceneBuilder currently shows — lets stale-only rebuilds no-op.
    * Declared HERE, beside `currentArenaId` and above `setArena` which writes
@@ -463,6 +465,13 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    * (playtest 2026-08-24).
    */
   let stagedArenaId: string | null = null;
+  let stagedModeId: string | null = null;
+  const stageArena = (arenaId: string, modeId: string | null): void => {
+    if (arenaId === stagedArenaId && modeId === stagedModeId) return;
+    stagedArenaId = arenaId;
+    stagedModeId = modeId;
+    sceneBuilder.buildArena(arenaId, modeId);
+  };
   bus.on("config:changed", (evt) => {
     // Authoring a rock model in the dev editor should not need a page reload.
     if (evt.type === "arena" || evt.type === "asteroid") {
@@ -493,19 +502,19 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
 
   /**
    * Point the scene at the arena a starting match resolved, and STAGE it. The
-   * rebuild is a no-op when the id is unchanged (the common case), so a rematch
-   * on the same arena never pays for one — but the staging is not, because
+   * rebuild is a no-op when neither it nor the mode changed (the common case), so
+   * a rematch on the same arena never pays for one — but the staging is not, because
    * `endMatch` takes the arena back down on the way to the menu and a rematch
    * has to put it back up.
    */
-  function setArena(arenaId: string): void {
+  function setArena(arenaId: string, modeId: string): void {
     // Before the early-out below: a rematch on the SAME arena still needs its
     // statics re-enabled after the last match's teardown hid them.
     sceneBuilder.setVisible(true);
+    currentModeId = modeId;
+    stageArena(arenaId, modeId);
     if (arenaId === currentArenaId) return;
     currentArenaId = arenaId;
-    stagedArenaId = arenaId;
-    sceneBuilder.buildArena(currentArenaId);
     void preloadArenaModels(preloadAssets, configService, currentArenaId);
   }
 
@@ -1880,7 +1889,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   function beginMatchAssets(arenaId: string, gamemodeId: string): PendingMatchAssets {
     matchAssetsActive = true;
     AssetRegistry.forgetFailedModels(scene);
-    setArena(arenaId);
+    setArena(arenaId, gamemodeId);
     return {
       arenaId,
       preload: preloadMatchModels(
@@ -1927,7 +1936,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     shipIds?: ReadonlySet<string>,
   ): Promise<void> {
     matchAssetsActive = true;
-    setArena(session.arenaId);
+    setArena(session.arenaId, session.sim.world.gamemode.id);
     matchLoading.showSession(session, import.meta.env.BASE_URL);
     if (pending && pending.arenaId === session.arenaId) {
       await pending.preload.ready(seatedHulls(session));
@@ -2284,7 +2293,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // was on; the sim/minimap still read `currentArenaId`, so the scene must
       // return to it or a resumed match plays over the wrong floor and skybox.
       const gameArena = currentArenaId ?? FALLBACK_ARENA_ID;
-      if (editorArenaId !== null && editorArenaId !== gameArena) { stagedArenaId = gameArena; sceneBuilder.buildArena(gameArena); }
+      if (editorArenaId !== null || currentArenaId !== null) stageArena(gameArena, currentModeId);
       editorArenaId = null;
     },
     rebuildArena: (arenaId?: string, onlyIfStale?: boolean) => {
@@ -2293,9 +2302,9 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // override, switching maps in the editor kept the old floor and skybox.
       const id = arenaId ?? currentArenaId ?? FALLBACK_ARENA_ID;
       editorArenaId = arenaId ?? null;
-      if (onlyIfStale && id === stagedArenaId) return;
-      stagedArenaId = id;
-      sceneBuilder.buildArena(id);
+      // As authored, without what a mode makes of it.
+      if (!onlyIfStale) stagedArenaId = null;
+      stageArena(id, null);
       // GLB props/terrain for a never-played arena are not in the registry yet.
       void preloadArenaModels(preloadAssets, configService, id);
     },

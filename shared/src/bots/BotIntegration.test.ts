@@ -542,7 +542,8 @@ describe("bots in a live ArenaSimulation", () => {
     // ~1.4, and the bot held a full-deflection stick against a clamp that could
     // never null its own error. With pitch free the same request is simply
     // reachable — the bot pitches to vertical and flies at it.
-    const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.practice-bots", 11);
+    // In a mode without carriers, whose pilots stay where the test puts them.
+    const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.practice-bots-1v1", 11);
     const profile = configs.get<BotprofileConfig>("botprofile", "bot.aggressive")!;
     const ship = configs.get<ShipConfig>("ship", "ship.interceptor")!;
     const botId = sim.spawnPlayer("ship.interceptor", ship.defaultFitting, 0);
