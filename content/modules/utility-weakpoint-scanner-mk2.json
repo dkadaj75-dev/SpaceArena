@@ -1,0 +1,31 @@
+{
+  "id": "module.utility-weakpoint-scanner-mk2",
+  "type": "module",
+  "version": 1,
+  "family": "utility",
+  "level": 3,
+  "name": "Weak-Point Scanner Mk II",
+  "activation": {
+    "deployTime": 0,
+    "retractTime": 0
+  },
+  "passives": [
+    {
+      "target": "combat.critChance.kinetic",
+      "op": "add",
+      "value": 0.15
+    },
+    {
+      "target": "combat.critChance.energy",
+      "op": "add",
+      "value": 0.15
+    }
+  ],
+  "ui": {
+    "icon": "[ICON: sensors]",
+    "shortName": "Scanner",
+    "label": "Scanner"
+  },
+  "price": 1500,
+  "requiresLevel": 5
+}

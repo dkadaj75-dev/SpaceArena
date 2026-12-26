@@ -1,7 +1,8 @@
 import type { ModuleConfig } from "../../schemas/index.js";
-import type { EntityId, ModuleRuntime, TargetRef, Transform3D } from "../components.js";
-import { applyDamageToAsteroid, applyDamageToShip } from "../damage.js";
-import { headingOf, len3, pitchOf, segmentIntersectsSphere, sphereEntryAlong } from "../math.js";
+import type { ChannelRuntime, EntityId, ModuleRuntime, TargetRef, Transform3D } from "../components.js";
+import { applyDamageToAsteroid, applyDamageToShip, outgoingDamage, rollCrit } from "../damage.js";
+import { aimAhead } from "../lead.js";
+import { facingVec, headingOf, len3, pitchOf, segmentIntersectsSphere, sphereEntryAlong } from "../math.js";
 import { hasLineOfSightBetween } from "../los.js";
 import { channelDamageScale, effectiveCycleTime } from "../resolveStats.js";
 import { spawnProjectile } from "../spawn.js";
@@ -37,8 +38,9 @@ const BEAM_HIT = Object.freeze({ weapon: "beam" as const });
  * down the nose. Homing missiles are the exception — they need a target to
  * home on, so `turnRate` weapons keep the hard lock requirement.
  *   - beam (`projectile: null`): instant damage (projectileFired + damage events)
- *   - kinetic: dumb projectile aimed at the target's *current* position (leads
- *     nothing, so it can miss a mover — intentional)
+ *   - kinetic: dumb projectile. A pilot who points at the target sends it to where
+ *     the target is NOW, so it can miss a mover; one who points ahead of it, at the
+ *     marker the HUD draws, sends it to where the target WILL be ({@link leads})
  *   - missile: homing projectile carrying the target id (LoS checked at launch)
  * Firing marks the module worked-this-tick for EnergySystem.
  *
@@ -179,10 +181,14 @@ export function combatSystem(world: World, dt: number): void {
       m.cycleTimer = cycle + cycleResidual;
       m.workedThisTick = true;
       spendRound(world, id, m, cfg);
-      const heading = headingOf(dx, dz);
       // Ordnance leaves along the 3D bearing, so a shot at a climbing enemy
-      // actually climbs (dumb kinetics included — they still lead nothing).
-      const launchPitch = pitchOf(dx, dy, dz);
+      // actually climbs.
+      let heading = headingOf(dx, dz);
+      let launchPitch = pitchOf(dx, dy, dz);
+      if (cfg.fire.projectile && !homing && leads(world, myTf, targetId, cfg.fire.projectile)) {
+        heading = headingOf(lead.x, lead.z);
+        launchPitch = pitchOf(lead.x, lead.y, lead.z);
+      }
 
       if (cfg.fire.projectile === null) {
         applyDamageToShip(world, targetId, id, cfg.fire.damage, cfg.fire.damageType, undefined, BEAM_HIT);
@@ -225,6 +231,15 @@ export function combatSystem(world: World, dt: number): void {
       }
     }
   }
+}
+
+const nose = { x: 0, y: 0, z: 0 };
+const lead = { x: 0, y: 0, z: 0 };
+
+/** Whether this pilot leads the target with a gun of this kind. If so, `lead` says where to. */
+function leads(world: World, tf: Transform3D, targetId: EntityId, round: { speed: number; lifetime: number }): boolean {
+  const target = world.transforms.get(targetId)!.pos;
+  return aimAhead(facingVec(tf.heading, tf.pitch, nose), tf.pos, target, world.velocities.get(targetId), round, lead);
 }
 
 /** Spend ammunition only once a discrete shot has passed every firing gate. */
@@ -381,7 +396,14 @@ function channelStep(world: World, ctx: ChannelCtx): void {
     });
   }
   if (targetId === null) return;
-  m.channel ??= { targetId, hull: 0, absorbed: new Map(), avoided: new Map(), eventTimer: 0 };
+  m.channel ??= {
+    targetId,
+    hull: 0,
+    absorbed: new Map(),
+    avoided: new Map(),
+    eventTimer: 0,
+    crit: rollCrit(world, id, fire.damageType),
+  };
   const channel = m.channel;
 
   // `fire.damage` is DPS for continuous modules (see moduleSchema), so the tick
@@ -390,20 +412,21 @@ function channelStep(world: World, ctx: ChannelCtx): void {
   // channel has no shots to speed up (see `channelDamageScale`).
   const amount = fire.damage * dt * channelDamageScale(world.shipCores.get(id)!, fire.damageType);
   const tgtCore = world.shipCores.get(targetId)!;
-  if (tgtCore.hull <= amount * world.tuning.globalDamageMult) {
+  if (tgtCore.hull <= outgoingDamage(world, id, amount, fire.damageType, channel.crit)) {
     // This tick can kill (mitigation only ever reduces). Flush what is banked
     // first, then deal the killing damage unbanked, so the event ledger reads
     // damage-then-destroyed rather than the reverse.
     flushChannel(world, id, m);
-    applyDamageToShip(world, targetId, id, amount, fire.damageType, undefined, BEAM_HIT);
+    applyDamageToShip(world, targetId, id, amount, fire.damageType, undefined, BEAM_HIT, channel.crit);
     return;
   }
 
-  applyDamageToShip(world, targetId, id, amount, fire.damageType, channel);
+  applyDamageToShip(world, targetId, id, amount, fire.damageType, channel, undefined, channel.crit);
   channel.eventTimer += dt;
   if (channel.eventTimer >= CHANNEL_EVENT_INTERVAL_SEC) {
     channel.eventTimer -= CHANNEL_EVENT_INTERVAL_SEC;
     emitChannelEvents(world, id, m, channel.targetId, channel);
+    channel.crit = rollCrit(world, id, fire.damageType);
   }
 }
 
@@ -456,7 +479,7 @@ function emitChannelEvents(
   ownerId: EntityId,
   m: ModuleRuntime,
   targetId: EntityId,
-  channel: { hull: number; absorbed: Map<number, number>; avoided: Map<number, number> },
+  channel: ChannelRuntime,
 ): void {
   for (const [hardpointIndex, amount] of channel.absorbed) {
     if (amount > 0) {
@@ -469,6 +492,7 @@ function emitChannelEvents(
         amount,
         hullAvoided: channel.avoided.get(hardpointIndex) ?? 0,
         damageType: cfg?.fire?.damageType ?? "energy",
+        ...(channel.crit ? { crit: true } : {}),
         weapon: "beam",
       });
     }
@@ -484,6 +508,7 @@ function emitChannelEvents(
       amount: channel.hull,
       damageType: cfg?.fire?.damageType ?? "energy",
       isAsteroid: false,
+      ...(channel.crit ? { crit: true } : {}),
       weapon: "beam",
     });
     channel.hull = 0;

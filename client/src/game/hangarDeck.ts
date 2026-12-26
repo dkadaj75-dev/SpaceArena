@@ -81,7 +81,7 @@ export function mainFigure(stats: readonly ModuleStat[]): string {
 // --- before / after -----------------------------------------------------------
 
 export interface FitFigure {
-  key: "hull" | "shield" | "speed" | "dps" | "power";
+  key: "hull" | "shield" | "speed" | "dps" | "crit" | "power";
   label: string;
   /** The reading before. */
   value: string;
@@ -95,29 +95,38 @@ export interface FitFigure {
   afterFraction: number;
 }
 
+const read = (value: number): string => String(value < 100 ? Math.round(value * 10) / 10 : Math.round(value));
+const share = (value: number, full: number): number => Math.min(1, Math.max(0, value / full));
+
+interface Gain {
+  key: FitFigure["key"];
+  label: string;
+  full: number;
+  of: (p: HangarStatPanel) => number;
+  read?: (value: number) => string;
+}
+
 /** The figures where more is better, each with the value that fills its bar on a strong ship. */
-const GAINS = [
+const GAINS: readonly Gain[] = [
   { key: "hull", label: "HULL", full: 350, of: (p: HangarStatPanel) => p.hullMax },
   { key: "shield", label: "SHIELD", full: 400, of: (p: HangarStatPanel) => p.shield },
   { key: "speed", label: "SPEED", full: 45, of: (p: HangarStatPanel) => p.nominalSpeed },
   { key: "dps", label: "DPS", full: 250, of: (p: HangarStatPanel) => p.dps },
-] as const;
-
-const read = (value: number): string => String(value < 100 ? Math.round(value * 10) / 10 : Math.round(value));
-const share = (value: number, full: number): number => Math.min(1, Math.max(0, value / full));
+  { key: "crit", label: "CRIT", full: 50, of: (p: HangarStatPanel) => p.crit * 100, read: (percent) => `${read(percent)}%` },
+];
 
 /** The figures a fit is judged on, as they are and as they would become. */
 export function fitFigures(before: HangarStatPanel, after: HangarStatPanel | null): FitFigure[] {
-  const gains = GAINS.map(({ key, label, full, of }): FitFigure => {
+  const gains = GAINS.map(({ key, label, full, of, read: say = read }): FitFigure => {
     const from = of(before);
     const to = of(after ?? before);
     // A change lost in rounding ("27 → 27") reads as a mistake.
-    const changed = read(to) !== read(from);
+    const changed = say(to) !== say(from);
     return {
       key,
       label,
-      value: read(from),
-      after: changed ? read(to) : null,
+      value: say(from),
+      after: changed ? say(to) : null,
       trend: !changed ? "none" : to > from ? "better" : "worse",
       warn: false,
       // A bar is never clipped: what goes past its end stretches the scale instead.

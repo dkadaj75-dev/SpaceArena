@@ -67,6 +67,8 @@ export interface ResolvedDamageTypeProfile {
   shieldAbsorb: number | null;
   /** Multiplier on everything that reaches hull, before the hull's own resist. */
   hullMult: number;
+  /** What a critical strike adds, as a share of the nominal damage. */
+  critBonus: number;
 }
 
 /**
@@ -80,14 +82,14 @@ export interface ResolvedDamageTypeProfile {
  * `content/tuning/default.json`; a pack that omits `damageTypes` lands here.
  */
 export const DEFAULT_DAMAGE_TYPE_PROFILES: Readonly<Record<DamageType, ResolvedDamageTypeProfile>> = {
-  energy: { shieldAbsorb: 0.8, hullMult: 0.5 },
-  kinetic: { shieldAbsorb: 0.2, hullMult: 1.0 },
+  energy: { shieldAbsorb: 0.8, hullMult: 0.5, critBonus: 0.5 },
+  kinetic: { shieldAbsorb: 0.2, hullMult: 1.0, critBonus: 1.0 },
   // `hybrid` is composite: it normally resolves through {@link DEFAULT_DAMAGE_TYPE_MIXES}
   // and never uses these numbers. They are the collapse of the shipped 50/50
   // mix (the average of the two rows above), so a pack that deletes the mix
   // without replacing it lands on the same behaviour instead of on a legacy
   // full-nominal hit.
-  hybrid: { shieldAbsorb: 0.5, hullMult: 0.75 },
+  hybrid: { shieldAbsorb: 0.5, hullMult: 0.75, critBonus: 0.75 },
 };
 
 /** Leaf-type weights a composite damage type is made of. Ratios, not fractions. */
@@ -113,7 +115,7 @@ export const DEFAULT_DAMAGE_TYPE_MIXES: Readonly<Partial<Record<DamageType, Dama
  * neutral profile is exactly today's pre-triangle behaviour, so a new type
  * behaves like the old pipeline until someone authors it.
  */
-const NEUTRAL_PROFILE: ResolvedDamageTypeProfile = { shieldAbsorb: null, hullMult: 1 };
+const NEUTRAL_PROFILE: ResolvedDamageTypeProfile = { shieldAbsorb: null, hullMult: 1, critBonus: 1 };
 
 /** A finite, in-range number, or `fallback` — authored packs are not trusted. */
 function ratioOr(value: number | undefined, fallback: number, max: number): number {
@@ -137,6 +139,7 @@ export function damageTypeProfileOf(tuning: TuningConfig, type: DamageType): Res
         ? base.shieldAbsorb
         : ratioOr(authored.shieldAbsorb, base.shieldAbsorb ?? 0, 1),
     hullMult: ratioOr(authored.hullMult, base.hullMult, Infinity),
+    critBonus: ratioOr(authored.critBonus, base.critBonus, Infinity),
   };
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectileSnapshot } from "@space-arena/shared";
-import { KineticTracerField } from "./kineticTracers.js";
+import { KineticTracerField, tracerDirection } from "./kineticTracers.js";
 
 /**
  * Regression family for the invisible autocannon (owner 2026-08-16, first met
@@ -75,5 +75,25 @@ describe("KineticTracerField", () => {
     field.spawn(7, 0, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, ball);
     field.clear();
     expect(sampled(field, 10)).toHaveLength(0);
+  });
+});
+
+describe("tracerDirection", () => {
+  const round = { speed: 60, lifetime: 1.5 };
+  const at = (heading: number) => ({ pos: { x: 0, y: 0, z: 0 }, heading, pitch: 0 });
+  /** 48 ahead and crossing at 36 a second: a round at 60 meets it 36.9° to the side. */
+  const crossing = { pos: { x: 48, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 36 } };
+  const headingOf = ({ x, z }: { x: number; z: number }): number => Math.atan2(z, x);
+
+  it("goes where the nose points without a lock", () => {
+    expect(headingOf(tracerDirection(at(0.4), undefined, round))).toBeCloseTo(0.4, 9);
+  });
+
+  it("goes at the target of a pilot who points at it, and ahead of it for one who leads", () => {
+    const lead = Math.asin(36 / 60);
+    expect(headingOf(tracerDirection(at(0), crossing, round))).toBeCloseTo(0, 9);
+    expect(headingOf(tracerDirection(at(lead * 0.6), crossing, round))).toBeCloseTo(lead, 9);
+    // An old server says nothing about how the target moves.
+    expect(headingOf(tracerDirection(at(lead), { pos: crossing.pos }, round))).toBeCloseTo(0, 9);
   });
 });

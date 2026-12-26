@@ -19,7 +19,10 @@ import {
 import {
   COMBAT_MULT_MAX,
   COMBAT_MULT_MIN,
+  CRIT_CHANCE_MAX,
+  CRIT_CHANCE_MIN,
   DEFAULT_COMBAT_MULT,
+  DEFAULT_CRIT_CHANCE,
   DEFAULT_PURSUIT_ZOOM,
   emittersOf,
   evalCurve,
@@ -40,6 +43,7 @@ import {
   type ModuleFamily,
   type ShipCombat,
   type ShipConfig,
+  type TuningConfig,
   type ShipSkinWiring,
   type SignalId,
   type SkinElement,
@@ -681,29 +685,39 @@ export class ShipManager implements EditorPanel {
     const box = this.section("Combat role profile");
     const combat = ship.core.combat;
 
+    const times = { min: COMBAT_MULT_MIN, max: COMBAT_MULT_MAX, step: 0.05, rest: DEFAULT_COMBAT_MULT, say: (v: number) => `${v}×` };
+    const chance = {
+      min: CRIT_CHANCE_MIN,
+      max: CRIT_CHANCE_MAX,
+      step: 0.01,
+      rest: this.host.configService.getAll<TuningConfig>("tuning")[0]?.critChance ?? DEFAULT_CRIT_CHANCE,
+      say: (v: number) => `${Math.round(v * 100)}%`,
+    };
+
     const knob = (
       label: string,
       current: number | undefined,
       apply: (next: ShipCombat, value: number | undefined) => void,
+      { min, max, step, rest, say } = times,
     ): HTMLElement => {
       const slider = document.createElement("input");
       slider.type = "range";
-      slider.min = String(COMBAT_MULT_MIN);
-      slider.max = String(COMBAT_MULT_MAX);
-      slider.step = "0.05";
-      slider.value = String(current ?? DEFAULT_COMBAT_MULT);
-      const valSpan = text(`${slider.value}×`);
+      slider.min = String(min);
+      slider.max = String(max);
+      slider.step = String(step);
+      slider.value = String(current ?? rest);
+      const valSpan = text(say(Number(slider.value)));
       const commit = (): void => {
         const raw = Number(slider.value);
         if (!Number.isFinite(raw)) return;
-        const value = Math.min(COMBAT_MULT_MAX, Math.max(COMBAT_MULT_MIN, Math.round(raw * 100) / 100));
-        valSpan.textContent = `${value}×`;
-        // A knob back at 1 is an ABSENT knob, not a stored 1.
-        this.setCombat((next) => apply(next, value === DEFAULT_COMBAT_MULT ? undefined : value));
+        const value = Math.min(max, Math.max(min, Math.round(raw * 100) / 100));
+        valSpan.textContent = say(value);
+        // A knob back at its resting value is an ABSENT knob, not a stored one.
+        this.setCombat((next) => apply(next, value === rest ? undefined : value));
       };
       slider.addEventListener("input", commit);
       const reset = button("Reset", () => {
-        slider.value = String(DEFAULT_COMBAT_MULT);
+        slider.value = String(rest);
         commit();
       });
       const line = field(label, row(slider, valSpan, reset));
@@ -733,7 +747,14 @@ export class ShipManager implements EditorPanel {
       knob("shield efficiency", combat?.shieldEfficiency, (c, v) => {
         c.shieldEfficiency = v;
       }),
-      hint(`All knobs ${COMBAT_MULT_MIN}–${COMBAT_MULT_MAX}×, 1× = the hull as authored. Module passives can move them further (targets: core.combat.damageOutput.kinetic, core.combat.rateOfFire.hybrid, …), but the resolved value is held inside this same band.`),
+      hint("Crit chance: the share of this hull's hits that are critical strikes before its modules add to it. What a strike adds belongs to the damage type (tuning: critBonus)."),
+      knob("crit chance · kinetic", combat?.critChance?.kinetic, (c, v) => {
+        c.critChance = { ...c.critChance, kinetic: v };
+      }, chance),
+      knob("crit chance · energy", combat?.critChance?.energy, (c, v) => {
+        c.critChance = { ...c.critChance, energy: v };
+      }, chance),
+      hint(`All the × knobs ${COMBAT_MULT_MIN}–${COMBAT_MULT_MAX}×, 1× = the hull as authored. Module passives can move them further (targets: core.combat.damageOutput.kinetic, core.combat.rateOfFire.hybrid, …), but the resolved value is held inside this same band.`),
     );
     return box;
   }
@@ -751,6 +772,7 @@ export class ShipManager implements EditorPanel {
       damageOutput: current.core.combat?.damageOutput ? { ...current.core.combat.damageOutput } : undefined,
       rateOfFire: current.core.combat?.rateOfFire ? { ...current.core.combat.rateOfFire } : undefined,
       shieldEfficiency: current.core.combat?.shieldEfficiency,
+      critChance: current.core.combat?.critChance ? { ...current.core.combat.critChance } : undefined,
     };
     mutate(draft);
 
@@ -763,10 +785,9 @@ export class ShipManager implements EditorPanel {
       damageOutput: prune(draft.damageOutput),
       rateOfFire: prune(draft.rateOfFire),
       shieldEfficiency: draft.shieldEfficiency,
+      critChance: prune(draft.critChance),
     };
-    const empty = combat.damageOutput === undefined
-      && combat.rateOfFire === undefined
-      && combat.shieldEfficiency === undefined;
+    const empty = Object.values(combat).every((group) => group === undefined);
     const core = { ...current.core, combat: empty ? undefined : combat };
     this.replace({ ...current, core }, false);
   }

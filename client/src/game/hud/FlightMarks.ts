@@ -5,18 +5,20 @@ export const INVITE_TEXT = "Click to fly";
 
 /**
  * The marks drawn over the view: a cross where the nose (and so every gun) points, a
- * ring where the pilot's mouse points, and the invitation to take the controls.
+ * ring where the pilot's mouse points, a marker where cannon rounds would meet the
+ * target, and the invitation to take the controls.
  */
 export class FlightMarks {
   private readonly container = document.createElement("div");
   private readonly noseMark = mark("hud-nose");
   private readonly aimMark = mark("hud-aim");
+  private readonly leadMark = mark("hud-lead");
   private readonly invitation = mark("hud-invite");
 
   constructor(root: HTMLElement) {
     this.container.className = "hud-marks";
     this.invitation.textContent = INVITE_TEXT;
-    this.container.append(this.noseMark, this.aimMark, this.invitation);
+    this.container.append(this.leadMark, this.noseMark, this.aimMark, this.invitation);
     root.appendChild(this.container);
   }
 
@@ -33,6 +35,12 @@ export class FlightMarks {
 
   aim(at: ProjectedPoint | null): void {
     move(this.aimMark, at);
+  }
+
+  /** Where to point the cross so that cannon rounds meet the target; `on` once it is there. */
+  lead(at: ProjectedPoint | null, on: boolean): void {
+    move(this.leadMark, at);
+    if (this.leadMark.classList.contains("on") !== on) this.leadMark.classList.toggle("on", on);
   }
 
   invite(shown: boolean): void {

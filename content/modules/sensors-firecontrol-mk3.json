@@ -1,0 +1,31 @@
+{
+  "id": "module.sensors-firecontrol-mk3",
+  "type": "module",
+  "version": 1,
+  "family": "sensors",
+  "level": 3,
+  "name": "Fire Control Mark III",
+  "activation": {
+    "deployTime": 0,
+    "retractTime": 0
+  },
+  "passives": [
+    {
+      "target": "combat.damageOutput.kinetic",
+      "op": "mul",
+      "value": 1.075
+    },
+    {
+      "target": "combat.damageOutput.energy",
+      "op": "mul",
+      "value": 1.075
+    }
+  ],
+  "ui": {
+    "icon": "[ICON: sensors]",
+    "shortName": "Fire Ctl III",
+    "label": "Sensors"
+  },
+  "price": 1600,
+  "requiresLevel": 4
+}

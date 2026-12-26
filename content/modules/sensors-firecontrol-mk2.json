@@ -1,0 +1,31 @@
+{
+  "id": "module.sensors-firecontrol-mk2",
+  "type": "module",
+  "version": 1,
+  "family": "sensors",
+  "level": 2,
+  "name": "Fire Control Mark II",
+  "activation": {
+    "deployTime": 0,
+    "retractTime": 0
+  },
+  "passives": [
+    {
+      "target": "combat.damageOutput.kinetic",
+      "op": "mul",
+      "value": 1.05
+    },
+    {
+      "target": "combat.damageOutput.energy",
+      "op": "mul",
+      "value": 1.05
+    }
+  ],
+  "ui": {
+    "icon": "[ICON: sensors]",
+    "shortName": "Fire Ctl II",
+    "label": "Sensors"
+  },
+  "price": 950,
+  "requiresLevel": 3
+}

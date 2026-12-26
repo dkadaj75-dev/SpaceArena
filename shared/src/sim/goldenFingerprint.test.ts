@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { SIM_TICK_RATE } from "../constants.js";
 import type { ConfigService } from "../core/ConfigService.js";
 import type { BotprofileConfig, GamemodeConfig, ShipConfig } from "../schemas/index.js";
+import { DEFAULT_CRIT_CHANCE } from "../schemas/common.js";
 import { BotDriver } from "../bots/BotDriver.js";
 import { clearRoleAllocationCache } from "../bots/roleAllocator.js";
 import { ArenaSimulation, type Snapshot } from "./ArenaSimulation.js";
@@ -174,7 +175,7 @@ const BENCH_MODE = "gamemode.fingerprint-bench";
 let configs: ConfigService;
 
 beforeAll(async () => {
-  configs = await loadTestConfigs();
+  configs = await loadTestConfigs({ critChance: DEFAULT_CRIT_CHANCE });
   // Private mode so a shipped win condition can never cut a vector short. The
   // ARENAS are shipped on purpose: their asteroid fields and prop/navGraph
   // geometry are the very inputs the collision, spatial-hash and static-raycast
@@ -426,12 +427,17 @@ describe("golden sim fingerprint", () => {
   //
   // Same day: re-recorded for the kill cam. The CTF respawn delay went from 4 to
   // 5 s, so a shot-down bot is back a second later: 415 → 393 events.
+  //
+  // 2026-12-26: re-recorded for the critical strikes, which these vectors run at the
+  // shipped one hit in ten: 15 of its 117 gun hits, so ships die sooner and are back
+  // sooner, 393 → 430 events. None of the scripted vector's 11 hits happens to be one,
+  // so it stands, and with the chance at 0 so did this one.
   it("pins the ten-bot lunar-rift vector", () => {
     const fp = botVector(30 * SIM_TICK_RATE); // 30 s of sim, as always
     expect(fp).toEqual({
-      structure: "5b330fd4",
-      numeric: "95504528",
-      events: 393,
+      structure: "12968c8d",
+      numeric: "9fb926ec",
+      events: 430,
       ticks: 30 * SIM_TICK_RATE,
     });
   }, 120_000);

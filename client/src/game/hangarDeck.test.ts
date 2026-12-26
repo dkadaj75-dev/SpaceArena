@@ -13,6 +13,7 @@ const panel = (over: Partial<HangarStatPanel> = {}): HangarStatPanel => ({
   shield: 0,
   nominalSpeed: 22,
   dps: 12,
+  crit: 0.1,
   powerCapacity: 12,
   powerDrawTotal: 6,
   unpowered: [],
@@ -83,13 +84,14 @@ describe("before / after", () => {
 
   it("reads the fit as it stands when nothing has changed", () => {
     const figures = fitFigures(panel(), null);
-    expect(figures.map((f) => f.label)).toEqual(["HULL", "SHIELD", "SPEED", "DPS", "POWER"]);
-    expect(figures.map((f) => f.value)).toEqual(["145", "0", "22", "12", "6 / 12"]);
+    expect(figures.map((f) => f.label)).toEqual(["HULL", "SHIELD", "SPEED", "DPS", "CRIT", "POWER"]);
+    expect(figures.map((f) => f.value)).toEqual(["145", "0", "22", "12", "10%", "6 / 12"]);
     expect(figures.every((f) => f.after === null && f.trend === "none" && !f.warn && f.fraction === f.afterFraction)).toBe(true);
   });
 
   it("marks a change that helps as better and one that hurts as worse", () => {
-    const { hull, dps, speed } = byKey(panel(), panel({ hullMax: 185, dps: 9 }));
+    const { hull, dps, speed, crit } = byKey(panel(), panel({ hullMax: 185, dps: 9, crit: 0.225 }));
+    expect(crit).toMatchObject({ value: "10%", after: "22.5%", trend: "better" });
     expect(hull).toMatchObject({ after: "185", trend: "better" });
     expect(hull!.afterFraction).toBeGreaterThan(hull!.fraction);
     expect(dps).toMatchObject({ after: "9", trend: "worse" });

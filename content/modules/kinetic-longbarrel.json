@@ -28,6 +28,13 @@
       "lifetime": 1.5
     }
   },
+  "passives": [
+    {
+      "target": "combat.critChance.kinetic",
+      "op": "add",
+      "value": 0.06
+    }
+  ],
   "onFire": [
     "action.play-sound-kinetic"
   ],

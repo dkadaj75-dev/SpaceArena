@@ -126,6 +126,71 @@ describe("FlightControls", () => {
     document.body.replaceChildren();
   });
 
+  describe("the marker a cannon is aimed by", () => {
+    /** An enemy 48 ahead, crossing toward +Z at 36 a second: a round at 60 meets it 36.9° off the nose. */
+    const LEAD = Math.asin(36 / 60);
+    const crossing = (me: Partial<ShipSnapshot> = {}, foe: Partial<ShipSnapshot> = {}): Snapshot => {
+      const snapshot = world("live", { targetId: 2, locked: true, ...me });
+      snapshot.ships.push(pilotedShip({ id: 2, team: 1, pos: { x: 48, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 36 }, ...foe }));
+      return snapshot;
+    };
+    const zOf = (name: string): number => Number(/translate\((-?[\d.]+)px/.exec(mark(name).style.transform)![1]);
+
+    it.each(["touch", "mouse"] as const)("is there with %s, where the rounds and the ship meet", (mode) => {
+      setInputMode(mode);
+      fly(crossing(), 1);
+      expect(mark("lead").hidden).toBe(false);
+      expect(zOf("lead")).toBeCloseTo(120 * Math.sin(LEAD), 0);
+      expect(mark("lead").classList).not.toContain("on");
+      // The cross comes to it as she turns that way.
+      fly(crossing({ heading: LEAD }), 1);
+      expect(zOf("nose")).toBeCloseTo(zOf("lead"), 0);
+      expect(mark("lead").classList).toContain("on");
+    });
+
+    it("lights up as soon as locked rounds follow it, and dead on without a lock", () => {
+      fly(crossing({ heading: LEAD * 0.6 }), 1);
+      expect(mark("lead").classList).toContain("on");
+      fly(crossing({ heading: LEAD * 0.6, locked: false }), 1);
+      expect(mark("lead").classList).not.toContain("on");
+      fly(crossing({ heading: LEAD, locked: false }), 1);
+      expect(mark("lead").classList).toContain("on");
+    });
+
+    it("sits on a ship that is not moving, and lights up with the cross on her", () => {
+      fly(crossing({}, { velocity: { x: 0, y: 0, z: 0 } }), 1);
+      expect(zOf("lead")).toBeCloseTo(0, 6);
+      expect(mark("lead").classList).toContain("on");
+    });
+
+    it("is gone when no cannon can use it", () => {
+      const hidden = (snapshot: Snapshot): boolean => {
+        fly(crossing(), 1);
+        fly(snapshot, 1);
+        return mark("lead").hidden;
+      };
+      expect(hidden(world("live"))).toBe(true); // nobody in sight
+      expect(hidden(crossing({}, { pos: { x: 95, y: 0, z: 0 } }))).toBe(true); // out of reach
+      expect(hidden(crossing({}, { velocity: { x: 70, y: 0, z: 0 } }))).toBe(true); // never caught
+      expect(hidden(crossing({ modules: fullFit().slice(1) }))).toBe(true); // a laser and missiles
+      expect(hidden(crossing({ modules: [fitted(0, "module.cannon", { state: "retracted" })] }))).toBe(true);
+      expect(hidden(world("ended"))).toBe(true);
+    });
+
+    it("is where the aim help holds a thumb, once she is locked", () => {
+      setInputMode("touch");
+      const pushed = (locked: boolean): number => {
+        fly(crossing({ locked }), 1);
+        key("keydown", "ArrowUp");
+        fly(crossing({ locked }), 10);
+        key("keyup", "ArrowUp");
+        return last().turn;
+      };
+      expect(pushed(false)).toBeCloseTo(0, 1);
+      expect(pushed(true)).toBeGreaterThan(0.1);
+    });
+  });
+
   describe("with a mouse", () => {
     const press = (buttons = 1): void => void view.dispatchEvent(pointer("pointerdown", { buttons }));
     const release = (): void => void window.dispatchEvent(pointer("pointerup", { buttons: 0 }));

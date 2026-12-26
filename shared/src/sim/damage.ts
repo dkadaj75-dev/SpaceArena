@@ -74,6 +74,10 @@ function impactFields(impact: HitImpact | undefined): HitImpact {
  *      order, so a reserve too small for both is spent in a deterministic
  *      sequence. The shares are re-joined for the EVENTS (see below): one hit
  *      still floats one number.
+ *   1c. each share is multiplied by the ATTACKER's `damageOutput` for its leaf type and,
+ *      on a CRITICAL STRIKE, by `1 + critBonus` of that type (energy 1.5, kinetic 2, so an
+ *      even warhead 1.75). A hit is critical or not as a WHOLE: one roll of the world's
+ *      own seeded dice, at the attacker's resolved chance ({@link rollCrit}).
  *   2. active shield module mitigation (per §2.3): for each `active` shield whose
  *      `coversFamilies` includes the damage type, remove the type's SHIELD SHARE
  *      of the hit — `tuning.damageTypes[type].shieldAbsorb`, 0.8 for energy and
@@ -110,6 +114,9 @@ function impactFields(impact: HitImpact | undefined): HitImpact {
  * aggregate event per cadence window. `entityDestroyed` is never banked: a kill
  * is announced on the tick it happens. The mechanical result is byte-identical
  * either way; only event volume differs.
+ *
+ * `crit` left out, the hit rolls for itself. A channel says it instead, because a beam
+ * lands every tick and is critical for a whole cadence window at a time.
  */
 export function applyDamageToShip(
   world: World,
@@ -119,6 +126,7 @@ export function applyDamageToShip(
   type: DamageType,
   tally?: DamageTally,
   impact?: HitImpact,
+  crit: boolean = rollCrit(world, sourceId, type),
 ): void {
   const core = world.shipCores.get(targetId);
   if (!core || core.hull <= 0) return;
@@ -127,10 +135,10 @@ export function applyDamageToShip(
   if (world.launchProtected.has(targetId)) return;
 
   const scaled = baseAmount * world.tuning.globalDamageMult;
-  // 1c. the ATTACKER's role profile. Applied per leaf share (below) rather than
-  // to the whole hit, which is what lets a kinetic specialist boost exactly the
-  // kinetic half of a missile — and it lands at the TOP of the pipeline, like
-  // the global knob, so shield absorb and hull damage keep their ratio.
+  // 1c. the ATTACKER's role profile and the critical strike. Applied per leaf share
+  // (below) rather than to the whole hit, which is what lets a kinetic specialist
+  // boost exactly the kinetic half of a missile — and at the TOP of the pipeline,
+  // like the global knob, so shield absorb and hull damage keep their ratio.
   // Banked either way: a composite hit has to re-join its shares before it can
   // emit, and the tally the beams pass in is that same accumulator.
   const sink: DamageTally = tally ?? { hull: 0, absorbed: new Map(), avoided: new Map() };
@@ -139,7 +147,7 @@ export function applyDamageToShip(
     // A share that already killed the target ends the hit: the rest of the
     // warhead has nothing left to hit.
     if (core.hull <= 0) break;
-    const share = scaled * part.share * outgoingDamageMult(world, sourceId, part.type);
+    const share = scaled * part.share * outgoingDamageMult(world, sourceId, part.type) * critMult(part.profile, crit);
     applyTypedShare(world, targetId, core, share, part.type, part.profile, sink);
   }
 
@@ -153,6 +161,7 @@ export function applyDamageToShip(
         amount,
         hullAvoided: sink.avoided.get(hardpointIndex) ?? 0,
         damageType: type,
+        ...(crit ? { crit } : {}),
         ...impactFields(impact),
       });
     }
@@ -164,6 +173,7 @@ export function applyDamageToShip(
         amount: sink.hull,
         damageType: type,
         isAsteroid: false,
+        ...(crit ? { crit } : {}),
         ...impactFields(impact),
       });
     }
@@ -181,6 +191,37 @@ export function applyDamageToShip(
       pos: pos ? { x: pos.x, y: pos.y, z: pos.z } : undefined,
     });
   }
+}
+
+/**
+ * Whether the next hit of `type` by `sourceId` is a critical strike. A composite type's
+ * chance is the average of its leaves', weighted by its mix. A hit nobody is alive to
+ * have dealt is never critical, and with no chance at all the dice are left alone.
+ */
+export function rollCrit(world: World, sourceId: EntityId | null, type: DamageType): boolean {
+  const own = sourceId === null ? undefined : world.shipCores.get(sourceId)?.combat.critChance;
+  if (!own) return false;
+  let chance = 0;
+  for (const part of damageComponentsOf(world.tuning, type)) {
+    chance += part.share * (part.type === "kinetic" ? own.kinetic : part.type === "energy" ? own.energy : (own.kinetic + own.energy) / 2);
+  }
+  return chance > 0 && world.rng.next() < chance;
+}
+
+function critMult(profile: ResolvedDamageTypeProfile, crit: boolean): number {
+  return crit ? 1 + profile.critBonus : 1;
+}
+
+/**
+ * What `baseAmount` of `type` comes to once the attacker's role profile and a critical
+ * strike have been counted, before anything the target does about it.
+ */
+export function outgoingDamage(world: World, sourceId: EntityId, baseAmount: number, type: DamageType, crit: boolean): number {
+  let mult = 0;
+  for (const part of damageComponentsOf(world.tuning, type)) {
+    mult += part.share * outgoingDamageMult(world, sourceId, part.type) * critMult(part.profile, crit);
+  }
+  return baseAmount * world.tuning.globalDamageMult * mult;
 }
 
 /**

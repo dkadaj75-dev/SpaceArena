@@ -46,7 +46,7 @@ import {
 } from "@space-arena/shared";
 import { GameSession } from "../game/GameSession.js";
 import { findShip } from "../game/snapshotLookup.js";
-import { KineticTracerField } from "./kineticTracers.js";
+import { KineticTracerField, tracerDirection } from "./kineticTracers.js";
 import { NetClient, type ArenaJoinOptions, type ConnectionState } from "./NetClient.js";
 import type { SeatReservation } from "colyseus.js";
 import {
@@ -1102,9 +1102,7 @@ export class NetGameSession extends GameSession {
 
   /**
    * Launch the visible round for one kinetic fire event, from the DISPLAYED
-   * world: origin at the displayed shooter, aim at the displayed target (the
-   * sim aims a kinetic at the target's current position and leads nothing, so
-   * this reproduces the real trajectory up to interpolation error), ballistics
+   * world: origin at the displayed shooter, aim by {@link tracerDirection}, ballistics
    * from the module config. Display-only — damage stays entirely the sim's.
    * Returns the round's id, which the view needs to start it at its muzzle.
    */
@@ -1116,14 +1114,7 @@ export class NetGameSession extends GameSession {
     const lifetime = fire?.projectile?.lifetime ?? 1.5;
     const ttlSec = Math.min(lifetime, fire?.range !== undefined && speed > 0 ? fire.range / speed : lifetime);
     const target = targetId === null ? undefined : findShip(this.current, targetId);
-    const dir = { x: 0, y: 0, z: 0 };
-    if (target) {
-      dir.x = target.pos.x - shooter.pos.x;
-      dir.y = target.pos.y - shooter.pos.y;
-      dir.z = target.pos.z - shooter.pos.z;
-    } else {
-      facingVec(shooter.heading, shooter.pitch, dir);
-    }
+    const dir = tracerDirection(shooter, target, { speed, lifetime });
     // From the middle of the ship, as the sim flies it: the view moves its first
     // metres out to the muzzle of the gun that fired.
     return this.kineticTracers.spawn(shooterId, performance.now(), shooter.pos, dir, { speed, ttlSec });

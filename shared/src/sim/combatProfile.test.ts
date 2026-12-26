@@ -67,12 +67,13 @@ function shipWithProfile(
 }
 
 describe("resolveShipStats — the role profile", () => {
-  it("resolves an absent block to all-1, the pre-feature hull exactly", () => {
+  it("resolves an absent block to all-1 and the pack's crit chance", () => {
     const core = resolveShipStats(interceptor(), configs);
     expect(core.combat).toEqual({
       damageOutput: { kinetic: 1, energy: 1 },
       rateOfFire: { kinetic: 1, energy: 1, hybrid: 1 },
       shieldEfficiency: 1,
+      critChance: { kinetic: 0, energy: 0 }, // the suite's own (see `loadTestConfigs`)
     });
   });
 

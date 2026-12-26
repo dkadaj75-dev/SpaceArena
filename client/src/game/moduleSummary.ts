@@ -77,16 +77,33 @@ const STAT_LABELS: Record<string, string> = {
    * that is what the chip says.
    */
   "combat.shieldEfficiency": "Shields",
+  "combat.critChance.kinetic": "Kin. crit",
+  "combat.critChance.energy": "Enrg. crit",
+  "combat.damageOutput.kinetic": "Kin. damage",
+  "combat.damageOutput.energy": "Enrg. damage",
 };
+
+/** Stats that come once per damage type, and the one word for both when they move together. */
+const BOTH_TYPES: ReadonlyArray<[prefix: string, label: string]> = [
+  ["combat.critChance.", "Crit"],
+  ["combat.damageOutput.", "Damage"],
+];
 
 /** What a list of stat changes does, in the words of the stat tables. */
 export function statOpStats(passives: readonly StatOp[] | undefined): ModuleStat[] {
   if (!passives?.length) return [];
-  return passives.map((op) => {
-    const path = op.target.startsWith("core.") ? op.target.slice("core.".length) : op.target;
-    const label = STAT_LABELS[path] ?? path;
-    return { label, value: op.op === "mul" ? pct(op.value) : signed(op.value, 1) };
-  });
+  const stats: ModuleStat[] = [];
+  const pathOf = (op: StatOp): string => (op.target.startsWith("core.") ? op.target.slice("core.".length) : op.target);
+  for (const op of passives) {
+    const path = pathOf(op);
+    const both = BOTH_TYPES.find(([prefix]) => path.startsWith(prefix));
+    const twin = both && passives.find((o) => o !== op && o.op === op.op && o.value === op.value && pathOf(o).startsWith(both[0]));
+    const label = both && twin ? both[1] : STAT_LABELS[path] ?? path;
+    // A crit chance is already a share of hits, and what is added to it is percent on percent.
+    const value = op.op === "mul" ? pct(op.value) : path.startsWith("combat.critChance.") ? pct(1 + op.value) : signed(op.value, 1);
+    if (!twin || !stats.some((stat) => stat.label === label)) stats.push({ label, value });
+  }
+  return stats;
 }
 
 /**

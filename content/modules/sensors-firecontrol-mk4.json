@@ -1,0 +1,31 @@
+{
+  "id": "module.sensors-firecontrol-mk4",
+  "type": "module",
+  "version": 1,
+  "family": "sensors",
+  "level": 4,
+  "name": "Fire Control Mark IV",
+  "activation": {
+    "deployTime": 0,
+    "retractTime": 0
+  },
+  "passives": [
+    {
+      "target": "combat.damageOutput.kinetic",
+      "op": "mul",
+      "value": 1.1
+    },
+    {
+      "target": "combat.damageOutput.energy",
+      "op": "mul",
+      "value": 1.1
+    }
+  ],
+  "ui": {
+    "icon": "[ICON: sensors]",
+    "shortName": "Fire Ctl IV",
+    "label": "Sensors"
+  },
+  "price": 2400,
+  "requiresLevel": 5
+}

@@ -21,6 +21,13 @@
     "requiresLineOfSight": true,
     "projectile": null
   },
+  "passives": [
+    {
+      "target": "combat.critChance.energy",
+      "op": "add",
+      "value": 0.1
+    }
+  ],
   "onFire": [
     "action.play-sound-laser"
   ],

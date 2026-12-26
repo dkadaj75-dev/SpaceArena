@@ -41,6 +41,7 @@
       "module.kinetic-mk2",
       "module.laser-mk2",
       "module.sensors-common-mk2",
+      "module.sensors-firecontrol-mk1",
       "module.sensors-sharpshooter-mk1",
       "module.shield-skirmish",
       "module.utility-capacitor-battery"
@@ -53,9 +54,12 @@
       "module.field-repair-mk1",
       "module.missile-mk2",
       "module.ray-slow-mk1",
+      "module.sensors-firecontrol-mk2",
       "module.sensors-sharpshooter-mk2",
       "module.shield-mk2",
-      "module.utility-armor-plating"
+      "module.utility-armor-plating",
+      "module.utility-weakpoint-scanner",
+      "module.utility-weapon-amplifier"
     ],
     "4": [
       "module.alloy-earth-p3",
@@ -68,6 +72,7 @@
       "module.laser-burst",
       "module.laser-mk3",
       "module.sensors-common-mk3",
+      "module.sensors-firecontrol-mk3",
       "module.sensors-sharpshooter-mk3",
       "module.utility-capacitor-battery-mk2",
       "module.utility-flux-capacitor"
@@ -83,9 +88,12 @@
       "module.missile-heavy",
       "module.missile-mk3",
       "module.sensors-common-mk4",
+      "module.sensors-firecontrol-mk4",
       "module.sensors-sharpshooter-mk4",
       "module.shield-mk3",
-      "module.utility-armor-plating-mk2"
+      "module.utility-armor-plating-mk2",
+      "module.utility-weakpoint-scanner-mk2",
+      "module.utility-weapon-amplifier-mk2"
     ],
     "6": [
       "module.utility-flux-capacitor-mk2"

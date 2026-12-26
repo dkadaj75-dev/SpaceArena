@@ -2,12 +2,15 @@ import type { ConfigService } from "../core/ConfigService.js";
 import {
   COMBAT_MULT_MAX,
   COMBAT_MULT_MIN,
+  CRIT_CHANCE_MAX,
+  CRIT_CHANCE_MIN,
   DEFAULT_COMBAT_MULT,
+  DEFAULT_CRIT_CHANCE,
   RESIST_MAX,
   RESIST_MIN,
   type DamageType,
 } from "../schemas/common.js";
-import type { ModuleConfig, ShipConfig, StatOp } from "../schemas/index.js";
+import type { ModuleConfig, ShipConfig, StatOp, TuningConfig } from "../schemas/index.js";
 import type { ShipCore } from "./components.js";
 
 /** Canonical stat paths (no `core.` prefix). Order fixed for determinism. */
@@ -40,6 +43,9 @@ const STAT_PATHS = [
   "combat.rateOfFire.energy",
   "combat.rateOfFire.hybrid",
   "combat.shieldEfficiency",
+  // Shares, not multipliers: modules ADD to these, percent on percent.
+  "combat.critChance.kinetic",
+  "combat.critChance.energy",
 ] as const;
 
 /**
@@ -49,7 +55,12 @@ const STAT_PATHS = [
  * that deals 40× damage or one that can never hurt anything.
  */
 const COMBAT_PATHS: ReadonlySet<string> = new Set(
-  STAT_PATHS.filter((p) => p.startsWith("combat.")),
+  STAT_PATHS.filter((p) => p.startsWith("combat.") && !p.startsWith("combat.critChance.")),
+);
+
+/** Stat paths that are a share of hits, and so stay between none and all of them. */
+const CRIT_PATHS: ReadonlySet<string> = new Set(
+  STAT_PATHS.filter((p) => p.startsWith("combat.critChance.")),
 );
 
 /**
@@ -102,6 +113,7 @@ export function resolveShipStats(
   opts: { fittedModuleIds?: readonly (string | null | undefined)[] } = {},
 ): ShipCore {
   const c = config.core;
+  const critChance = configs.getAll<TuningConfig>("tuning")[0]?.critChance ?? DEFAULT_CRIT_CHANCE;
 
   // Flatten base stats into a path→value bag.
   const base: Record<string, number> = {
@@ -132,6 +144,8 @@ export function resolveShipStats(
     "combat.rateOfFire.energy": c.combat?.rateOfFire?.energy ?? DEFAULT_COMBAT_MULT,
     "combat.rateOfFire.hybrid": c.combat?.rateOfFire?.hybrid ?? DEFAULT_COMBAT_MULT,
     "combat.shieldEfficiency": c.combat?.shieldEfficiency ?? DEFAULT_COMBAT_MULT,
+    "combat.critChance.kinetic": c.combat?.critChance?.kinetic ?? critChance,
+    "combat.critChance.energy": c.combat?.critChance?.energy ?? critChance,
   };
 
   const adds: Record<string, number> = {};
@@ -168,6 +182,10 @@ export function resolveShipStats(
     const v = (base[path]! + (adds[path] ?? 0)) * (muls[path] ?? 1);
     if (COMBAT_PATHS.has(path)) {
       stats[path] = Number.isFinite(v) ? Math.min(COMBAT_MULT_MAX, Math.max(COMBAT_MULT_MIN, v)) : DEFAULT_COMBAT_MULT;
+      continue;
+    }
+    if (CRIT_PATHS.has(path)) {
+      stats[path] = Number.isFinite(v) ? Math.min(CRIT_CHANCE_MAX, Math.max(CRIT_CHANCE_MIN, v)) : CRIT_CHANCE_MIN;
       continue;
     }
     if (RESIST_PATHS.has(path)) {
@@ -211,6 +229,10 @@ export function resolveShipStats(
         hybrid: stats["combat.rateOfFire.hybrid"]!,
       },
       shieldEfficiency: stats["combat.shieldEfficiency"]!,
+      critChance: {
+        kinetic: stats["combat.critChance.kinetic"]!,
+        energy: stats["combat.critChance.energy"]!,
+      },
     },
   };
 }

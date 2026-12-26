@@ -1,4 +1,4 @@
-import type { ProjectileSnapshot } from "@space-arena/shared";
+import { aimAhead, facingVec, type ProjectileSnapshot, type ShipSnapshot } from "@space-arena/shared";
 
 /**
  * Client-side kinetic tracer rounds for ONLINE matches.
@@ -14,9 +14,8 @@ import type { ProjectileSnapshot } from "@space-arena/shared";
  *
  * These tracers are display-only ballistics reconstructed from what the client
  * knows at the moment the fire event arrives: the shooter's interpolated pose,
- * the target's interpolated position (the sim aims a kinetic at the target's
- * CURRENT position and leads nothing — CombatSystem — so aiming the tracer the
- * same way reproduces the real trajectory up to interpolation error), and the
+ * the target's interpolated position and velocity (aimed by the sim's own rule, see
+ * {@link tracerDirection}, it flies the real trajectory up to interpolation error), and the
  * module's authored `projectile.speed`/`lifetime`. Damage remains entirely the
  * sim's: when a relayed kinetic damage event names a shooter, that shooter's
  * oldest tracer is retired on the spot, so hits LOOK like hits at the moment
@@ -39,6 +38,22 @@ export interface KineticTracerBallistics {
   speed: number;
   /** Seconds the round flies before expiring, already capped by range/speed. */
   ttlSec: number;
+}
+
+/**
+ * Which way a round goes: where the shooter's nose points without a lock; with one, at the
+ * target, or ahead of it for a pilot who aims at the marker the HUD draws. Not normalized.
+ */
+export function tracerDirection(
+  shooter: Pick<ShipSnapshot, "pos" | "heading" | "pitch">,
+  target: Pick<ShipSnapshot, "pos" | "velocity"> | undefined,
+  round: { speed: number; lifetime: number },
+): { x: number; y: number; z: number } {
+  const nose = facingVec(shooter.heading, shooter.pitch, { x: 0, y: 0, z: 0 });
+  if (!target) return nose;
+  const lead = { x: 0, y: 0, z: 0 };
+  if (aimAhead(nose, shooter.pos, target.pos, target.velocity, round, lead)) return lead;
+  return { x: target.pos.x - shooter.pos.x, y: target.pos.y - shooter.pos.y, z: target.pos.z - shooter.pos.z };
 }
 
 interface KineticTracer {

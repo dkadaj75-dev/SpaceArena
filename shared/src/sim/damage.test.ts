@@ -430,15 +430,15 @@ describe("damage types — the mix is content, and it composes", () => {
   it("resolves the shipped mix into two equal, ordered leaf components", () => {
     const tuning = configs.getAll<TuningConfig>("tuning")[0]!;
     expect(damageComponentsOf(tuning, "hybrid")).toEqual([
-      { type: "kinetic", share: 0.5, profile: { shieldAbsorb: 0.2, hullMult: 1.0 } },
-      { type: "energy", share: 0.5, profile: { shieldAbsorb: 0.8, hullMult: 0.5 } },
+      { type: "kinetic", share: 0.5, profile: { shieldAbsorb: 0.2, hullMult: 1.0, critBonus: 1 } },
+      { type: "energy", share: 0.5, profile: { shieldAbsorb: 0.8, hullMult: 0.5, critBonus: 0.5 } },
     ]);
   });
 
   it("leaves a leaf type as one whole component", () => {
     const tuning = configs.getAll<TuningConfig>("tuning")[0]!;
     expect(damageComponentsOf(tuning, "kinetic")).toEqual([
-      { type: "kinetic", share: 1, profile: { shieldAbsorb: 0.2, hullMult: 1.0 } },
+      { type: "kinetic", share: 1, profile: { shieldAbsorb: 0.2, hullMult: 1.0, critBonus: 1 } },
     ]);
   });
 
@@ -492,7 +492,7 @@ describe("damage types — the mix is content, and it composes", () => {
     // legacy full-nominal hit.
     const tuning = { globalDamageMult: 1, damageTypes: { hybrid: { mix: {} } } } as TuningConfig;
     expect(damageComponentsOf(tuning, "hybrid")).toEqual([
-      { type: "hybrid", share: 1, profile: { shieldAbsorb: 0.5, hullMult: 0.75 } },
+      { type: "hybrid", share: 1, profile: { shieldAbsorb: 0.5, hullMult: 0.75, critBonus: 0.75 } },
     ]);
     // 20 through the collapsed profile on a bare hull: 20 × 0.75, on the energy
     // resist column (0 here) — the same 15 the mix produces… bar the kinetic
@@ -547,8 +547,8 @@ describe("damage types — tuning resolution", () => {
   it("authors the shipped triangle explicitly in content", () => {
     const tuning = configs.getAll<TuningConfig>("tuning")[0]!;
     expect(tuning.damageTypes).toEqual({
-      energy: { shieldAbsorb: 0.8, hullMult: 0.5 },
-      kinetic: { shieldAbsorb: 0.2, hullMult: 1.0 },
+      energy: { shieldAbsorb: 0.8, hullMult: 0.5, critBonus: 0.5 },
+      kinetic: { shieldAbsorb: 0.2, hullMult: 1.0, critBonus: 1 },
       // The warhead ratio is CONTENT (2026-08-14): missiles carry no split of
       // their own, they carry a mix of the two rows above.
       hybrid: { mix: { kinetic: 0.5, energy: 0.5 } },
@@ -557,13 +557,13 @@ describe("damage types — tuning resolution", () => {
 
   it("falls back to the shipped triangle when a pack omits the block entirely", () => {
     const bare = { globalDamageMult: 1 } as TuningConfig;
-    expect(damageTypeProfileOf(bare, "energy")).toEqual({ shieldAbsorb: 0.8, hullMult: 0.5 });
-    expect(damageTypeProfileOf(bare, "kinetic")).toEqual({ shieldAbsorb: 0.2, hullMult: 1.0 });
+    expect(damageTypeProfileOf(bare, "energy")).toEqual({ shieldAbsorb: 0.8, hullMult: 0.5, critBonus: 0.5 });
+    expect(damageTypeProfileOf(bare, "kinetic")).toEqual({ shieldAbsorb: 0.2, hullMult: 1.0, critBonus: 1 });
   });
 
   it("inherits per FIELD, so half a profile is a legal thing to author", () => {
     const half = { globalDamageMult: 1, damageTypes: { energy: { hullMult: 0.25 } } } as TuningConfig;
-    expect(damageTypeProfileOf(half, "energy")).toEqual({ shieldAbsorb: 0.8, hullMult: 0.25 });
+    expect(damageTypeProfileOf(half, "energy")).toEqual({ shieldAbsorb: 0.8, hullMult: 0.25, critBonus: 0.5 });
   });
 
   it("ignores a nonsense authored ratio rather than propagating NaN into hull", () => {
@@ -571,7 +571,7 @@ describe("damage types — tuning resolution", () => {
       globalDamageMult: 1,
       damageTypes: { energy: { shieldAbsorb: Number.NaN, hullMult: -3 } },
     } as TuningConfig;
-    expect(damageTypeProfileOf(bad, "energy")).toEqual({ shieldAbsorb: 0.8, hullMult: 0.5 });
+    expect(damageTypeProfileOf(bad, "energy")).toEqual({ shieldAbsorb: 0.8, hullMult: 0.5, critBonus: 0.5 });
   });
 
   it("a re-authored pack actually changes the split the sim applies", () => {
@@ -596,6 +596,7 @@ describe("damage types — tuning resolution", () => {
     expect(damageTypeProfileOf({ globalDamageMult: 1 } as TuningConfig, EXPLOSIVE)).toEqual({
       shieldAbsorb: null,
       hullMult: 1,
+      critBonus: 1,
     });
 
     // A shield whose `coversFamilies` does not list the type ignores it outright,

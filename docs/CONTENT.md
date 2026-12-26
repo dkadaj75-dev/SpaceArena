@@ -103,6 +103,24 @@ loaded, and the first symptom is a gamemode falling back to a different arena.
 > never past max hull. Neither authors an `energy` block: a pulse is limited by
 > its own cooldown, exactly as a weapon is limited by its cycle time.
 
+> **Critical strikes (2026-12-26).** Every hit a ship lands may be critical and do more:
+> physical +100%, energy +50%, a mixed warhead the share of each in it (half and half
+> +75%). What a strike adds is `damageTypes.<type>.critBonus` in `content/tuning`; how often
+> it comes is `tuning.critChance` (0.1), a hull's own `core.combat.critChance.{kinetic,energy}`
+> if it has one, plus what its modules `add` to `core.combat.critChance.*`. A mixed warhead's
+> chance is averaged the same way. Rocks are never struck critically.
+>
+> | Module | Bay | Critical chance | Nominal damage |
+> | --- | --- | --- | --- |
+> | Sharpshooter Mark I–IV | sensors | +3/6/9/12% | |
+> | Fire Control Mark I–IV | sensors | | +3/5/7.5/10% |
+> | Weak-Point Scanner, Mk II | auxiliary | +10/15% | |
+> | Weapon Amplifier, Mk II | auxiliary | | +8/12% |
+> | Long-Barrel Cannon | weapon | +6%, physical only | |
+> | Burst Pulse Laser | weapon | +10%, energy only | |
+>
+> The hangar's DPS is nominal, with CRIT beside it.
+
 > **Upgrade tracks deleted (2026-12-25) — supersedes every `upgrade.*` config and
 > `upgradeTracks` field named in these notes.** Hull, engine, power and sensors
 > improve by the MODULE in their bay and by nothing else, so the hangar has one

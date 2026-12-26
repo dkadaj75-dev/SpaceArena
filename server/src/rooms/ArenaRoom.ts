@@ -1196,6 +1196,7 @@ function toSimEventMessage(ev: SimEvent): SimEventMessage | null {
         // Presentation detail (owner 2026-08-23): what landed the hit and where.
         // Forwarded verbatim so an online client draws the same impact the
         // offline sim draws from the identical event.
+        crit: ev.crit,
         weapon: ev.weapon,
         pos: ev.pos,
       };
@@ -1208,6 +1209,7 @@ function toSimEventMessage(ev: SimEvent): SimEventMessage | null {
         amount: ev.amount,
         hullAvoided: ev.hullAvoided,
         damageType: ev.damageType,
+        crit: ev.crit,
         weapon: ev.weapon,
         pos: ev.pos,
       };

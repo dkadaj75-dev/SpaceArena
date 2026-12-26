@@ -11,6 +11,16 @@
   },
   "passives": [
     {
+      "target": "combat.critChance.kinetic",
+      "op": "add",
+      "value": 0.06
+    },
+    {
+      "target": "combat.critChance.energy",
+      "op": "add",
+      "value": 0.06
+    },
+    {
       "target": "sensors.lockRange",
       "op": "mul",
       "value": 1.1
