@@ -15,6 +15,7 @@
     "@babylonjs/loaders": "^8.56.2",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/orbitron": "^5.3.0",
+    "@fontsource/philosopher": "^5.3.1",
     "@fontsource/rajdhani": "^5.3.0",
     "@fontsource/titillium-web": "^5.3.0",
     "@space-arena/shared": "*",

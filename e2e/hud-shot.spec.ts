@@ -68,7 +68,7 @@ test("hud screenshot rig @hudshot", async ({ page }) => {
     await page.locator(".hangar-close").click();
     await expect(lobby).toBeVisible();
   }
-  await lobby.locator('.sa-menu-category[data-lobby-action="team deathmatch"]').click();
+  await lobby.locator('.sa-menu-gate[data-lobby-action="multiplayer"]').click();
   await lobby.locator('.sa-menu-card[data-gamemode="gamemode.practice-bots"]').click();
   await expect(lobby).toBeHidden();
   // Let the loading screen resolve and the countdown finish into live HUD.

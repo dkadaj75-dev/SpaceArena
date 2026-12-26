@@ -18,6 +18,7 @@ export type MenuIconKey =
   | "shop"
   | "tutorial"
   | "solo"
+  | "multiplayer"
   | "settings"
   | "play"
   | "back";
@@ -60,6 +61,8 @@ const ICONS: Record<MenuIconKey, string> = {
   shop: `<svg ${S}><path d="M11.4 3.2 20.8 12.6a1.4 1.4 0 0 1 0 2L14.6 20.8a1.4 1.4 0 0 1-2 0L3.2 11.4V3.2z" /><circle cx="7.6" cy="7.6" r="1.5" /></svg>`,
   /** One ship under a hole in the sky. */
   solo: `<svg ${S}><circle cx="12" cy="8.4" r="4.6" fill="currentColor" fill-opacity="0.28" /><path d="M4.6 10.6C2.9 12 2.7 13.3 4 14.2" opacity="0.6" /><path d="M19.4 10.6c1.7 1.4 1.9 2.7.6 3.6" opacity="0.6" /><path d="M12 16.2l3.2 5.3-3.2-1.5-3.2 1.5z" /></svg>`,
+  /** Two sides, facing: the generic one, so it keeps clear of a real headcount. */
+  multiplayer: formation(3),
   /** A flight path with a waypoint — the tutorial teaches flying, not reading. */
   tutorial: `<svg ${S}><path d="M3 18.5c5.4 0 6.6-13 10.4-13 2.6 0 3.4 3.4 1.6 5" /><circle cx="18.4" cy="7.4" r="2.4" /><path d="M3 21h18" opacity="0.45" /></svg>`,
   settings: `<svg ${S}><circle cx="12" cy="12" r="3.1" /><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9M18.5 18.5l-1.9-1.9M7.4 7.4 5.5 5.5" /></svg>`,
@@ -88,10 +91,3 @@ export function iconElement(key: string | undefined, teams?: string): HTMLSpanEl
   span.innerHTML = menuIcon(key, teams);
   return span;
 }
-
-/** The icon a section heading wears when its modes disagree. */
-export const GROUP_ICON: Record<string, MenuIconKey> = {
-  "team deathmatch": "team",
-  deathmatch: "duel",
-  "capture the flag": "flag",
-};

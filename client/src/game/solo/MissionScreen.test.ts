@@ -83,6 +83,54 @@ describe("MissionScreen", () => {
     expect(callbacks.onMenu).toHaveBeenCalledOnce();
   });
 
+  it("offers the next mission first, once this one is won", () => {
+    const callbacks = { onSkip: vi.fn(), onAgain: vi.fn(), onMenu: vi.fn(), onNext: vi.fn() };
+    const score = { kills: 8, seconds: 125, integrity: 1 };
+    const labels = () => [...document.querySelectorAll("[data-mission-result] button")].map((each) => each.textContent);
+    screen = new MissionScreen(document.body, "Reactor", callbacks);
+    screen.showResult("failed", "Lost", "Gone.", score);
+    expect(labels()).toEqual(["Try again", "Main menu"]);
+    screen.dispose();
+    screen = new MissionScreen(document.body, "Reactor", callbacks);
+    screen.showResult("completed", "Station 33", "For tonight.", score);
+    expect(labels()).toEqual(["Next mission", "Fly it again", "Main menu"]);
+    expect(document.activeElement).toBe($("[data-mission-next]"));
+    $("[data-mission-next]").click();
+    expect(callbacks.onNext).toHaveBeenCalledOnce();
+  });
+
+  describe("the way to go", () => {
+    const place = () => $(".sa-mission-goal").style.transform.match(/-?[\d.]+/g)!.map(Number) as [number, number];
+    const middle = () => [window.innerWidth / 2, window.innerHeight / 2] as const;
+
+    it("rings what is in the picture, and says how far off it is", () => {
+      const { screen } = mount();
+      const [x, y] = middle();
+      expect($(".sa-mission-goal").hidden).toBe(true);
+      screen.updateGoal({ x: x + 40, y: y - 30, behind: false }, 412);
+      expect($(".sa-mission-goal").hidden).toBe(false);
+      expect(place()).toEqual([x + 40, y - 30]);
+      expect($(".sa-mission-goal").classList.contains("away")).toBe(false);
+      expect($(".sa-mission-goal-text").textContent).toMatch(/41\d ?m/);
+      screen.updateGoal(null, 0);
+      expect($(".sa-mission-goal").hidden).toBe(true);
+    });
+
+    it("points round the ship at what is not, with the distance clear of the arrow", () => {
+      const { screen } = mount();
+      const [x, y] = middle();
+      screen.updateGoal({ x: 9000, y, behind: false }, 900);
+      expect($(".sa-mission-goal").classList.contains("away")).toBe(true);
+      const [right] = place();
+      expect(right).toBeGreaterThan(x + 100);
+      expect(right).toBeLessThan(window.innerWidth - 30);
+      expect(parseFloat($(".sa-mission-goal-text").style.translate)).toBeLessThan(-10);
+      // Behind the camera the picture is mirrored: what seems to be on the right is on the left.
+      screen.updateGoal({ x: x + 50, y, behind: true }, 900);
+      expect(place()[0]).toBeLessThan(x - 100);
+    });
+  });
+
   it("leaves nothing on the page", () => {
     const { screen } = mount();
     screen.showShot("a", "b", "c");

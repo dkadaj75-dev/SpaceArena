@@ -210,7 +210,7 @@ describe("audioSettingsOf", () => {
     expect(music.fadeInSec).toBe(0.25);
     expect(music.fadeOutSec).toBe(1);
     expect(music.tracks.menu).toEqual({ src: "custom/menu.wav", volume: 1, loop: true, license: "internal" });
-    expect(music.screens).toEqual({ boot: "menu", menu: "menu", hangar: null, shop: null, opening: null, match: null });
+    expect(music.screens).toEqual({ boot: "menu", menu: "menu", hangar: null, shop: null, opening: null, "opening-mars": null, match: null });
   });
 });
 

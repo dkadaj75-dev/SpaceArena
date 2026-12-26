@@ -415,8 +415,9 @@ describe("TutorialDirector — missions", () => {
   function mission(steps: TutorialStep[]): TutorialConfig {
     return {
       ...tutorial(steps),
-      rift: { position: { x: 0, y: 50, z: 0 }, radius: 10 },
-      defend: { name: "Plant", position: at, radius: 8, hull: 500, lostText: "Gone." },
+      anchors: ["one", "two"].map((id, i) => ({ id, name: `Anchor ${id}`, position: { x: 100 * i, y: 4, z: 0 }, hull: 300 })),
+      rift: { position: { x: 0, y: 50, z: 0 }, radius: 10, gloom: 0.78 },
+      defend: { name: "Plant", position: at, radius: 8, hull: 500, lostTitle: "Lost", lostText: "Gone." },
     };
   }
 
@@ -566,6 +567,55 @@ describe("TutorialDirector — missions", () => {
     once.director.consumeEvents([dead(PLAYER)]);
     expect(once.rec.outcomes).toEqual(["failed"]);
     expect([again.director.downed, once.director.downed]).toEqual([false, true]);
+  });
+
+  describe("anchors", () => {
+    const FIRST = 70;
+    const SECOND = 71;
+    const take = (anchor: string) => step({ id: `take-${anchor}`, condition: { kind: "anchor-destroyed", anchor } });
+    const start = (steps: TutorialStep[]) => {
+      const game = fly(steps);
+      // The plant first, then each anchor as its turn comes.
+      vi.mocked(game.match.spawnStructure).mockReturnValueOnce(PLANT).mockReturnValueOnce(FIRST).mockReturnValueOnce(SECOND);
+      game.director.begin();
+      game.director.attachMatch(game.match);
+      return game;
+    };
+    const built = (match: GameSession) => vi.mocked(match.spawnStructure).mock.calls.map(([name]) => name);
+
+    it("can each be shot at only once the pilot is sent there", () => {
+      const { director, match, tick } = start([take("one"), take("two"), step({ id: "end", condition: { kind: "acknowledged" } })]);
+      expect(built(match)).toEqual(["Plant", "Anchor one"]);
+      expect(match.spawnStructure).toHaveBeenLastCalledWith("Anchor one", { x: 0, y: 4 + 17, z: 0 }, 9, 300, 1);
+      expect([...director.anchors]).toEqual([[FIRST, "one"]]);
+      tick();
+      expect(director.currentStep?.id).toBe("take-one");
+      director.consumeEvents([dead(FIRST)]);
+      expect([...director.anchors]).toEqual([]);
+      tick();
+      expect(director.currentStep?.id).toBe("take-two");
+      expect(built(match)).toEqual(["Plant", "Anchor one", "Anchor two"]);
+      director.consumeEvents([dead(SECOND)]);
+      tick();
+      expect(director.currentStep?.id).toBe("end");
+      expect(director.kills).toBe(0);
+    });
+
+    it("lets the last anchor and its guard go down in either order", () => {
+      const steps = [
+        step({ id: "both", wave: [{ ...raider, role: "boss" }], condition: { kind: "anchor-destroyed", anchor: "one" } }),
+        step({ id: "guard", condition: { kind: "kill", target: "boss" } }),
+        step({ id: "end", condition: { kind: "acknowledged" } }),
+      ];
+      const { director, tick } = start(steps);
+      director.consumeEvents([dead(7)]);
+      tick();
+      expect(director.currentStep?.id).toBe("both");
+      director.consumeEvents([dead(FIRST)]);
+      tick();
+      tick();
+      expect(director.currentStep?.id).toBe("end");
+    });
   });
 
   it("ends the fight with the boss: what is left goes down after it, one at a time", () => {

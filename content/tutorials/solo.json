@@ -8,8 +8,9 @@
   "instructor": "Control",
   "completeToast": "The reactor is still running, and Station 33 is still here.",
   "menu": {
-    "label": "Solo",
-    "blurb": "Defend Station 33"
+    "label": "The Moon",
+    "blurb": "Defend Station 33",
+    "order": 1
   },
   "pilot": {
     "ship": "ship.interceptor",
@@ -819,7 +820,7 @@
       "title": "BRING IT DOWN",
       "text": "It is going for the reactor. Get behind it, where its beams cannot reach you, and keep firing.",
       "hint": "Cannot keep your nose on it? Press S: slower turns tighter.",
-      "hintTouch": "Cannot keep your nose on it? Slow down, and she turns tighter.",
+      "hintTouch": "Cannot keep your nose on it? Slow down: a slower ship turns tighter.",
       "wave": [
         {
           "role": "boss",

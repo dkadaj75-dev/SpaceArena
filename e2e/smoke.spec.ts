@@ -210,12 +210,12 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   await expect(lobby).toBeVisible();
 
   // ------------------------------------------------- 5. start a practice match
-  // The menu opens on CATEGORIES since 2026-08-21: a mode lives one tap deeper,
-  // inside its group's drawer. Both are found by data hook rather than by
+  // The menu opens on Solo or Multiplayer since 2026-12-26: every mode is on the
+  // page behind the second. Both are found by data hook rather than by
   // accessible name, which folds in each button's blurb.
   const launch = page.locator(".sa-match-loading");
-  const play = async (category: string, gamemode: string): Promise<void> => {
-    await lobby.locator(`.sa-menu-category[data-lobby-action="${category}"]`).click();
+  const play = async (gamemode: string): Promise<void> => {
+    await lobby.locator('.sa-menu-gate[data-lobby-action="multiplayer"]').click();
     await lobby.locator(`.sa-menu-card[data-gamemode="${gamemode}"]`).click();
     await expect(lobby).toBeHidden();
     // Launching leads with the player search (2026-08-14): a count-UP clock and
@@ -236,7 +236,7 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   // The controls are checked in a mode that RESPAWNS. The server runs the match
   // in real time while a headless page draws a few frames a second, so the bots
   // may well shoot this ship down mid-check; here there is another one coming.
-  await play("team deathmatch", "gamemode.practice-bots");
+  await play("gamemode.practice-bots");
 
   // The loadout left in the Hangar is the one flown (owner 2026-07-31): every gun
   // is behind FIRE, and what is pressed on its own has its own button.
@@ -382,7 +382,7 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   // ------------------------------------------- 7. see a match through to its end
   // A duel has no respawns, so it is over as soon as either ship is. This one
   // sits still and lets the bot win: what is under test is the ending.
-  await play("deathmatch", "gamemode.duel-1v1");
+  await play("gamemode.duel-1v1");
   const pump = await page.evaluate<PumpResult, number>(async (budgetMs) => {
     const { __debug: debug } = window as unknown as { __debug: DebugApi };
     const until = Date.now() + budgetMs;

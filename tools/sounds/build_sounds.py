@@ -555,6 +555,20 @@ def rift_shut():
                            (load("lowFrequency_explosion_001", 0.4, 2.4), 0.8, 3.2)), 1.5), 0.35, 1.6, 700), -14
 
 
+def anchor_fall():
+    """An anchor breaks: its beam snaps, the core goes in on itself, and then the blades come down."""
+    crack = mix((decay(band(noise(0.7), 700, 9000), 0.05, 0.001), 0.9), (load("boom_4", 0.8, 2.5), 0.8),
+                (load("glass_breaking_04", 0.5, 2.0), 0.5), (decay(tone(2.4, 95, 27, 5), 0.6, 0.004), 1.0))
+    snap = decay(tone(1.2, 2600, 90, 3) * (1 + 0.5 * np.sin(2 * np.pi * 71 * t(1.2))), 0.24, 0.002)
+    groan = swell(freeze(["gong_02", "slam_02"], 3.4, 0.32, 40, 900), 0.5, 2.4) * 0.2
+    out = space(mix((crack, 1.0), (snap, 0.35), (groan, 0.8, 0.25)), 0.4, 2.8)
+    falling = scatter(ROCK_DEBRIS, 16, 2.2, 0.6, 60, 3500) * 0.5
+    i = int(0.5 * SR)
+    n = min(falling.shape[1], out.shape[1] - i)
+    out[:, i:i + n] += falling[:, :n]
+    return out, -14
+
+
 def base_alarm():
     """The base's own horn, heard across the yard: a struck gong held like a note, three blasts."""
     blast_ = freeze(["gong_01"], 1.1, 0.9, 180, 1500)
@@ -612,27 +626,48 @@ def felt(freq, sec=6.0):
     return sum(parts) + 0.05 * np.pad(decay(band(noise(0.12), 120, 900), 0.03), (0, int(sec * SR) - int(0.12 * SR)))
 
 
-def opening():
-    note = lambda n: 440 * 2 ** ((n - 69) / 12)
-    end = 51.0
-    dry, wet = np.zeros((2, int(end * SR))), np.zeros((2, int(end * SR)))
+def note(n):
+    return 440 * 2 ** ((n - 69) / 12)
 
-    def put(x, at, gain, send=0.6, pan=0.0):
+
+class Film:
+    """The score of a film `end` seconds long: a stereo desk with one hall behind it."""
+
+    def __init__(self, end):
+        self.end = end
+        self.dry, self.wet = np.zeros((2, int(end * SR))), np.zeros((2, int(end * SR)))
+
+    def put(self, x, at, gain, send=0.6, pan=0.0):
         x = np.atleast_2d(x)
         if len(x) == 1:
             x = np.stack([x[0] * np.sqrt((1 - pan) / 2), x[0] * np.sqrt((1 + pan) / 2)]) * np.sqrt(2)
         i = int(at * SR)
-        x = x[:, :dry.shape[1] - i] * gain
-        dry[:, i:i + x.shape[1]] += x
-        wet[:, i:i + x.shape[1]] += x * send
+        x = x[:, :self.dry.shape[1] - i] * gain
+        self.dry[:, i:i + x.shape[1]] += x
+        self.wet[:, i:i + x.shape[1]] += x * send
+
+    def deep(self, at, gain):
+        self.put(drive(mix((decay(tone(4.5, 62, 29, 4), 1.3, 0.006), 1.0), (load("boom_4", 0.4, 4.0), 0.5), (load("lowFrequency_explosion_001", 0.45, 3.0), 0.4)), 1.4), at, gain, 0.8)
+
+    def rise(self, at, gain):
+        self.put(mix((backwards(load("gong_02", 0.24, 7.0), 0.004), 0.8), (swell(freeze(["spring_05", "gong_01"], 7.0, 0.5, 200, 2600), 6.9, 0.03) * 0.16, 1.0), (swell(tone(7.0, 55, 110, 0.6), 6.8, 0.03), 0.35)), at, gain, 0.25)
+
+    def printed(self, black):
+        """With its hall, and cut to silence as the picture goes black."""
+        wet = self.wet.mean(axis=0)
+        hall = space(wet, 1.0, 5.5, 2600, 0.03)
+        hall[:, :len(wet)] -= wet
+        return (self.dry + 0.62 * hall[:, :self.dry.shape[1]]) * np.clip((black + 0.6 - t(self.end)) / 0.9, 0, 1) ** 1.5
+
+
+def opening():
+    film = Film(51.0)
+    put, deep = film.put, film.deep
 
     # Under all of it, one low D that never quite holds still.
     pedal = (tone(49, note(26)) + 0.5 * tone(49, note(26) * 1.004) + 0.25 * tone(49, note(38)) + 0.12 * tone(49, note(38) * 1.003))
     put(swell(pedal * (1 + 0.18 * np.sin(2 * np.pi * 0.11 * t(49))), 4.0, 0.5), 0, 0.17, 0.15)
     put(swell(freeze(["gong_02"], 49.0, 0.3, 40, 700), 6.0, 0.6), 0, 0.028, 0.5)
-
-    def deep(at, gain):
-        put(drive(mix((decay(tone(4.5, 62, 29, 4), 1.3, 0.006), 1.0), (load("boom_4", 0.4, 4.0), 0.5), (load("lowFrequency_explosion_001", 0.45, 3.0), 0.4)), 1.4), at, gain, 0.8)
 
     # The Earth. High and still.
     deep(0.6, 0.42)
@@ -673,24 +708,63 @@ def opening():
         put(beat, at, 0.16 + 0.03 * (at - 41), 0.3)
         put(beat, at + 0.2, 0.10 + 0.02 * (at - 41), 0.3)
         at += 1.25 - 0.075 * (at - 41)
-    rise = mix((backwards(load("gong_02", 0.24, 7.0), 0.004), 0.8), (swell(freeze(["spring_05", "gong_01"], 7.0, 0.5, 200, 2600), 6.9, 0.03) * 0.16, 1.0), (swell(tone(7.0, 55, 110, 0.6), 6.8, 0.03), 0.35))
-    put(rise, 41.7, 0.34, 0.25)
-
-    hall = space(wet.mean(axis=0), 1.0, 5.5, 2600, 0.03)
-    hall[:, :wet.shape[1]] -= wet.mean(axis=0)
-    out = dry + 0.62 * hall[:, :dry.shape[1]]
-    # Black, and the sound goes with it.
-    gate = np.clip((49.6 - t(end)) / 0.9, 0, 1) ** 1.5
-    return out * gate, -15.5
+    film.rise(41.7, 0.34)
+    return film.printed(49.0), -15.5
 
 
-SCORES = {opening: SOUNDS / "Opening.mp3"}
+def opening_mars():
+    """The second film, 38 s: the wide red world, the canyon, and the lights going out in it."""
+    film = Film(41.0)
+    put, deep = film.put, film.deep
+
+    # Wind over an open fifth, low. It is a place with air in it, this one.
+    pedal = tone(38.5, note(28)) + 0.5 * tone(38.5, note(28) * 1.003) + 0.35 * tone(38.5, note(35)) + 0.12 * tone(38.5, note(40) * 1.002)
+    put(swell(pedal * (1 + 0.15 * np.sin(2 * np.pi * 0.09 * t(38.5))), 3.0, 0.5), 0, 0.15, 0.15)
+    for side, seed in ((-0.7, 0.13), (0.7, 0.19)):
+        gust = 0.45 + 0.35 * np.sin(2 * np.pi * seed * t(38.5) + side) + 0.2 * np.sin(2 * np.pi * seed * 2.7 * t(38.5))
+        put(swell(band(noise(38.5), 180, 620) * gust, 3.0, 1.0), 0, 0.05, 0.4, side)
+
+    # Mars. Broad and slow: a horn call nobody answers.
+    deep(0.5, 0.5)
+    for n, at, sec, gain, pan in ((40, 0.8, 10.5, 0.13, 0.0), (47, 1.2, 10.0, 0.10, -0.4), (56, 2.6, 8.4, 0.07, 0.4), (64, 4.4, 6.6, 0.045, 0.0)):
+        put(np.stack([swell(c, 2.4, 2.2) for c in strings(sec, note(n), 1100, pan)]), at, gain, 0.9)
+    for n, at in ((64, 1.6), (71, 3.2), (69, 4.8), (64, 7.2)):
+        put(felt(note(n)), at, 0.18, 1.0, 0.1)
+
+    # Down to the canyon: it opens under the camera, and so does the chord.
+    deep(11.2, 0.55)
+    for i, chord in enumerate(((36, 48, 55, 64, 71), (43, 50, 59, 62, 67), (38, 50, 57, 62, 66))):
+        at = 11.3 + 4.0 * i
+        for j, n in enumerate(chord):
+            put(np.stack([swell(c, 1.4, 1.8) for c in strings(5.7, note(n), 1200 + 250 * i, (j - 2) / 4)]), at, (0.17, 0.12, 0.09, 0.08, 0.055)[j] * (1 + 0.15 * i), 0.75)
+        put(tone(5.0, note(chord[0] - 12 if chord[0] > 36 else chord[0])) * np.sin(np.pi * np.linspace(0, 1, int(5 * SR))) ** 0.5, at, 0.12, 0.1)
+    for n, at, pan in ((71, 13.0, -0.3), (74, 14.6, 0.3), (67, 17.2, 0.0), (66, 20.4, 0.1)):
+        put(felt(note(n)), at, 0.2, 0.9, pan)
+
+    # The lights go out, and with each of them a voice of the chord.
+    deep(26.0, 0.6)
+    for n, at, until, gain, pan in ((40, 26.0, 38.2, 0.13, 0), (47, 26.2, 32.4, 0.09, -0.4), (52, 26.4, 30.6, 0.08, 0.4), (55, 26.6, 28.6, 0.07, 0.0), (41, 32.0, 38.2, 0.09, 0.2), (77, 33.0, 38.2, 0.022, -0.3)):
+        put(np.stack([swell(c, 1.2, 0.25) for c in strings(until - at, note(n), 850, pan)]), at, gain, 0.7)
+    for at, gain in ((28.0, 0.42), (30.2, 0.48), (32.0, 0.55)):
+        deep(at, gain)
+        put(decay(band(noise(0.5), 900, 6000), 0.05, 0.002), at, 0.05, 1.4)
+    # The call from the first film, nearer than it ever was there.
+    for at, pitch, gain in ((29.0, 0.84, 0.10), (34.6, 0.5, 0.22)):
+        for k, step in enumerate((0, 6, 1)):
+            f = note(86 + step) * pitch
+            sound = np.sin(2 * np.pi * f * t(1.9) + 1.6 * np.exp(-t(1.9) * 5) * np.sin(2 * np.pi * f * 1.41 * t(1.9)))
+            put(decay(sound, 0.45, 0.02), at + 0.65 * k, gain * (1, 0.8, 0.9)[k], 1.6, (-0.4, 0.4, 0.0)[k])
+    film.rise(30.9, 0.34)
+    return film.printed(38.0), -15.5
+
+
+SCORES = {opening: SOUNDS / "Opening.mp3", opening_mars: SOUNDS / "OpeningMars.mp3"}
 
 ONE_SHOTS = [laser_fire, kinetic_fire, missile_fire, hit_thud, shield_hit, shield_up, shield_down, tether_fire,
              repair_pulse, boost_engage, boost_disengage, explosion_light, explosion_ship, explosion_heavy,
              explosion_rock, launch_thrust, lock_acquired, lock_lost, fire_blocked, kill_confirm, boundary_warn,
              countdown_tick, countdown_go, hangar_countdown_tick, hangar_countdown_go,
-             rift_stir, rift_open, rift_pass, rift_shut, base_alarm, lift_off]
+             rift_stir, rift_open, rift_pass, rift_shut, anchor_fall, base_alarm, lift_off]
 LOOPS = [engine_hum, engine_thrust, beam_fire, rift_loop]
 # Takes per sound (each function gets the take index). Keep in step with `takes` in samples.ts.
 TAKES = {laser_fire: 4, kinetic_fire: 4, missile_fire: 2, hit_thud: 3, shield_hit: 3,

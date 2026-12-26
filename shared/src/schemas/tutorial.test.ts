@@ -6,7 +6,9 @@ import { collectReferences, validateConfig, type ConfigRef } from "./index.js";
 import { gamemodeSchema } from "./gamemode.js";
 import { hardpointsOf, shipSchema } from "./ship.js";
 import { moduleSchema, type ModuleConfig } from "./module.js";
-import { BASICS_TUTORIAL_ID, isMission, tutorialSchema, type TutorialConfig } from "./tutorial.js";
+import { arenaSchema } from "./arena.js";
+import { botprofileSchema } from "./botprofile.js";
+import { BASICS_TUTORIAL_ID, campaignOf, isMission, tutorialSchema, type TutorialConfig } from "./tutorial.js";
 
 const CONTENT_ROOT = fileURLToPath(new URL("../../../content/", import.meta.url));
 
@@ -274,6 +276,21 @@ describe("mission fields", () => {
     expect(parse(ride, rift)).toBe(false);
   });
 
+  it("flies the pilot in only on film, and then lets the camera ride along", () => {
+    const flyIn = { behind: [200, 20] };
+    expect(parse({ shot, condition: dwell, flyIn })).toBe(true);
+    expect(parse({ shot: { ...shot, ride: true }, condition: dwell, flyIn })).toBe(true);
+    expect(parse({ flyIn })).toBe(false);
+    expect(parse({ shot, condition: dwell, flyIn, takeoff: { rise: [0, 1], gear: [0, 1] } })).toBe(false);
+  });
+
+  it("sends the pilot only to an anchor that is there", () => {
+    const anchors = { anchors: [{ id: "west", name: "First anchor", position: at, hull: 300 }] };
+    expect(parse({ condition: { kind: "anchor-destroyed", anchor: "west" } }, { ...rift, ...anchors })).toBe(true);
+    expect(parse({ condition: { kind: "anchor-destroyed", anchor: "east" } }, { ...rift, ...anchors })).toBe(false);
+    expect(parse({ condition: { kind: "anchor-destroyed", anchor: "west" } }, rift)).toBe(false);
+  });
+
   it("reports the ships and modules of a wave as references", () => {
     const draft = minimal();
     const step = (draft["steps"] as Record<string, unknown>[])[0]!;
@@ -290,7 +307,7 @@ describe("shipped mission — Station 33", () => {
 
   it("is a mission with its own menu entry; flight school is neither", () => {
     expect(isMission(mission)).toBe(true);
-    expect(mission.menu?.label).toBe("Solo");
+    expect(mission.menu?.label).toBe("The Moon");
     const basics = tutorialSchema.parse(load("tutorials/basics.json")) as TutorialConfig;
     expect(isMission(basics)).toBe(false);
     expect(basics.menu).toBeUndefined();
@@ -375,5 +392,76 @@ describe("shipped mission — Station 33", () => {
     const { position: plant, radius: field } = mission.defend!;
     const gap = Math.hypot(hole.x - plant.x, (hole.y ?? 0) - (plant.y ?? 0), hole.z - plant.z);
     expect(gap).toBeGreaterThan(radius + field);
+  });
+});
+
+describe("shipped mission — Coprates Deep", () => {
+  const mission = tutorialSchema.parse(load("tutorials/solo-mars.json")) as TutorialConfig;
+  const mode = gamemodeSchema.parse(load("gamemodes/solo-mars.json"));
+  const arena = arenaSchema.parse(load("arenas/valles-marineris.json"));
+  const flown = mission.steps.filter((step) => !step.shot && !step.orbit);
+  const waves = mission.steps.filter((step) => step.wave);
+
+  it("comes after Station 33 on the menu", () => {
+    const first = tutorialSchema.parse(load("tutorials/solo.json")) as TutorialConfig;
+    const basics = tutorialSchema.parse(load("tutorials/basics.json")) as TutorialConfig;
+    expect(campaignOf([mission, basics, first]).map(({ id }) => id)).toEqual([first.id, mission.id]);
+  });
+
+  it("is flown offline for no reward, on one life, in a mode that never ends itself", () => {
+    expect(mission.gamemode).toBe(mode.id);
+    expect(mode.launch).toBe("offline");
+    expect(mode.rewards).toMatchObject({ win: 0, loss: 0, perKill: 0 });
+    expect(mode.respawn.enabled).toBe(false);
+    expect(mode.eliminationEndsMatch).toBe(false);
+    const total = mission.anchors!.length + waves.reduce((sum, step) => sum + step.wave!.length, 0);
+    expect((mode.winCondition as { count: number }).count).toBeGreaterThan(total);
+  });
+
+  it("opens above Mars and over the canyon, with time to read every line", () => {
+    const opening = mission.steps.filter((step) => step.orbit);
+    expect(opening.map((step) => step.orbit!.side)).toEqual(["mars", "valles", "valles"]);
+    expect(mission.steps.slice(0, opening.length)).toEqual(opening);
+    for (const step of mission.steps.filter((step) => step.shot ?? step.orbit)) {
+      const length = step.condition.kind === "dwell" ? step.condition.seconds : 0;
+      const lines = [{ atSec: 0, text: step.text }, ...(step.more ?? [])];
+      lines.forEach((line, i) => expect((lines[i + 1]?.atSec ?? length) - line.atSec, line.text).toBeGreaterThan(line.text.length / 17));
+    }
+  });
+
+  it("flies the pilot's ship in without a jump, and hands it over in the air", () => {
+    const film = mission.steps.filter((step) => step.flyIn);
+    film.slice(1).forEach((step, i) => {
+      expect(step.flyIn!.behind[0]).toBe(film[i]!.flyIn!.behind[1]);
+      expect(step.flyIn!.above[0]).toBe(film[i]!.flyIn!.above[1]);
+    });
+    expect(mission.steps[mission.steps.indexOf(film.at(-1)!) + 1]!.away).toBe(true);
+    expect(arena.spawnPoints.some(({ id }) => id === mission.pilot.spawnPoint)).toBe(true);
+  });
+
+  it("sends the pilot to each anchor in turn, then after the warship that guarded the last", () => {
+    const sent = flown.flatMap(({ condition }) => (condition.kind === "anchor-destroyed" ? [condition.anchor] : []));
+    expect(sent).toEqual(mission.anchors!.map(({ id }) => id));
+    const last = mission.steps.findIndex(({ condition }) => condition.kind === "anchor-destroyed" && condition.anchor === sent.at(-1));
+    expect(mission.steps[last]!.wave!.filter((ship) => ship.role === "boss")).toHaveLength(1);
+    expect(mission.steps[last + 1]!.condition).toEqual({ kind: "kill", target: "boss" });
+  });
+
+  it("calls the pilot home when the town is attacked, by raiders who are after the plant", () => {
+    const attack = flown.find((step) => step.goal === "defend")!;
+    expect(attack.condition.kind).toBe("wave-cleared");
+    for (const { profile } of attack.wave!) {
+      const { behaviors } = botprofileSchema.parse(load(`bots/${profile!.replace("bot.", "")}.json`));
+      expect(behaviors.engage).toMatchObject({ targetPreference: "largest" });
+    }
+  });
+
+  it("sends nothing the player could own", () => {
+    for (const id of new Set(waves.flatMap((step) => step.wave!.map((ship) => ship.ship))))
+      expect(load(`ships/${id.replace("ship.", "")}.json`)).toMatchObject({ playable: false });
+  });
+
+  it("tells a thumb what to do wherever it tells a mouse", () => {
+    for (const { hint, hintTouch } of flown) if (/shift|click|\bkey|press [a-z]\b/i.test(hint ?? "")) expect(hintTouch, hint).toBeTruthy();
   });
 });

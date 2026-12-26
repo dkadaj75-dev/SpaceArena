@@ -3,6 +3,7 @@ import {
   Constants,
   Mesh,
   MeshBuilder,
+  MultiMaterial,
   PointLight,
   Quaternion,
   StandardMaterial,
@@ -39,6 +40,7 @@ import {
   type GamemodeCarriers,
 } from "@space-arena/shared";
 import { AssetRegistry } from "../core/AssetRegistry.js";
+import { takeHaze } from "../core/haze.js";
 import { setThrustGlow } from "../core/thrustGlow.js";
 import { pinInstanceLod0 } from "../core/modelLod.js";
 import { cosmeticById } from "./cosmetics.js";
@@ -378,10 +380,11 @@ export class ViewManager {
   readonly carriers: CarrierViews | null;
   /**
    * A ship a film has taken over: drawn `lift` above where the sim has it,
-   * tilted in its own axes, and with its engine flames at `throttle`. They leave
-   * no smoke: it would gather round a ship that is going nowhere.
+   * `behind` it along its nose, tilted in its own axes, and with its engine
+   * flames at `throttle`. They leave no smoke: it would gather round a ship that
+   * is going nowhere.
    */
-  staged: { id: EntityId; throttle: number; lift: number; tilt: Quaternion } | null = null;
+  staged: { id: EntityId; throttle: number; lift: number; behind?: number; tilt: Quaternion } | null = null;
   /**
    * The team the viewer flies for. Physical flag colours are team-stable and
    * ignore it, but the SHIELD BUBBLES do not: it is what decides whether a hull
@@ -1150,6 +1153,7 @@ export class ViewManager {
       let flames = s;
       if (this.staged?.id === s.id) {
         flames = { ...s, throttle: this.staged.throttle };
+        view.node.position.subtractInPlace(this.sForward.scaleInPlace(this.staged.behind ?? 0));
         view.node.position.y += this.staged.lift;
         view.quat.multiplyInPlace(this.staged.tilt);
       }
@@ -1181,8 +1185,15 @@ export class ViewManager {
     // wearing that paint still batches into one draw call (contract §5).
     const cosmeticId = cosmeticIdOf(s);
     const master = this.paint.masterFor(this.assets.getShipMaster(ship.render), ship, cosmeticId);
+    takeHaze(master);
     const node = master.createInstance(`ship.${s.id}`);
-    if (s.id === this.localPlayerId) pinInstanceLod0(node);
+    if (s.id === this.localPlayerId) {
+      pinInstanceLod0(node);
+      // Compiled now: a film can keep it out of sight until a close-up, where it would pop in one part at a time.
+      for (const part of master.material instanceof MultiMaterial ? master.material.subMaterials : [master.material]) {
+        part?.forceCompilation(master, undefined, { useInstances: true });
+      }
+    }
     // Frame-based pose: the quaternion owns the rotation from here on (once
     // assigned, Babylon ignores `node.rotation`). Updated in place per frame.
     const quat = Quaternion.Identity();

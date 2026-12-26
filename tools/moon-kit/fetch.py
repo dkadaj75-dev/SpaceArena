@@ -1,10 +1,11 @@
-"""Fetch the surveys of the Moon that `bake.py` works from, shrunk while they stream past. Nothing big is kept on disk.
+"""Fetch the surveys that `bake.py` and `mars.py` work from, shrunk while they stream past. Nothing big is kept on disk.
 
-    python fetch.py [work-dir] [heights|brightness|colour]
+    python fetch.py [work-dir] [moon|mars|<name of a survey>]
 
-The mosaics are the ones the US Geological Survey publishes, and are in the public domain: heights by NASA's Lunar
-Reconnaissance Orbiter (LOLA), brightness and colour by Clementine. Together they are 28 GB, of which this reads 9.
-Run it again to carry on from where it stopped.
+The mosaics are the ones the US Geological Survey publishes, and are in the public domain. The Moon: heights by NASA's
+Lunar Reconnaissance Orbiter (LOLA), brightness and colour by Clementine; 28 GB, of which this reads 9. Mars: heights by
+Mars Global Surveyor (MOLA), colour by the Viking orbiters; 16 GB, of which this reads 3, most of it around Valles
+Marineris. Run it again to carry on from where it stopped.
 """
 import struct
 import sys
@@ -18,12 +19,20 @@ import requests
 
 MOSAICS = "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/"
 TYPES = {3: "H", 4: "I", 16: "Q"}
-SURVEYS = {
+MOON = {
     # What each is saved as, its bands, how many pixels become one, and how many of those rows are read.
     "heights": dict(file="Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif", save="dem", dtype="i2", bands=(0,), shrink=4, rows=4),
     "brightness": dict(file="Lunar_Clementine_UVVIS_750nm_Global_Mosaic_118m_v2.tif", save="clem", dtype="u1", bands=(0,), shrink=6, rows=3),
     "colour": dict(file="Lunar_Clementine_UVVIS_WarpMosaic_5Bands_200m.tif", save="bands", dtype="i2", bands=(0, 1), shrink=40, rows=1),
 }
+VALLES = (-112, -45, -12, 30)    # the part of Mars that is kept sharp: west, south, east, north
+MARS = {
+    "mars-heights": dict(file="Mars_MGS_MOLA_DEM_mosaic_global_463m.tif", save="mars-dem", dtype="i2", bands=(0,), shrink=8, rows=2),
+    "mars-colour": dict(file="Mars_Viking_ClrMosaic_global_925m.tif", save="mars-rgb", dtype="u1", bands=(0, 1, 2), shrink=4, rows=2),
+    "valles-heights": dict(file="Mars_MGS_MOLA_DEM_mosaic_global_463m.tif", save="valles-dem", dtype="i2", bands=(0,), shrink=1, rows=1, window=VALLES),
+    "valles-colour": dict(file="Mars_Viking_MDIM21_ClrMosaic_global_232m.tif", save="valles-rgb", dtype="u1", bands=(0, 1, 2), shrink=2, rows=1, window=VALLES),
+}
+SURVEYS = MOON | MARS
 NOTHING = -32768
 
 
@@ -64,14 +73,20 @@ def layout(url):
     return e, tags[256], tags[257], tags[273], tags.get(284, 1)
 
 
-def fetch(work, file, save, dtype, bands, shrink, rows):
+def fetch(work, file, save, dtype, bands, shrink, rows, window=None):
     url = MOSAICS + file
     e, width, height, first, planar = layout(url)
     assert len(bands) == 1 or planar == 2, "bands are not one after the other"
     kind = np.dtype(dtype).newbyteorder(e)
     row = width * kind.itemsize
+    left, top, wide, high = 0, 0, width, height
+    if window:
+        assert rows == 1, "part of a map is read a row at a time"
+        west, south, east, north = window
+        left, wide = round((west + 180) / 360 * width), round((east - west) / 360 * width)
+        top, high = round((90 - north) / 180 * height), round((north - south) / 180 * height)
     out = work / f"{save}.npy"
-    shape = (height // shrink, width // shrink, len(bands))
+    shape = (high // shrink, wide // shrink, len(bands))
     result = np.load(out) if out.exists() else np.full(shape, np.nan, np.float32)
     todo = [(j, b) for j in range(shape[0]) for b in range(len(bands)) if np.isnan(result[j, 0, b])]
     mine = threading.local()
@@ -80,8 +95,8 @@ def fetch(work, file, save, dtype, bands, shrink, rows):
         j, b = each
         if not hasattr(mine, "session"):
             mine.session = requests.Session()
-        start = first + (bands[b] * height + j * shrink) * row
-        raw = np.frombuffer(read(mine.session, url, start, rows * row), kind).reshape(rows, width)
+        start = first + (bands[b] * height + top + j * shrink) * row + left * kind.itemsize
+        raw = np.frombuffer(read(mine.session, url, start, rows * wide * kind.itemsize), kind).reshape(rows, wide)
         x = raw[:, :shape[1] * shrink].astype(np.float32).reshape(rows, shape[1], shrink)
         there = x != NOTHING if dtype == "i2" else np.ones(x.shape, bool)
         result[j, :, b] = np.where(there, x, 0).sum((0, 2)) / np.maximum(there.sum((0, 2)), 1)
@@ -97,5 +112,6 @@ def fetch(work, file, save, dtype, bands, shrink, rows):
 if __name__ == "__main__":
     work = Path(sys.argv[1] if len(sys.argv) > 1 else "moon-work")
     work.mkdir(parents=True, exist_ok=True)
-    for name in sys.argv[2:] or SURVEYS:
+    asked = sys.argv[2:] or ["moon"]
+    for name in [n for a in asked for n in {"moon": MOON, "mars": MARS}.get(a, [a])]:
         fetch(work, **SURVEYS[name])

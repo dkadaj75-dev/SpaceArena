@@ -3,7 +3,9 @@ import path from "node:path";
 import { Vector3 } from "@babylonjs/core";
 import { tutorialSchema, type MissionOrbit } from "@space-arena/shared";
 import { describe, expect, it } from "vitest";
-import { flicker, MOON_RADIUS_KM, moonDirection, orbitPose, SIDES, SUN } from "./MoonView.js";
+import { BODIES, direction, flicker, orbitPose, SIDES } from "./OrbitView.js";
+
+const MOON_RADIUS_KM = BODIES.moon.radius;
 
 function root(): string {
   let dir = process.cwd();
@@ -11,9 +13,9 @@ function root(): string {
   return dir;
 }
 const read = (file: string): string => readFileSync(path.join(root(), file), "utf8");
-const shots = tutorialSchema.parse(JSON.parse(read("content/tutorials/solo.json"))).steps.flatMap((step) => step.orbit ?? []);
+const shots = ["solo", "solo-mars"].map((id) => tutorialSchema.parse(JSON.parse(read(`content/tutorials/${id}.json`))).steps.flatMap((step) => step.orbit ?? []));
 
-describe("MoonView", () => {
+describe("OrbitView", () => {
   it("looks where it is told, level with the ground or with the Moon's north", () => {
     const orbit: MissionOrbit = {
       side: "near-side", from: { lon: 0, lat: -40, km: 2000 }, to: { lon: 10, lat: -40, km: 1000 },
@@ -22,7 +24,7 @@ describe("MoonView", () => {
     const start = orbitPose(orbit, 0);
     expect(start.eye.length()).toBeCloseTo(MOON_RADIUS_KM + 2000);
     expect(start.fov).toBeCloseTo((40 * Math.PI) / 180);
-    const target = moonDirection({ lon: 0, lat: 0 }).scale(MOON_RADIUS_KM);
+    const target = direction({ lon: 0, lat: 0 }).scale(MOON_RADIUS_KM);
     expect(Vector3.Dot(start.forward, target.subtract(start.eye).normalize())).toBeCloseTo(1);
     // North is up, so east is to the right, as on a map.
     expect(start.up.z).toBeGreaterThan(0);
@@ -44,29 +46,36 @@ describe("MoonView", () => {
     expect(flicker([2], 6.1)).toBe(0);
   });
 
-  it("agrees with the tool that made the pictures about where they are and where the sun was", () => {
-    const tool = read("tools/moon-kit/bake.py");
-    expect(tool).toContain(`SUN = (${SUN.lon.toFixed(1)}, ${SUN.lat})`);
-    for (const [side, { lon, lat, cap }] of Object.entries(SIDES)) {
-      const line = tool.split("\n").find((text) => text.includes(`"${side}":`))!;
-      expect(/centre=\(([-\d.]+), ([-\d.]+)\), cap=([\d.]+)/.exec(line)!.slice(1).map(Number)).toEqual([lon, lat, cap]);
+  it("agrees with the tools that made the pictures about where they are and how they were lit", () => {
+    for (const [name, file] of [["moon", "bake.py"], ["mars", "mars.py"]] as const) {
+      const tool = read(`tools/moon-kit/${file}`);
+      const { sun, heights } = BODIES[name];
+      const pair = (constant: string): number[] => new RegExp(`^${constant} = \\(([-\\d.]+), ([-\\d.]+)\\)`, "m").exec(tool)!.slice(1).map(Number);
+      expect(pair("SUN")).toEqual([sun.lon, sun.lat]);
+      expect(pair("HEIGHTS")).toEqual([...heights]);
+      for (const [side, { body, lon, lat, cap }] of Object.entries(SIDES)) {
+        if (body !== name) continue;
+        const line = tool.split("\n").find((text) => text.includes(`"${side}": dict`))!;
+        expect(/centre=\(([-\d.]+), ([-\d.]+)\), cap=([\d.]+)/.exec(line)!.slice(1).map(Number)).toEqual([lon, lat, cap]);
+      }
     }
   });
 
   it("never sees past the edge of a picture in the shipped shots", () => {
-    expect(shots).toHaveLength(3);
-    for (const orbit of shots) {
-      const { cap, ...middle } = SIDES[orbit.side];
+    expect(shots.map((film) => film.length)).toEqual([3, 3]);
+    for (const orbit of shots.flat()) {
+      const { cap, body, ...middle } = SIDES[orbit.side];
+      const { radius } = BODIES[body];
       for (const t of [0, 0.5, 1]) {
         const { eye, forward, right, up, fov } = orbitPose(orbit, t);
         for (const x of [-1, -0.5, 0, 0.5, 1]) for (const y of [-0.78, -0.4, 0, 0.4, 0.78]) {
           const tall = Math.tan(fov / 2);
           const ray = forward.add(right.scale(x * tall * (16 / 9))).add(up.scale(y * tall)).normalize();
           const b = Vector3.Dot(eye, ray);
-          const c = eye.lengthSquared() - MOON_RADIUS_KM ** 2;
+          const c = eye.lengthSquared() - radius ** 2;
           if (b * b < c) continue; // sky
           const hit = eye.add(ray.scale(-b - Math.sqrt(b * b - c))).normalize();
-          const off = (Math.acos(Vector3.Dot(hit, moonDirection(middle))) * 180) / Math.PI;
+          const off = (Math.acos(Vector3.Dot(hit, direction(middle))) * 180) / Math.PI;
           expect(off, `${orbit.side} at ${t}, ${x} ${y}`).toBeLessThan(cap + 0.5);
         }
       }

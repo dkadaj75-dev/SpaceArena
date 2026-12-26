@@ -11,6 +11,8 @@ import numpy as np
 import rift
 import station
 import station_props
+import valles
+import valles_props
 from mesh import save
 
 ARENAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "content", "arenas")
@@ -95,3 +97,46 @@ def write_station():
         "lighting": rift_arena["lighting"], "render": rift_arena["render"],
     })
     print(f"ARENA station-33: {len(placed)} placements")
+
+
+# ---- Valles Marineris ------------------------------------------------------------------
+def valles_gates():
+    return [(x, float(valles.height(x, z)) + up, z, yaw) for x, up, z, yaw in valles_props.GATES]
+
+
+# A low sun, and a sky that throws back its own colour from every side. The kit bakes with these.
+VALLES_LIGHT = {"ambientColor": "#c9a78c", "ambientIntensity": 0.42, "groundBounceColor": "#754f38", "directionalIntensity": 1.7}
+VALLES_RENDER = {
+    "skybox": {"texture": "skyboxes/valles-marineris.webp", "intensity": 0.95, "tint": "#ffffff",
+               "sun": {"dir": list(valles.SUN), "color": "#ffe4c8", "intensity": 1.7}},
+    "haze": {"color": "#b08a66", "reach": 760},
+}
+
+
+def write_valles():
+    r = lambda v: round(float(v) + 0.0, 4)
+    at = lambda x, y, z: {"x": r(x), "y": r(y), "z": r(z)}
+    with open(ARENA, encoding="utf-8") as f:
+        shield = json.load(f)["render"]["boundaryShield"]
+    placed = [{"propId": f"prop.valles-ground-{k}", "position": at(*shift), "locked": True} for k, (shift, _) in enumerate(valles.chunks(valles.ground()))]
+    placed += [{"propId": f"prop.valles-{slug}", "position": at(0, 0, 0), "locked": True} for slug in ["hills", *valles_props.PIECES]]
+    placed += [{"propId": "prop.repair-gate", "position": at(x, y, z), "rotation": {"y": r(yaw)}} for x, y, z, yaw in valles_gates()]
+    clear = lambda x, z, up: at(x, max(valles.height(x + a, z + b) for a in (-10, 0, 10) for b in (-10, 0, 10)) + up, z)
+    # Two lanes the length of the canyon, tied together every hundred metres, and one place high up in the middle.
+    xs = np.linspace(-390, 390, 8)
+    nodes = [{"id": f"nav-{side}-{k}", "position": clear(x, z, 26)} for side, z in (("north", 48), ("south", -96)) for k, x in enumerate(xs)]
+    nodes += [{"id": "nav-high", "position": at(60, 84, -20), "hub": True}]
+    links = [[f"nav-{side}-{k}", f"nav-{side}-{k + 1}"] for side in ("north", "south") for k in range(7)] + [[f"nav-north-{k}", f"nav-south-{k}"] for k in range(8)]
+    links += [[f"nav-{side}-{k}", "nav-high"] for side in ("north", "south") for k in (3, 4, 5)]
+    save(os.path.join(ARENAS, "valles-marineris.json"), {
+        "id": "arena.valles-marineris", "type": "arena", "version": 1, "name": "Valles Marineris",
+        "bounds": {"shape": "box", "width": 2 * valles.HALF_X, "height": 2 * valles.HALF_Z, "floorY": -40, "ceilingY": valles.CEILING},
+        "asteroidPlacements": [], "propPlacements": placed, "navGraph": {"nodes": nodes, "links": links},
+        "spawnPoints": [{"id": "sp-blue-1", "team": 0, "position": at(-404, 58, -40), "heading": 0},
+                        {"id": "sp-red-1", "team": 1, "position": at(*valles.RIFT), "heading": 3.141593}],
+        "spawnLaunch": True,
+        "repairGates": [{"id": f"repair-{k + 1}", "position": at(x, y, z), "radius": station_props.GATE, "heading": r(np.pi / 2 - yaw), "heal": 90, "overSec": 1.5, "cooldownSec": 20, "team": 0}
+                        for k, (x, y, z, yaw) in enumerate(valles_gates())],
+        "lighting": VALLES_LIGHT, "render": {**VALLES_RENDER, "boundaryShield": shield},
+    })
+    print(f"ARENA valles-marineris: {len(placed)} placements")

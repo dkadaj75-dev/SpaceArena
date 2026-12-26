@@ -1,0 +1,50 @@
+{
+  "id": "bot.gunship-guard",
+  "type": "botprofile",
+  "version": 1,
+  "name": "Gunship on guard",
+  "decisionIntervalMs": 900,
+  "orderJitterMs": 100,
+  "preferredRange": [
+    46,
+    66
+  ],
+  "fittingArchetype": "aggressive",
+  "flight": {
+    "turnHorizonMult": 0.85,
+    "aimToleranceRad": 0.2,
+    "turnEpsilon": 0.14,
+    "pitchEpsilon": 0.14,
+    "throttleEpsilon": 0.12
+  },
+  "behaviors": {
+    "engage": {
+      "baseWeight": 1.0,
+      "throttleApproach": 1,
+      "throttleBand": 0,
+      "throttleClose": 0,
+      "hardTurnRad": 0.5,
+      "throttleTurn": 0.25,
+      "targetPreference": "nearest",
+      "holdLockTarget": true,
+      "boostChance": 0
+    },
+    "avoidRocks": {
+      "baseWeight": 0,
+      "lookahead": 60,
+      "clearance": 6,
+      "turnBias": 0.8,
+      "throttleFactor": 0.55
+    }
+  },
+  "moduleDiscipline": {
+    "energyReserve": 0.3,
+    "shieldOnlyWhenEngaged": true
+  },
+  "fireDiscipline": {
+    "engageRangeMult": 0.95,
+    "minEnergyFraction": 0.05,
+    "burstSec": 1.8,
+    "pauseSec": 3.0
+  }
+}

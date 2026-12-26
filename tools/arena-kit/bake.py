@@ -24,6 +24,16 @@ def srgb(h):
 
 
 SKY, GROUND = srgb("#b8b4ac"), srgb("#4a453d")
+TINT = np.ones(3)               # colour of the sunlight
+OWN = object()                  # "the sun of the rig in use", which None is not: that means no sun at all
+
+
+def rig(render, lighting):
+    """Bake for another arena than the crater: its own `render` and `lighting` blocks."""
+    global SUN_DIR, SUN, FILL, SKY, GROUND, TINT
+    sun = render["skybox"]["sun"]
+    SUN_DIR, SUN, TINT = unit(np.array(sun["dir"])), sun["intensity"], srgb(sun["color"])
+    FILL, SKY, GROUND = lighting["ambientIntensity"], srgb(lighting["ambientColor"]), srgb(lighting["groundBounceColor"])
 
 
 def to_blender(p):
@@ -34,7 +44,7 @@ def engine_light(n, sun_dir):
     """Radiance per unit albedo the PBR shader gives this normal: SceneBuilder.buildLighting."""
     d = n @ sun_dir
     hemi = GROUND + (SKY - GROUND) * (0.5 + 0.5 * d)[:, None]
-    return hemi * FILL + (SUN / np.pi) * np.clip(d, 0, None)[:, None]
+    return hemi * FILL + (SUN / np.pi) * TINT * np.clip(d, 0, None)[:, None]
 
 
 def reset():
@@ -71,7 +81,7 @@ def material(name):
     nt = m.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     if spec.get("own"):                            # still to be painted: plain dust will do for the bounce
-        bsdf.inputs["Base Color"].default_value = (0.26, 0.25, 0.24, 1)
+        bsdf.inputs["Base Color"].default_value = (*spec.get("bounce", (0.26, 0.25, 0.24)), 1)
         bsdf.inputs["Roughness"].default_value = 1
         return m
 
@@ -133,8 +143,9 @@ def add_mesh(mesh, name="kit", light=None):
     return out
 
 
-def lights(mesh, sun_dir=SUN_DIR, sun=SUN):
+def lights(mesh, sun_dir=OWN, sun=None):
     from mathutils import Vector
+    sun_dir, sun = SUN_DIR if sun_dir is OWN else sun_dir, SUN if sun is None else sun
     s = bpy.context.scene
     world = bpy.data.worlds.new("fill")
     world.use_nodes = True
@@ -160,7 +171,7 @@ def lights(mesh, sun_dir=SUN_DIR, sun=SUN):
         nt.links.new([o for o in mix.outputs if o.type == "RGBA"][0], bg.inputs["Color"])
         bg.inputs["Strength"].default_value = FILL
         lamp = bpy.data.lights.new("sun", "SUN")
-        lamp.energy, lamp.angle = sun, 0.012
+        lamp.energy, lamp.angle, lamp.color = sun, 0.012, TINT
         ob = bpy.data.objects.new("sun", lamp)
         ob.rotation_euler = Vector(to_blender(sun_dir)).to_track_quat("Z", "Y").to_euler()
         s.collection.objects.link(ob)
@@ -267,8 +278,9 @@ def unbury(p, n, t, light, dark=0.07, soften=0):
     return v[inv]
 
 
-def bake(mesh, around=(), sun_dir=SUN_DIR, samples=160, scene=True, engine=engine_light):
+def bake(mesh, around=(), sun_dir=OWN, samples=160, scene=True, engine=engine_light):
     """Light ratios for every vertex of `mesh`; `around` only casts and bounces."""
+    sun_dir = SUN_DIR if sun_dir is OWN else sun_dir
     if scene:
         reset()
         add_mesh(mesh)
@@ -295,7 +307,7 @@ def bake(mesh, around=(), sun_dir=SUN_DIR, samples=160, scene=True, engine=engin
     at = 0
     for mat, count in spans:
         q, m, _, t = mesh.arrays(mat)
-        out[mat] = unbury(q, unit(m), t, np.clip(ratio[at:at + count], 0, GAIN), soften={"ROCK": 3, "GROUND": 1}.get(mat, 0))
+        out[mat] = unbury(q, unit(m), t, np.clip(ratio[at:at + count], 0, GAIN), soften={"ROCK": 3, "RED_ROCK": 3, "GROUND": 1, "RED_GROUND": 1}.get(mat, 0))
         at += count
     return out
 

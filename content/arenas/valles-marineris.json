@@ -1,0 +1,633 @@
+{
+  "id": "arena.valles-marineris",
+  "type": "arena",
+  "version": 1,
+  "name": "Valles Marineris",
+  "bounds": {
+    "shape": "box",
+    "width": 900.0,
+    "height": 450.0,
+    "floorY": -40,
+    "ceilingY": 150.0
+  },
+  "asteroidPlacements": [],
+  "propPlacements": [
+    {
+      "propId": "prop.valles-ground-0",
+      "position": {
+        "x": -393.75,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-1",
+      "position": {
+        "x": -281.25,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-2",
+      "position": {
+        "x": -168.75,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-3",
+      "position": {
+        "x": -56.25,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-4",
+      "position": {
+        "x": 56.25,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-5",
+      "position": {
+        "x": 168.75,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-6",
+      "position": {
+        "x": 281.25,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-7",
+      "position": {
+        "x": 393.75,
+        "y": 0.0,
+        "z": -107.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-8",
+      "position": {
+        "x": -393.75,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-9",
+      "position": {
+        "x": -281.25,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-10",
+      "position": {
+        "x": -168.75,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-11",
+      "position": {
+        "x": -56.25,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-12",
+      "position": {
+        "x": 56.25,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-13",
+      "position": {
+        "x": 168.75,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-14",
+      "position": {
+        "x": 281.25,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-ground-15",
+      "position": {
+        "x": 393.75,
+        "y": 0.0,
+        "z": 117.5
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-hills",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-air-plant",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-town",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-greenhouses",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-lift",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-solar",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-works",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-pad",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.valles-rocks",
+      "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "locked": true
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": -138.0,
+        "y": 18.6065,
+        "z": 2.0
+      },
+      "rotation": {
+        "y": 1.45
+      }
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": 52.0,
+        "y": 19.3661,
+        "z": -112.0
+      },
+      "rotation": {
+        "y": 0.9
+      }
+    },
+    {
+      "propId": "prop.repair-gate",
+      "position": {
+        "x": 244.0,
+        "y": 16.2197,
+        "z": 74.0
+      },
+      "rotation": {
+        "y": -0.7
+      }
+    }
+  ],
+  "navGraph": {
+    "nodes": [
+      {
+        "id": "nav-north-0",
+        "position": {
+          "x": -390.0,
+          "y": 30.0,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-north-1",
+        "position": {
+          "x": -278.5714,
+          "y": 32.5901,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-north-2",
+        "position": {
+          "x": -167.1429,
+          "y": 30.0,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-north-3",
+        "position": {
+          "x": -55.7143,
+          "y": 34.5865,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-north-4",
+        "position": {
+          "x": 55.7143,
+          "y": 33.8211,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-north-5",
+        "position": {
+          "x": 167.1429,
+          "y": 47.9978,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-north-6",
+        "position": {
+          "x": 278.5714,
+          "y": 32.5183,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-north-7",
+        "position": {
+          "x": 390.0,
+          "y": 28.8974,
+          "z": 48.0
+        }
+      },
+      {
+        "id": "nav-south-0",
+        "position": {
+          "x": -390.0,
+          "y": 31.9115,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-south-1",
+        "position": {
+          "x": -278.5714,
+          "y": 30.0,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-south-2",
+        "position": {
+          "x": -167.1429,
+          "y": 30.4,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-south-3",
+        "position": {
+          "x": -55.7143,
+          "y": 31.0668,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-south-4",
+        "position": {
+          "x": 55.7143,
+          "y": 30.1473,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-south-5",
+        "position": {
+          "x": 167.1429,
+          "y": 30.8173,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-south-6",
+        "position": {
+          "x": 278.5714,
+          "y": 30.9975,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-south-7",
+        "position": {
+          "x": 390.0,
+          "y": 31.4264,
+          "z": -96.0
+        }
+      },
+      {
+        "id": "nav-high",
+        "position": {
+          "x": 60.0,
+          "y": 84.0,
+          "z": -20.0
+        },
+        "hub": true
+      }
+    ],
+    "links": [
+      [
+        "nav-north-0",
+        "nav-north-1"
+      ],
+      [
+        "nav-north-1",
+        "nav-north-2"
+      ],
+      [
+        "nav-north-2",
+        "nav-north-3"
+      ],
+      [
+        "nav-north-3",
+        "nav-north-4"
+      ],
+      [
+        "nav-north-4",
+        "nav-north-5"
+      ],
+      [
+        "nav-north-5",
+        "nav-north-6"
+      ],
+      [
+        "nav-north-6",
+        "nav-north-7"
+      ],
+      [
+        "nav-south-0",
+        "nav-south-1"
+      ],
+      [
+        "nav-south-1",
+        "nav-south-2"
+      ],
+      [
+        "nav-south-2",
+        "nav-south-3"
+      ],
+      [
+        "nav-south-3",
+        "nav-south-4"
+      ],
+      [
+        "nav-south-4",
+        "nav-south-5"
+      ],
+      [
+        "nav-south-5",
+        "nav-south-6"
+      ],
+      [
+        "nav-south-6",
+        "nav-south-7"
+      ],
+      [
+        "nav-north-0",
+        "nav-south-0"
+      ],
+      [
+        "nav-north-1",
+        "nav-south-1"
+      ],
+      [
+        "nav-north-2",
+        "nav-south-2"
+      ],
+      [
+        "nav-north-3",
+        "nav-south-3"
+      ],
+      [
+        "nav-north-4",
+        "nav-south-4"
+      ],
+      [
+        "nav-north-5",
+        "nav-south-5"
+      ],
+      [
+        "nav-north-6",
+        "nav-south-6"
+      ],
+      [
+        "nav-north-7",
+        "nav-south-7"
+      ],
+      [
+        "nav-north-3",
+        "nav-high"
+      ],
+      [
+        "nav-north-4",
+        "nav-high"
+      ],
+      [
+        "nav-north-5",
+        "nav-high"
+      ],
+      [
+        "nav-south-3",
+        "nav-high"
+      ],
+      [
+        "nav-south-4",
+        "nav-high"
+      ],
+      [
+        "nav-south-5",
+        "nav-high"
+      ]
+    ]
+  },
+  "spawnPoints": [
+    {
+      "id": "sp-blue-1",
+      "team": 0,
+      "position": {
+        "x": -404.0,
+        "y": 58.0,
+        "z": -40.0
+      },
+      "heading": 0
+    },
+    {
+      "id": "sp-red-1",
+      "team": 1,
+      "position": {
+        "x": 150.0,
+        "y": 116.0,
+        "z": -6.0
+      },
+      "heading": 3.141593
+    }
+  ],
+  "spawnLaunch": true,
+  "repairGates": [
+    {
+      "id": "repair-1",
+      "position": {
+        "x": -138.0,
+        "y": 18.6065,
+        "z": 2.0
+      },
+      "radius": 8.5,
+      "heading": 0.1208,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    },
+    {
+      "id": "repair-2",
+      "position": {
+        "x": 52.0,
+        "y": 19.3661,
+        "z": -112.0
+      },
+      "radius": 8.5,
+      "heading": 0.6708,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    },
+    {
+      "id": "repair-3",
+      "position": {
+        "x": 244.0,
+        "y": 16.2197,
+        "z": 74.0
+      },
+      "radius": 8.5,
+      "heading": 2.2708,
+      "heal": 90,
+      "overSec": 1.5,
+      "cooldownSec": 20,
+      "team": 0
+    }
+  ],
+  "lighting": {
+    "ambientColor": "#c9a78c",
+    "ambientIntensity": 0.42,
+    "groundBounceColor": "#754f38",
+    "directionalIntensity": 1.7
+  },
+  "render": {
+    "skybox": {
+      "texture": "skyboxes/valles-marineris.webp",
+      "intensity": 0.95,
+      "tint": "#ffffff",
+      "sun": {
+        "dir": [
+          0.6202,
+          0.4001,
+          -0.6752
+        ],
+        "color": "#ffe4c8",
+        "intensity": 1.7
+      }
+    },
+    "haze": {
+      "color": "#b08a66",
+      "reach": 760
+    },
+    "boundaryShield": {
+      "baseOpacity": 1,
+      "glowStartDistance": 14,
+      "redTransitionDistance": 5,
+      "warnDistance": 8,
+      "blueColor": "#45c8ff",
+      "redColor": "#ff405c",
+      "hexDensity": 128,
+      "hexLineWidth": 0.012,
+      "warningNotification": "notification.boundary-warning"
+    }
+  }
+}

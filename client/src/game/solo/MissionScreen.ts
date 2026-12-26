@@ -1,3 +1,5 @@
+import { offScreenArrowPlacement, type ArrowPlacement, type ProjectedPoint } from "../hud/flightHudLayout.js";
+import { formatHudDistance, roundedHudMeters } from "../hud/SpeedReadout.js";
 import type { TutorialOutcome } from "../tutorial/TutorialDirector.js";
 
 /** A few facts set beside the picture. */
@@ -22,6 +24,8 @@ export interface MissionScreenCallbacks {
   onSkip: () => void;
   onAgain: () => void;
   onMenu: () => void;
+  /** Go on to the mission after this one, if there is one. */
+  onNext?: () => void;
 }
 
 const STYLE_ID = "sa-mission-style";
@@ -33,6 +37,11 @@ const RADAR_VAR = "--sa-mission-radar";
 const MISSION_CLASS = "sa-on-mission";
 /** Below this share of integrity the gauge turns red. */
 const CRITICAL = 0.35;
+/**
+ * Once the goal is out of the picture, its pointer goes round the pilot's ship, outside the hull gauge: `reach` of the
+ * screen's height but no less than `least`, and clear of the edges.
+ */
+const GOAL_RING = { reach: 0.42, least: 176, sides: 40, ends: 62, text: 20 } as const;
 /** How long the gauge flashes after a hit. */
 const ALARM_MS = 700;
 
@@ -51,11 +60,15 @@ export class MissionScreen {
   private readonly boss = element("div", "sa-mission-gauge boss");
   private readonly bossName = element("span", "sa-mission-gauge-name");
   private readonly bossFill = element("div", "sa-mission-gauge-fill");
+  private readonly goal = element("div", "sa-mission-goal");
+  private readonly goalArrow = element("div", "sa-mission-goal-arrow");
+  private readonly goalText = element("span", "sa-mission-goal-text");
+  private readonly placed: ArrowPlacement = { x: 0, y: 0, rotationRad: 0 };
   private readonly caption: HTMLElement;
   private alarmMs = 0;
   private shown = { percent: -1, hostiles: -1 };
 
-  constructor(parent: HTMLElement, defended: string | undefined, private readonly callbacks: MissionScreenCallbacks) {
+  constructor(parent: HTMLElement, private readonly defended: string | undefined, private readonly callbacks: MissionScreenCallbacks) {
     injectStyle();
     this.root.dataset["mission"] = "";
 
@@ -81,7 +94,11 @@ export class MissionScreen {
     this.boss.append(bossHead, bossTrack);
     this.boss.hidden = true;
 
+    this.goal.append(this.goalArrow, element("div", "sa-mission-goal-ring"), this.goalText);
+    this.goal.hidden = true;
+
     this.root.append(
+      this.goal,
       this.veil,
       element("div", "sa-mission-bar top"),
       element("div", "sa-mission-bar bottom"),
@@ -172,6 +189,33 @@ export class MissionScreen {
     if (this.bossFill.style.transform !== share) this.bossFill.style.transform = share;
   }
 
+  /** Where the pilot is sent, and how far it is: round the place itself, or at the edge of the picture on the way to it. */
+  updateGoal(at: ProjectedPoint | null, distance: number): void {
+    this.goal.hidden = at === null;
+    if (!at) return;
+    const { placed } = this;
+    const { innerWidth: width, innerHeight: height } = window;
+    const across = Math.min(width / 2 - GOAL_RING.sides, Math.max(GOAL_RING.least, height * GOAL_RING.reach));
+    const down = Math.min(across, height / 2 - GOAL_RING.ends);
+    const away = offScreenArrowPlacement(at, { width, height }, {
+      safeMarginPx: GOAL_RING.sides,
+      insetXPx: width / 2 - across,
+      insetYPx: height / 2 - down,
+      ringRadiusPx: null,
+      ringOffsetYPx: 0,
+    }, placed);
+    this.goal.classList.toggle("away", away);
+    const { x, y } = away ? placed : at;
+    this.goal.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (away) this.goalArrow.style.transform = `rotate(${placed.rotationRad.toFixed(3)}rad)`;
+    // Behind the arrow, on the side of the ship.
+    this.goalText.style.translate = away
+      ? `${(-GOAL_RING.text * Math.cos(placed.rotationRad)).toFixed(1)}px ${(-GOAL_RING.text * Math.sin(placed.rotationRad)).toFixed(1)}px`
+      : "";
+    const text = formatHudDistance(roundedHudMeters(distance));
+    if (this.goalText.textContent !== text) this.goalText.textContent = text;
+  }
+
   /** The end card. It stays until one of its buttons is pressed. */
   showResult(outcome: TutorialOutcome, heading: string, text: string, score: MissionScore): void {
     const card = element("div", "sa-mission-card");
@@ -183,23 +227,27 @@ export class MissionScreen {
     const seconds = Math.floor(score.seconds % 60).toString().padStart(2, "0");
     for (const [name, value] of [
       ["Hostiles down", String(score.kills)],
-      ["Reactor integrity", `${Math.ceil(Math.max(0, score.integrity) * 100)}%`],
+      ...(this.defended ? [[this.defended, `${Math.ceil(Math.max(0, score.integrity) * 100)}%`]] : []),
       ["Time in flight", `${minutes}:${seconds}`],
-    ] as const) {
+    ] as [string, string][]) {
       stats.append(element("dt", "", name), element("dd", "", value));
     }
-    const again = button(outcome === "failed" ? "Try again" : "Fly it again", "sa-button sa-button--primary", () =>
+    const { onNext } = this.callbacks;
+    const on = outcome !== "failed" && onNext ? button("Next mission", "sa-button sa-button--primary", onNext) : null;
+    if (on) on.dataset["missionNext"] = "";
+    const again = button(outcome === "failed" ? "Try again" : "Fly it again", on ? "sa-button" : "sa-button sa-button--primary", () =>
       this.callbacks.onAgain());
     again.dataset["missionAgain"] = "";
     const menu = button("Main menu", "sa-button", () => this.callbacks.onMenu());
     menu.dataset["missionMenu"] = "";
     const actions = element("div", "sa-mission-actions");
+    if (on) actions.append(on);
     actions.append(again, menu);
     card.append(element("h2", "sa-mission-heading", heading), element("p", "sa-mission-verdict", text), stats, actions);
     this.root.append(card);
     this.root.dataset["result"] = "";
     document.body.classList.add(CINEMA_CLASS);
-    again.focus({ preventScroll: true });
+    (on ?? again).focus({ preventScroll: true });
   }
 
   dispose(): void {
@@ -384,6 +432,7 @@ body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications 
   letter-spacing: 0.14em;
   text-transform: uppercase;
   text-align: center;
+  text-shadow: 0 1px 3px var(--sa-n-900);
 }
 .sa-mission[data-shot] .sa-mission-gauge { visibility: hidden; }
 .sa-mission-gauge-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; white-space: nowrap; }
@@ -402,6 +451,39 @@ body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications 
 .sa-mission-gauge.boss .sa-mission-gauge-head { justify-content: center; letter-spacing: 0.3em; }
 .sa-mission-gauge.boss .sa-mission-gauge-fill { background: var(--sa-red-500); transform-origin: center; }
 .sa-mission-gauge[hidden] { display: none; }
+@media (max-width: 600px) {
+  .sa-mission-gauge.boss { left: calc(var(--sa-mission-radar, 140px) + 12px); right: 12px; width: auto; transform: none; }
+}
+/* Daylight behind the gauges and the radar: something dark for them to be read on. */
+.sa-mission:not([data-shot], [data-result])::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(80px, 20vh, 150px);
+  background: linear-gradient(color-mix(in srgb, #000 52%, transparent), color-mix(in srgb, #000 30%, transparent) 45%, transparent);
+}
+body.sa-on-mission .hud-minimap canvas {
+  background: radial-gradient(closest-side, color-mix(in srgb, #000 62%, transparent), color-mix(in srgb, #000 42%, transparent) 60%, transparent);
+}
+/* Gold, where everything else out there is red or blue: a place to go, not a thing that is there. */
+.sa-mission-goal { position: absolute; left: 0; top: 0; color: var(--hud-gold, #FFC83D); }
+.sa-mission-goal[hidden], .sa-mission:is([data-shot], [data-result]) .sa-mission-goal { display: none; }
+.sa-mission-goal-ring, .sa-mission-goal-arrow { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; box-sizing: border-box; }
+.sa-mission-goal-ring { border: 2px solid currentColor; border-radius: 50%; opacity: 0.85; mask: repeating-conic-gradient(from 20deg, #000 0 50deg, transparent 0 90deg); }
+.sa-mission-goal-arrow { display: none; }
+.sa-mission-goal-arrow::before { content: ""; position: absolute; left: 24px; top: 13px; width: 16px; height: 20px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%, 28% 50%); }
+.sa-mission-goal.away .sa-mission-goal-ring { display: none; }
+.sa-mission-goal.away .sa-mission-goal-arrow { display: block; }
+.sa-mission-goal-text {
+  position: absolute;
+  top: 27px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: var(--sa-type-caption);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px var(--sa-n-900);
+}
+.sa-mission-goal.away .sa-mission-goal-text { top: -0.7em; }
 .sa-mission-card {
   position: absolute;
   left: 50%;
@@ -428,6 +510,7 @@ body.sa-on-mission:has(.sa-mission-gauge.boss:not([hidden])) .hud-notifications 
 .sa-mission-stats { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 0 0 22px; }
 .sa-mission-stats dt { opacity: 0.7; }
 .sa-mission-stats dd { margin: 0; font: var(--sa-type-data); text-align: right; font-variant-numeric: tabular-nums; }
-.sa-mission-actions { display: flex; gap: 12px; }
+.sa-mission-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .sa-mission-actions > * { flex: 1; min-height: 44px; }
+.sa-mission-actions > [data-mission-next] { flex-basis: 100%; }
 `;

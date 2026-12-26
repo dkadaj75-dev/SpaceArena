@@ -28,6 +28,8 @@ export interface StepSignals {
   killed: ReadonlySet<TutorialActorRole>;
   /** Actors have been spawned during the run and none of them is left. */
   noneLeft: boolean;
+  /** Anchors destroyed since the run began: what is down stays down. */
+  fallen: ReadonlySet<string>;
   /** The player's ship is flying: out of its bay, with the match running. */
   launched: boolean;
   /** Screens the player has opened. */
@@ -47,9 +49,10 @@ export interface StepSignals {
  * reader below takes the readonly view, so a condition can never quietly
  * consume the signal it is testing.
  */
-export interface MutableStepSignals extends Omit<StepSignals, "toggled" | "killed" | "visited"> {
+export interface MutableStepSignals extends Omit<StepSignals, "toggled" | "killed" | "visited" | "fallen"> {
   toggled: Set<ModuleFamily>;
   killed: Set<TutorialActorRole>;
+  fallen: Set<string>;
   visited: Set<TutorialStage>;
 }
 
@@ -64,6 +67,7 @@ export function emptySignals(): MutableStepSignals {
     locked: false,
     killed: new Set(),
     noneLeft: false,
+    fallen: new Set(),
     launched: false,
     visited: new Set(),
     loadoutChanged: false,
@@ -100,6 +104,8 @@ export function conditionMet(condition: TutorialCondition, s: StepSignals): bool
       return s.noneLeft || (condition.target === "any" ? s.killed.size > 0 : s.killed.has(condition.target));
     case "wave-cleared":
       return s.noneLeft;
+    case "anchor-destroyed":
+      return s.fallen.has(condition.anchor);
     case "launched":
       return s.launched;
     case "screen-visited":

@@ -15,22 +15,73 @@ import {
   type Camera,
   type Scene,
 } from "@babylonjs/core";
-import { createLogger, type MissionOrbit, type MoonPlace, type MoonSide } from "@space-arena/shared";
+import { createLogger, type MissionOrbit, type OrbitPlace, type OrbitSide } from "@space-arena/shared";
 import { contentUrl } from "../skinTexture.js";
 
-const log = createLogger("Moon");
+const log = createLogger("Orbit");
 
-/** Kilometres, in axes fixed to the Moon: x towards the Earth, z through its north pole. */
-export const MOON_RADIUS_KM = 1737.4;
 const EARTH_RADIUS_OF_DISTANCE = 6371 / 384400;
-/** Where the sun is overhead. The ground was lit from here when it was baked (`tools/moon-kit/bake.py`). */
-export const SUN = { lon: 104, lat: 0.3 };
-/** The same numbers as `VIEWS` in `bake.py`: what each picture is centred on, and how far it reaches. */
-export const SIDES: Record<MoonSide, { lon: number; lat: number; cap: number }> = {
-  "far-side": { lon: 163.7, lat: -48, cap: 58 },
-  "near-side": { lon: 18, lat: 4, cap: 82 },
+
+interface Craft {
+  /** Where it starts, which way it goes (degrees from north), how high, and how far on it is at the start. */
+  lon: number;
+  lat: number;
+  course: number;
+  km: number;
+  kmPerSec: number;
+  lead: number;
+}
+
+interface Body {
+  /** Kilometres, in axes fixed to the ground: z through the north pole, x through longitude 0. */
+  radius: number;
+  /** Where the sun is overhead. The ground was lit from here when its pictures were made. */
+  sun: { lon: number; lat: number };
+  /** Kilometres, black to white in the relief pictures. */
+  heights: readonly [number, number];
+  folder: string;
+  craft: readonly Craft[];
+}
+
+/** The same numbers as in the tools that made the pictures: `tools/moon-kit/bake.py` and `mars.py`. */
+export const BODIES = {
+  moon: {
+    radius: 1737.4,
+    sun: { lon: 104, lat: 0.3 },
+    heights: [-9.2, 10.8],
+    folder: "textures/moon/",
+    craft: [
+      { lon: 2, lat: 6, course: 305, km: 90, kmPerSec: 26, lead: 2 },
+      { lon: 24, lat: 1, course: 250, km: 60, kmPerSec: 22, lead: 9 },
+      { lon: -20, lat: 10, course: 40, km: 160, kmPerSec: 30, lead: 5 },
+      { lon: 30, lat: -14, course: 290, km: 240, kmPerSec: 34, lead: 0 },
+      { lon: 168, lat: -52, course: 200, km: 70, kmPerSec: 24, lead: 4 },
+      { lon: -38, lat: 8, course: 95, km: 120, kmPerSec: 28, lead: 14 },
+    ],
+  },
+  mars: {
+    radius: 3396.19,
+    sun: { lon: 26, lat: -24 },
+    heights: [-8.4, 21.4],
+    folder: "textures/mars/",
+    craft: [
+      { lon: -70, lat: 4, course: 118, km: 210, kmPerSec: 40, lead: 3 },
+      { lon: -44, lat: -20, course: 300, km: 150, kmPerSec: 34, lead: 6 },
+      { lon: -88, lat: -2, course: 80, km: 260, kmPerSec: 38, lead: 0 },
+      { lon: -58, lat: -26, course: 330, km: 180, kmPerSec: 30, lead: 9 },
+    ],
+  },
+} as const satisfies Record<string, Body>;
+export type BodyName = keyof typeof BODIES;
+
+/** As `VIEWS` in the same tools: what each picture is centred on, and how far it reaches, in degrees. */
+export const SIDES: Record<OrbitSide, { body: BodyName; lon: number; lat: number; cap: number }> = {
+  "far-side": { body: "moon", lon: 163.7, lat: -48, cap: 58 },
+  "near-side": { body: "moon", lon: 18, lat: 4, cap: 82 },
+  mars: { body: "mars", lon: -56, lat: -8, cap: 80 },
+  valles: { body: "mars", lon: -66, lat: -12, cap: 30 },
 };
-const FOLDER = "textures/moon/";
+const CRAFT_MAX = Math.max(...Object.values(BODIES).map(({ craft }) => craft.length));
 const SKY = "textures/sky/milkyway";
 
 /** Only the opening is drawn while its camera is the active one, and the arena never sees the opening. */
@@ -40,26 +91,16 @@ const COMPOSED_ASPECT = 1.6;
 /** How long loading may keep the player waiting before the mission starts without the opening. */
 const PATIENCE_MS = 12_000;
 
-/** Traffic: where each ship starts, which way it goes (degrees from north), how high, and how far on it is at the start. */
-const CRAFT = [
-  { lon: 2, lat: 6, course: 305, km: 90, kmPerSec: 26, lead: 2 },
-  { lon: 24, lat: 1, course: 250, km: 60, kmPerSec: 22, lead: 9 },
-  { lon: -20, lat: 10, course: 40, km: 160, kmPerSec: 30, lead: 5 },
-  { lon: 30, lat: -14, course: 290, km: 240, kmPerSec: 34, lead: 0 },
-  { lon: 168, lat: -52, course: 200, km: 70, kmPerSec: 24, lead: 4 },
-  { lon: -38, lat: 8, course: 95, km: 120, kmPerSec: 28, lead: 14 },
-] as const;
-
 type SideMaps = Record<"day" | "lights" | "relief" | "tint", Texture>;
 
-export function moonDirection({ lon, lat }: { lon: number; lat: number }): Vector3 {
+export function direction({ lon, lat }: { lon: number; lat: number }): Vector3 {
   const a = (lon * Math.PI) / 180;
   const b = (lat * Math.PI) / 180;
   return new Vector3(Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b));
 }
 
-const place = ({ lon, lat, km }: MoonPlace): Vector3 => moonDirection({ lon, lat }).scale(MOON_RADIUS_KM + km);
-const between = (a: MoonPlace, b: MoonPlace, t: number): MoonPlace => ({
+const place = ({ lon, lat, km }: OrbitPlace, radius: number): Vector3 => direction({ lon, lat }).scale(radius + km);
+const between = (a: OrbitPlace, b: OrbitPlace, t: number): OrbitPlace => ({
   lon: a.lon + (b.lon - a.lon) * t,
   lat: a.lat + (b.lat - a.lat) * t,
   km: a.km + (b.km - a.km) * t,
@@ -77,16 +118,17 @@ export interface OrbitPose {
 /** Where the camera is `t` (0..1) of the way through a shot. It drifts at an even speed: nothing in orbit starts or stops. */
 export function orbitPose(orbit: MissionOrbit, t: number): OrbitPose {
   const { from, to = from, lookAt, lookTo = lookAt, fov, fovTo = fov } = orbit;
-  const eye = place(between(from, to, t));
-  const target = place(between(lookAt, lookTo, t));
+  const { radius } = BODIES[SIDES[orbit.side].body];
+  const eye = place(between(from, to, t), radius);
+  const target = place(between(lookAt, lookTo, t), radius);
   const forward = target.subtract(eye).normalize();
-  // Level with the ground ahead, or with the Moon's own north.
+  // Level with the ground ahead, or with the planet's own north.
   const sky = orbit.up === "horizon" ? target.clone().normalize() : new Vector3(0, 0, 1);
   const up = sky.subtract(forward.scale(Vector3.Dot(sky, forward))).normalize();
   return { eye, forward, up, right: cross(forward, up), fov: ((fov + (fovTo - fov) * t) * Math.PI) / 180 };
 }
 
-/** Right-handed, as maps of the Moon are; Babylon's own is the same formula. */
+/** Right-handed, as maps are; Babylon's own is the same formula. */
 const cross = (a: Vector3, b: Vector3): Vector3 => Vector3.Cross(a, b);
 
 /** How far down the lights on the ground are, 0..1, `sec` into a shot in which they fail at each of `at`. */
@@ -103,32 +145,33 @@ export function flicker(at: readonly number[], sec: number): number {
 }
 
 /**
- * The Moon from a few thousand kilometres up, for a mission's opening. The ground is NASA's survey of the real one,
- * already lit; the shader finds it for every pixel, raises the mountains on its edge, and adds what is not ground: the
- * lights of the cities, the Earth, the stars and the traffic.
+ * The Moon or Mars from high up, for a mission's opening. The ground is the survey of the real one, already lit; the
+ * shader finds it for every pixel, raises the mountains on its edge, and adds what is not ground: the lights of the
+ * cities, the air of Mars, the Earth in the Moon's sky, the stars and the traffic.
  *
  * It has a camera and a layer of its own, so none of the arena is drawn while it shows.
  */
-export class MoonView {
+export class OrbitView {
   private readonly camera: FreeCamera;
   private readonly screen: Mesh;
   private readonly material: ShaderMaterial;
   private before: { camera: Camera | null; clear: Color4 } | null = null;
-  private side: MoonSide | null = null;
+  private side: OrbitSide | null = null;
+  private body: Body = BODIES.moon;
   private readonly corner = new Vector2();
   private readonly spot = new Vector4();
-  private readonly craft: number[] = new Array<number>(CRAFT.length * 4).fill(0);
+  private readonly craft: number[] = new Array<number>(CRAFT_MAX * 4).fill(0);
 
-  private constructor(private readonly scene: Scene, private readonly maps: Map<MoonSide, SideMaps>, private readonly sky: CubeTexture, private readonly earth: Texture) {
+  private constructor(private readonly scene: Scene, private readonly maps: Map<OrbitSide, SideMaps>, private readonly sky: CubeTexture, private readonly earth: Texture | null) {
     this.camera = new FreeCamera("mission.orbit", Vector3.Zero(), scene, false);
     this.camera.layerMask = LAYER;
-    Effect.ShadersStore["missionMoonVertexShader"] = VERTEX;
-    Effect.ShadersStore["missionMoonFragmentShader"] = FRAGMENT;
-    this.material = new ShaderMaterial("mission.moon", scene, "missionMoon", {
+    Effect.ShadersStore["missionOrbitVertexShader"] = VERTEX;
+    Effect.ShadersStore["missionOrbitFragmentShader"] = FRAGMENT;
+    this.material = new ShaderMaterial("mission.globe", scene, "missionOrbit", {
       attributes: ["position"],
       uniforms: [
         "eye", "forward", "right", "up", "lens", "pixel", "sun", "centre", "east", "north", "reach", "texel",
-        "gloom", "glint", "exposure", "time", "craft",
+        "gloom", "glint", "exposure", "time", "craft", "globe",
       ],
       samplers: ["dayMap", "lightsMap", "reliefMap", "tintMap", "earthMap", "skyMap"],
     });
@@ -136,10 +179,9 @@ export class MoonView {
     this.material.disableDepthWrite = true;
     this.material.depthFunction = Constants.ALWAYS;
     this.material.transparencyMode = Material.MATERIAL_OPAQUE;
-    this.material.setVector3("sun", moonDirection(SUN));
-    this.material.setTexture("earthMap", earth);
+    if (earth) this.material.setTexture("earthMap", earth);
     this.material.setTexture("skyMap", sky);
-    this.screen = new Mesh("mission.moon", scene);
+    this.screen = new Mesh("mission.globe", scene);
     const quad = new VertexData();
     quad.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
     quad.indices = [0, 1, 2, 0, 2, 3];
@@ -153,7 +195,7 @@ export class MoonView {
   }
 
   /** Fetch every picture `sides` need. Null when one of them does not come, or not in time. */
-  static async load(scene: Scene, sides: readonly MoonSide[], full: boolean): Promise<MoonView | null> {
+  static async load(scene: Scene, sides: readonly OrbitSide[], full: boolean): Promise<OrbitView | null> {
     const engine = scene.getEngine();
     if (!engine.isWebGPU && engine.version < 2) return null; // the shader asks for texture gradients
     const made: { dispose: () => void }[] = [];
@@ -162,7 +204,7 @@ export class MoonView {
     const waits: Promise<void>[] = [];
     const fetch = (file: string, grey: boolean): Texture => {
       waits.push(new Promise<void>((resolve, reject) => {
-        const texture = new Texture(contentUrl(`${FOLDER}${file}.webp`), scene, {
+        const texture = new Texture(contentUrl(`textures/${file}.webp`), scene, {
           samplingMode: Texture.TRILINEAR_SAMPLINGMODE,
           format: grey ? Constants.TEXTUREFORMAT_R : Constants.TEXTUREFORMAT_RGBA,
           onLoad: () => resolve(),
@@ -175,20 +217,23 @@ export class MoonView {
       return made.at(-1) as Texture;
     };
     try {
-      const maps = new Map(sides.map((side): [MoonSide, SideMaps] => [side, {
-        day: fetch(small ? `${side}-day-small` : `${side}-day`, true),
-        lights: fetch(`${side}-lights`, true),
-        relief: fetch(`${side}-relief`, true),
-        tint: fetch(`${side}-tint`, false),
-      }]));
-      const earth = fetch("earth", false);
+      const maps = new Map(sides.map((side): [OrbitSide, SideMaps] => {
+        const files = `${SIDES[side].body}/${side}`;
+        return [side, {
+          day: fetch(small ? `${files}-day-small` : `${files}-day`, true),
+          lights: fetch(`${files}-lights`, true),
+          relief: fetch(`${files}-relief`, true),
+          tint: fetch(`${files}-tint`, false),
+        }];
+      }));
+      const earth = sides.some((side) => SIDES[side].body === "moon") ? fetch("moon/earth", false) : null;
       const sky = new CubeTexture(contentUrl(SKY), scene, ["_px", "_py", "_pz", "_nx", "_ny", "_nz"].map((face) => `${face}.webp`));
       made.push(sky);
       const patience = new Promise<never>((_, reject) => {
         late = setTimeout(() => reject(new Error("took too long")), PATIENCE_MS);
       });
       await Promise.race([Promise.all(waits), patience]);
-      const view = new MoonView(scene, maps, sky, earth);
+      const view = new OrbitView(scene, maps, sky, earth);
       made.push(view);
       view.turnTo(sides[0]!);
       // Compiled now, so that a device that cannot is found out before the film starts rather than by it.
@@ -229,7 +274,7 @@ export class MoonView {
     material.setFloat("exposure", orbit.exposure);
     const { glint } = orbit;
     const lit = glint && sec > glint.atSec ? Math.min(1, (sec - glint.atSec) / 2.5) * (0.8 + 0.2 * Math.sin(sec * 9) * Math.sin(sec * 3.7)) : 0;
-    const spot = moonDirection(glint ?? SUN);
+    const spot = direction(glint ?? this.body.sun);
     material.setVector4("glint", this.spot.set(spot.x, spot.y, spot.z, lit));
     this.placeCraft(pose, tall, time);
     material.setArray4("craft", this.craft);
@@ -244,13 +289,19 @@ export class MoonView {
     this.screen.setEnabled(false);
   }
 
-  private turnTo(side: MoonSide): void {
+  private turnTo(side: OrbitSide): void {
     const { material } = this;
     const maps = this.maps.get(side);
     if (!maps) return;
     this.side = side;
-    const { cap } = SIDES[side];
-    const centre = moonDirection(SIDES[side]);
+    const { cap, body } = SIDES[side];
+    this.body = BODIES[body];
+    const { radius, heights, sun } = this.body;
+    // The unused sampler still has to be given something.
+    if (!this.earth) material.setTexture("earthMap", maps.tint);
+    material.setVector4("globe", new Vector4(radius, heights[0], heights[1], body === "mars" ? 1 : 0));
+    material.setVector3("sun", direction(sun));
+    const centre = direction(SIDES[side]);
     const east = cross(new Vector3(0, 0, 1), centre).normalize();
     const reach = 2 * Math.sin((cap * Math.PI) / 360);
     material.setVector3("centre", centre);
@@ -265,19 +316,21 @@ export class MoonView {
 
   /** Where each ship is in the picture: across and up from its middle, then its size and how bright. */
   private placeCraft({ eye, forward, right, up }: OrbitPose, tall: number, time: number): void {
-    CRAFT.forEach(({ lon, lat, course, km, kmPerSec, lead }, i) => {
-      const start = moonDirection({ lon, lat });
+    const { craft, radius } = this.body;
+    this.craft.fill(0);
+    craft.forEach(({ lon, lat, course, km, kmPerSec, lead }, i) => {
+      const start = direction({ lon, lat });
       const east = cross(new Vector3(0, 0, 1), start).normalize();
       const north = cross(start, east);
       const turn = (course * Math.PI) / 180;
       const along = east.scale(Math.sin(turn)).addInPlace(north.scale(Math.cos(turn)));
-      const angle = ((time + lead) * kmPerSec) / MOON_RADIUS_KM;
-      const at = start.scale(Math.cos(angle)).addInPlace(along.scale(Math.sin(angle))).scaleInPlace(MOON_RADIUS_KM + km);
+      const angle = ((time + lead) * kmPerSec) / radius;
+      const at = start.scale(Math.cos(angle)).addInPlace(along.scale(Math.sin(angle))).scaleInPlace(radius + km);
       const ray = at.subtract(eye);
       const depth = Vector3.Dot(ray, forward);
-      // Behind the Moon: its line to the camera goes through the ground first.
+      // Behind the globe: its line to the camera goes through the ground first.
       const reach = -Vector3.Dot(eye, ray) / ray.lengthSquared();
-      const hidden = reach < 1 && eye.add(ray.scale(reach)).length() < MOON_RADIUS_KM;
+      const hidden = reach < 1 && eye.add(ray.scale(reach)).length() < radius;
       const seen = depth > 0 && !hidden ? 1 : 0;
       this.craft[i * 4] = Vector3.Dot(ray, right) / (depth * tall);
       this.craft[i * 4 + 1] = Vector3.Dot(ray, up) / (depth * tall);
@@ -292,7 +345,7 @@ export class MoonView {
     this.material.dispose();
     this.camera.dispose();
     this.sky.dispose();
-    this.earth.dispose();
+    this.earth?.dispose();
     for (const side of this.maps.values()) for (const map of Object.values(side)) map.dispose();
   }
 }
@@ -324,7 +377,9 @@ uniform float gloom;
 uniform vec4 glint;
 uniform float exposure;
 uniform float time;
-uniform vec4 craft[${CRAFT.length}];
+uniform vec4 craft[${CRAFT_MAX}];
+/** Radius, lowest and highest ground in km, and whether this is Mars. */
+uniform vec4 globe;
 uniform sampler2D dayMap;
 uniform sampler2D lightsMap;
 uniform sampler2D reliefMap;
@@ -332,9 +387,13 @@ uniform sampler2D tintMap;
 uniform sampler2D earthMap;
 uniform samplerCube skyMap;
 
-const float R = ${MOON_RADIUS_KM.toFixed(1)};
-const float LOW = -9.2;
-const float HIGH = 10.8;
+#define R globe.x
+#define LOW globe.y
+#define HIGH globe.z
+#define MARS (globe.w > 0.5)
+/** How fast the air of Mars thins with height, km, and the dust in it. */
+const float AIR = 13.0;
+const vec3 DUST = vec3(0.86, 0.52, 0.30);
 const float EARTH = ${EARTH_RADIUS_OF_DISTANCE.toFixed(6)};
 
 float hash(vec2 p) {
@@ -376,7 +435,7 @@ vec3 space(vec3 d) {
   colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.22) * 0.03;
   float s = stars(d, 38.0, 0.30) + stars(d.zxy, 90.0, 0.22) * 0.4;
   colour += s * mix(vec3(1.0, 0.86, 0.72), vec3(0.75, 0.86, 1.0), hash(floor(d.xy * 60.0)));
-  if (d.x > 0.9) {
+  if (d.x > 0.9 && !MARS) {
     vec2 disc = vec2(-d.y, d.z) / d.x / EARTH;
     float out_ = length(disc);
     float edge = pixel / EARTH;
@@ -407,8 +466,8 @@ vec3 ground(vec3 p, vec3 ray, float far) {
   // Sunlight, with a hard film's contrast; and where it does not reach, the pale blue light of the Earth.
   float sunlit = smoothstep(0.006, 0.03, day);
   day = mix(day * 1.7, 0.46 * pow(day / 0.46, 1.32), sunlit);
-  vec3 tint = 1.0 + (textureLod(tintMap, uv, 0.0).rgb - 0.5) * 0.8;
-  vec3 colour = day * tint * mix(vec3(0.52, 0.72, 1.0), vec3(1.0, 0.96, 0.90), sunlit);
+  vec3 tint = textureLod(tintMap, uv, 0.0).rgb;
+  vec3 colour = MARS ? day * tint * 4.0 : day * (1.0 + (tint - 0.5) * 0.8) * mix(vec3(0.52, 0.72, 1.0), vec3(1.0, 0.96, 0.90), sunlit);
 
   float lamps = textureGrad(lightsMap, uv, dx, dy).r;
   float halo = textureLod(lightsMap, uv, 3.2).r;
@@ -482,12 +541,28 @@ void main(void) {
       }
     }
     if (cover > 0.0) colour = ground(eye + ray * far, ray, far);
+    // Through the dust: a little of it from straight above, a great deal along the ground.
+    if (MARS && cover > 0.0) {
+      vec3 n = normalize(eye + ray * far);
+      float thick = 1.0 - exp(-0.030 / max(0.035, -dot(ray, n)) * exp(-max(0.0, heightAt(eye + ray * far)) / AIR));
+      float lit = smoothstep(-0.10, 0.42, dot(n, sun));
+      colour = colour * (1.0 - 0.8 * thick) + DUST * 0.42 * lit * thick;
+    }
   }
   if (cover < 1.0) colour = mix(space(ray), colour, cover);
+  if (MARS && b < 0.0) {
+    // Past the edge: the same dust against black, and over it the thin blue of ice clouds.
+    float high = close - R;
+    vec3 n = normalize(eye - ray * b);
+    float lit = smoothstep(-0.16, 0.35, dot(n, sun));
+    float wide = max(AIR * 1.3, -b * pixel * 1.2);
+    float over = exp(-max(0.0, high) / wide) * (1.0 - cover) * smoothstep(-20.0, 0.0, high);
+    colour += lit * (DUST * 0.55 * over + vec3(0.30, 0.42, 0.62) * 0.30 * exp(-abs(high - 38.0) / max(9.0, -b * pixel)) * (1.0 - cover));
+  }
 
   // Ships: a drive flare and nothing else, at this distance.
   float aspect = lens.x / lens.y;
-  for (int i = 0; i < ${CRAFT.length}; i++) {
+  for (int i = 0; i < ${CRAFT_MAX}; i++) {
     vec2 off = (vec2(vAt.x * aspect, vAt.y) - craft[i].xy) * lens.y / pixel / 1.3 / dotSize();
     float d2 = dot(off, off) / (craft[i].z * craft[i].z + 0.4);
     colour += craft[i].w * (exp(-d2 * 1.1) * vec3(1.6, 1.75, 2.0) + 0.05 * exp(-d2 * 0.03) * vec3(0.5, 0.75, 1.3));

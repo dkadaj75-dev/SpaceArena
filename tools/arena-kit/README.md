@@ -1,17 +1,17 @@
 # Arena kit
 
-Models the Lunar Rift CTF map, Station 33 for the Solo mission, their launch bays and props, the
+Models the Lunar Rift CTF map, Station 33 and Valles Marineris for the Solo missions, their launch bays and props, the
 hangar in the menu and the carriers of Team Deathmatch. One set of panel textures and one builder, so everything looks like it came from the same shipyard. Light is
 computed in Blender and stored in the models, so the game pays for none of it at run time.
 
 ```
 python tools/arena-kit/textures.py                                   # panel, rock and ground textures (rarely)
-blender -b --python tools/arena-kit/build.py -- rift station hangar carrier  # everything, or name one
+blender -b --python tools/arena-kit/build.py -- rift station valles hangar carrier  # everything, or name one
 npm run validate:terrain                                             # holes, walk-through walls, invisible walls
 ```
 
 Needs Blender 5.2; the script uses its own Python and numpy. `station-models` and `station-pictures` build the
-two halves of Station 33 on their own, and `station-models=solar,rocks` only those models. If something else is using the graphics card, set `ARENA_KIT_CPU=5` to
+two halves of Station 33 on their own, and `station-models=solar,rocks` only those models. `valles` has the same (`valles-models`, `valles-pictures`). If something else is using the graphics card, set `ARENA_KIT_CPU=5` to
 bake on that many processor threads instead.
 
 | File | What it holds |
@@ -22,7 +22,9 @@ bake on that many processor threads instead.
 | `rift.py` | The map: canyon walls, tunnels, ground, bases |
 | `station.py` | Station 33's ground: craters, mined rows, roads, hills, and the pictures painted on it |
 | `station_props.py` | Station 33's buildings and machines, and the repair gate |
-| `layout.py` | Where everything stands, spawn points and bot routes; writes `content/arenas/lunar-rift.json` and `station-33.json` |
+| `valles.py` | The Mars map: canyon walls, steps, craters, the pit, roads, and the pictures painted on it |
+| `valles_props.py` | The town, its air plant and machines on Mars |
+| `layout.py` | Where everything stands, spawn points and bot routes; writes `content/arenas/lunar-rift.json`, `station-33.json` and `valles-marineris.json` |
 | `hangar.py` | The menu's hangar with its lift, and the reflection cube shot from inside it |
 | `carrier.py` | A team's carrier: hull, engines and the hangar its pilots launch from |
 | `bake.py` | Lighting |
@@ -30,7 +32,7 @@ bake on that many processor threads instead.
 
 Lunar Rift is a walled canyon, so its light is stored on its vertices. Station 33 lies open under the sky, where
 that would show, so its ground wears two large pictures with the sunlight, shadows and lamplight painted in:
-`yard` for the middle, `rim` for the rest.
+`yard` for the middle, `rim` for the rest. The Mars map has the same, `west` and `east`.
 
 Every prop is registered in `content/manifest.json`, so all of them appear in the Map Editor's browser.
 

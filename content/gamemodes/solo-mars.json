@@ -1,0 +1,28 @@
+{
+  "id": "gamemode.solo-mars",
+  "type": "gamemode",
+  "version": 1,
+  "name": "Valles Marineris",
+  "teams": "1v1",
+  "launch": "offline",
+  "defaultArena": "arena.valles-marineris",
+  "winCondition": {
+    "type": "destroyTargets",
+    "count": 99
+  },
+  "eliminationEndsMatch": false,
+  "respawn": {
+    "enabled": false,
+    "delay": 0
+  },
+  "boundaryRule": {
+    "type": "damageAndBounce",
+    "damagePerSec": 0,
+    "restitution": 0.82
+  },
+  "rewards": {
+    "win": 0,
+    "loss": 0,
+    "perKill": 0
+  }
+}

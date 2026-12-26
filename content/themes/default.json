@@ -343,6 +343,12 @@
           "volume": 1,
           "loop": false,
           "license": "Made for the game by tools/sounds/build_sounds.py"
+        },
+        "opening-mars": {
+          "src": "content/sounds/OpeningMars.mp3",
+          "volume": 1,
+          "loop": false,
+          "license": "Made for the game by tools/sounds/build_sounds.py"
         }
       },
       "screens": {
@@ -351,6 +357,7 @@
         "hangar": "main-menu",
         "shop": "main-menu",
         "opening": "opening",
+        "opening-mars": "opening-mars",
         "match": "arenas"
       }
     },

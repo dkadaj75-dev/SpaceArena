@@ -1,0 +1,923 @@
+{
+  "id": "tutorial.solo-mars",
+  "type": "tutorial",
+  "version": 1,
+  "name": "Coprates Deep",
+  "gamemode": "gamemode.solo-mars",
+  "arena": "arena.valles-marineris",
+  "instructor": "Coprates Control",
+  "completeToast": "The rift over Mars is closed, and Coprates Deep is still breathing.",
+  "loading": "On the way to Mars",
+  "score": "opening-mars",
+  "menu": {
+    "label": "Mars",
+    "blurb": "Valles Marineris",
+    "order": 2
+  },
+  "pilot": {
+    "ship": "ship.interceptor",
+    "fitting": [
+      "module.laser-mk2",
+      "module.missile-mk2",
+      "module.engine-earth-eng2",
+      "module.generator-earth-eng2",
+      "module.alloy-earth-p2",
+      "module.countermeasure-flare",
+      "module.sensors-common-mk1"
+    ],
+    "spawnPoint": "sp-blue-1",
+    "lostText": "You were the only pilot there who had fought them before. The anchors are still standing, and the rift is still open."
+  },
+  "rift": {
+    "position": {
+      "x": 150,
+      "y": 116,
+      "z": -6
+    },
+    "radius": 22,
+    "open": true,
+    "gloom": 0.2
+  },
+  "defend": {
+    "name": "Air plant",
+    "position": {
+      "x": -236,
+      "y": 16,
+      "z": -22
+    },
+    "radius": 20,
+    "hull": 900,
+    "lostTitle": "Town lost",
+    "lostText": "The air plant was destroyed. The people of Coprates Deep had to leave the canyon to the raiders."
+  },
+  "anchors": [
+    {
+      "id": "west",
+      "name": "First anchor",
+      "position": {
+        "x": -44,
+        "y": 5,
+        "z": -70
+      },
+      "hull": 360
+    },
+    {
+      "id": "hill",
+      "name": "Second anchor",
+      "position": {
+        "x": 128,
+        "y": 33,
+        "z": 84
+      },
+      "hull": 380
+    },
+    {
+      "id": "pit",
+      "name": "Last anchor",
+      "position": {
+        "x": 322,
+        "y": -27,
+        "z": -34
+      },
+      "hull": 320
+    }
+  ],
+  "steps": [
+    {
+      "id": "nine-days",
+      "stage": "flight",
+      "speaker": "",
+      "title": "Mars · Nine days after the Moon",
+      "text": "Nine days ago, they came to the Moon. We shot down their warship, and their rift closed behind it.",
+      "more": [
+        {
+          "atSec": 6,
+          "text": "We thought that was the end of it."
+        }
+      ],
+      "orbit": {
+        "side": "mars",
+        "from": {
+          "lon": -36,
+          "lat": -2,
+          "km": 7600
+        },
+        "to": {
+          "lon": -47,
+          "lat": -6,
+          "km": 6300
+        },
+        "lookAt": {
+          "lon": -92,
+          "lat": -10,
+          "km": -1500
+        },
+        "fov": 34
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 11
+      }
+    },
+    {
+      "id": "the-canyon",
+      "stage": "flight",
+      "speaker": "",
+      "title": "",
+      "text": "On Mars, people live at the bottom of a canyon. The walls shelter them from radiation, and the air down there is the thickest on the planet.",
+      "more": [
+        {
+          "atSec": 8.5,
+          "text": "Last month, strange lights crossed the sky here. Now they have come down, into the canyon."
+        }
+      ],
+      "cards": [
+        {
+          "atSec": 2,
+          "title": "Valles Marineris",
+          "lines": [
+            "4,000 km long",
+            "7 km deep"
+          ]
+        },
+        {
+          "atSec": 3.6,
+          "title": "The canyon towns",
+          "lines": [
+            "14 towns",
+            "2 million people"
+          ]
+        }
+      ],
+      "orbit": {
+        "side": "valles",
+        "from": {
+          "lon": -44,
+          "lat": -17.5,
+          "km": 620
+        },
+        "to": {
+          "lon": -50,
+          "lat": -16.5,
+          "km": 430
+        },
+        "lookAt": {
+          "lon": -66,
+          "lat": -11.5,
+          "km": 0
+        },
+        "lookTo": {
+          "lon": -70,
+          "lat": -10.5,
+          "km": 0
+        },
+        "up": "horizon",
+        "fov": 40
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 15
+      }
+    },
+    {
+      "id": "going-dark",
+      "stage": "flight",
+      "speaker": "",
+      "title": "",
+      "text": "Last night, the towns in the west stopped answering. One after another.",
+      "more": [
+        {
+          "atSec": 6.5,
+          "text": "The last one still talking is Coprates Deep."
+        }
+      ],
+      "orbit": {
+        "side": "valles",
+        "from": {
+          "lon": -54.5,
+          "lat": -15.2,
+          "km": 330
+        },
+        "to": {
+          "lon": -58,
+          "lat": -14.4,
+          "km": 290
+        },
+        "lookAt": {
+          "lon": -70,
+          "lat": -11,
+          "km": 0
+        },
+        "lookTo": {
+          "lon": -74,
+          "lat": -9.8,
+          "km": 0
+        },
+        "up": "horizon",
+        "fov": 42,
+        "exposure": 1.5,
+        "flickerSec": [
+          2.0,
+          4.2,
+          6.0
+        ]
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 12
+      }
+    },
+    {
+      "id": "morning",
+      "stage": "flight",
+      "title": "Coprates Deep · 05:40",
+      "text": "This is Coprates Control. There is a rift open over the canyon, and this one is not closing.",
+      "shot": {
+        "from": {
+          "x": -352,
+          "y": 52,
+          "z": -86
+        },
+        "to": {
+          "x": -338,
+          "y": 47,
+          "z": -78
+        },
+        "lookAt": {
+          "x": -120,
+          "y": 58,
+          "z": -20
+        },
+        "lookTo": {
+          "x": -90,
+          "y": 64,
+          "z": -16
+        },
+        "fov": 44
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 7
+      }
+    },
+    {
+      "id": "three-anchors",
+      "stage": "flight",
+      "title": "Coprates Deep · 05:40",
+      "text": "They have driven three anchors into the ground. As long as those stand, the rift stays open.",
+      "shot": {
+        "from": {
+          "x": -92,
+          "y": 13,
+          "z": -108
+        },
+        "to": {
+          "x": -80,
+          "y": 12,
+          "z": -110
+        },
+        "lookAt": {
+          "x": -44,
+          "y": 26,
+          "z": -70
+        },
+        "lookTo": {
+          "x": -34,
+          "y": 38,
+          "z": -62
+        },
+        "fov": 54
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 7
+      }
+    },
+    {
+      "id": "they-keep-coming",
+      "stage": "flight",
+      "title": "Coprates Deep · 05:40",
+      "text": "And as long as it is open, more of them keep coming through.",
+      "arrivals": {
+        "ship": "ship.raider",
+        "count": 3
+      },
+      "shot": {
+        "from": {
+          "x": 84,
+          "y": 90,
+          "z": -52
+        },
+        "to": {
+          "x": 80,
+          "y": 88,
+          "z": -48
+        },
+        "lookAt": {
+          "x": 150,
+          "y": 116,
+          "z": -6
+        },
+        "lookTo": {
+          "x": 140,
+          "y": 110,
+          "z": -14
+        },
+        "fov": 52,
+        "fovTo": 56
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5.5
+      }
+    },
+    {
+      "id": "the-pilot",
+      "stage": "flight",
+      "title": "Canyon air · 05:41",
+      "text": "Fighter from the Moon, we see you. You are the only pilot here who has fought them before.",
+      "flyIn": {
+        "behind": [
+          250,
+          125
+        ],
+        "above": [
+          14,
+          4
+        ]
+      },
+      "shot": {
+        "ride": true,
+        "from": {
+          "x": 5.2,
+          "y": 1.5,
+          "z": 5.6
+        },
+        "to": {
+          "x": 3.7,
+          "y": 0.7,
+          "z": 2.4
+        },
+        "lookAt": {
+          "x": 0,
+          "y": 0.1,
+          "z": 0.8
+        },
+        "lookTo": {
+          "x": 0,
+          "y": 0.15,
+          "z": 0
+        },
+        "fov": 38,
+        "fovTo": 34
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5.5
+      }
+    },
+    {
+      "id": "the-order",
+      "stage": "flight",
+      "title": "Canyon air · 05:41",
+      "text": "Take down all three anchors, and there is nothing left to hold the rift open.",
+      "flyIn": {
+        "behind": [
+          125,
+          20
+        ],
+        "above": [
+          4,
+          0
+        ]
+      },
+      "shot": {
+        "ride": true,
+        "from": {
+          "x": -4.2,
+          "y": 1.8,
+          "z": -5.0
+        },
+        "to": {
+          "x": -0.6,
+          "y": 1.9,
+          "z": -7.5
+        },
+        "lookAt": {
+          "x": 6,
+          "y": -0.5,
+          "z": 24
+        },
+        "lookTo": {
+          "x": 0.5,
+          "y": 0.6,
+          "z": 30
+        },
+        "fov": 52,
+        "fovTo": 58
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5
+      }
+    },
+    {
+      "id": "over-to-you",
+      "stage": "flight",
+      "title": "Canyon air · 05:41",
+      "text": "Good luck, pilot.",
+      "away": true,
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 1",
+          "at": {
+            "x": -80,
+            "y": 34,
+            "z": -58
+          }
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 2",
+          "at": {
+            "x": -30,
+            "y": 44,
+            "z": -30
+          }
+        }
+      ],
+      "condition": {
+        "kind": "launched"
+      }
+    },
+    {
+      "id": "first-anchor",
+      "stage": "flight",
+      "title": "THE FIRST ANCHOR",
+      "text": "Follow the gold marker to the first anchor. Shoot the bright core between its blades. Two raiders are guarding it.",
+      "hint": "The core does not move: lock it, then fire everything you have.",
+      "condition": {
+        "kind": "anchor-destroyed",
+        "anchor": "west"
+      },
+      "holdMs": 2600
+    },
+    {
+      "id": "they-felt-it",
+      "stage": "flight",
+      "title": "ONE DOWN",
+      "text": "One down, two to go. They felt that. More of them are coming through.",
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5
+      }
+    },
+    {
+      "id": "town-attack",
+      "stage": "flight",
+      "title": "DEFEND THE AIR PLANT",
+      "text": "They are flying at the air plant. Everyone in this town breathes what it makes. Get back there and stop them.",
+      "hint": "The gold marker is the air plant. Hold SHIFT to boost.",
+      "hintTouch": "The gold marker is the air plant. Hold BOOST to get there faster.",
+      "sound": "sounds/sfx/base_alarm.mp3",
+      "goal": "defend",
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider-siege",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 3"
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider-siege",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 4"
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider-siege",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 5"
+        }
+      ],
+      "condition": {
+        "kind": "wave-cleared"
+      },
+      "holdMs": 1500
+    },
+    {
+      "id": "patch-up",
+      "stage": "flight",
+      "title": "PATCH UP",
+      "text": "The town is safe for now. If your ship is damaged, fly through one of the lit rings on the canyon floor.",
+      "hint": "The rings are the plus signs on the radar. After each repair, a ring needs a short rest.",
+      "condition": {
+        "kind": "dwell",
+        "seconds": 8
+      }
+    },
+    {
+      "id": "second-anchor",
+      "stage": "flight",
+      "title": "THE SECOND ANCHOR",
+      "text": "The second anchor is on top of the flat hill, right under the rift. Two raiders are waiting for you there.",
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 6",
+          "at": {
+            "x": 96,
+            "y": 58,
+            "z": 44
+          }
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 7",
+          "at": {
+            "x": 150,
+            "y": 62,
+            "z": 70
+          }
+        }
+      ],
+      "condition": {
+        "kind": "anchor-destroyed",
+        "anchor": "hill"
+      },
+      "holdMs": 2800
+    },
+    {
+      "id": "wider",
+      "stage": "flight",
+      "title": "Coprates Deep · 05:52",
+      "text": "Two down. But the rift is getting wider. Something is forcing it open from the other side.",
+      "rift": "swell",
+      "shot": {
+        "from": {
+          "x": 84,
+          "y": 62,
+          "z": -66
+        },
+        "to": {
+          "x": 90,
+          "y": 60,
+          "z": -62
+        },
+        "lookAt": {
+          "x": 150,
+          "y": 114,
+          "z": -6
+        },
+        "fov": 58,
+        "fovTo": 52
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5.5
+      }
+    },
+    {
+      "id": "another-warship",
+      "stage": "flight",
+      "title": "Coprates Deep · 05:52",
+      "text": "Another warship. It is not going for the town. It is going to guard the last anchor.",
+      "arrivals": {
+        "ship": "ship.gunship",
+        "count": 1,
+        "to": {
+          "x": 262,
+          "y": 34,
+          "z": -34
+        },
+        "sec": 9,
+        "headStart": 1
+      },
+      "shot": {
+        "from": {
+          "x": 196,
+          "y": 64,
+          "z": -52
+        },
+        "to": {
+          "x": 206,
+          "y": 58,
+          "z": -54
+        },
+        "lookAt": {
+          "x": 152,
+          "y": 112,
+          "z": -8
+        },
+        "lookTo": {
+          "x": 236,
+          "y": 54,
+          "z": -28
+        },
+        "fov": 54,
+        "fovTo": 60
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 7.5
+      }
+    },
+    {
+      "id": "the-pit",
+      "stage": "flight",
+      "title": "Coprates Deep · 05:52",
+      "text": "And that pit was not there last week. They are digging for something.",
+      "shot": {
+        "from": {
+          "x": 262,
+          "y": 26,
+          "z": -96
+        },
+        "to": {
+          "x": 274,
+          "y": 20,
+          "z": -92
+        },
+        "lookAt": {
+          "x": 322,
+          "y": -14,
+          "z": -34
+        },
+        "lookTo": {
+          "x": 322,
+          "y": -10,
+          "z": -34
+        },
+        "fov": 56
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5.5
+      }
+    },
+    {
+      "id": "last-anchor",
+      "stage": "flight",
+      "title": "THE LAST ANCHOR",
+      "text": "The last anchor is at the bottom of the pit, and the warship is right above it. Take out the anchor first. Then nothing else can come through.",
+      "hint": "Its beams fire from the front. Keep moving, and do not stay in front of it.",
+      "wave": [
+        {
+          "role": "boss",
+          "ship": "ship.gunship",
+          "profile": "bot.gunship-guard",
+          "fitting": [
+            "module.beamlaser-mk1",
+            null,
+            "module.missile-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN WARSHIP",
+          "hull": 480,
+          "at": {
+            "x": 268,
+            "y": 34,
+            "z": -34
+          }
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 8",
+          "at": {
+            "x": 300,
+            "y": 30,
+            "z": -80
+          }
+        }
+      ],
+      "condition": {
+        "kind": "anchor-destroyed",
+        "anchor": "pit"
+      },
+      "holdMs": 2600
+    },
+    {
+      "id": "the-warship",
+      "stage": "flight",
+      "title": "BRING IT DOWN",
+      "text": "That was the last anchor. The rift is failing, and the warship cannot go home. Finish it.",
+      "hint": "Cannot keep your nose on it? Press S: slower turns tighter.",
+      "hintTouch": "Cannot keep your nose on it? Slow down: a slower ship turns tighter.",
+      "condition": {
+        "kind": "kill",
+        "target": "boss"
+      },
+      "holdMs": 3600
+    },
+    {
+      "id": "collapse",
+      "stage": "flight",
+      "title": "Coprates Deep · 06:04",
+      "text": "The rift is closing. Nothing holds it now. You did it, pilot.",
+      "rift": "shut",
+      "shot": {
+        "from": {
+          "x": 64,
+          "y": 70,
+          "z": -84
+        },
+        "to": {
+          "x": 60,
+          "y": 68,
+          "z": -86
+        },
+        "lookAt": {
+          "x": 150,
+          "y": 112,
+          "z": -6
+        },
+        "fov": 56,
+        "fovTo": 50
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 6
+      }
+    },
+    {
+      "id": "answering",
+      "stage": "flight",
+      "title": "Coprates Deep · 06:31",
+      "text": "The towns in the west have their power back. They are answering again, all of them.",
+      "shot": {
+        "from": {
+          "x": -300,
+          "y": 40,
+          "z": -92
+        },
+        "to": {
+          "x": -290,
+          "y": 37,
+          "z": -86
+        },
+        "lookAt": {
+          "x": -236,
+          "y": 18,
+          "z": -22
+        },
+        "lookTo": {
+          "x": -232,
+          "y": 20,
+          "z": -20
+        },
+        "fov": 46
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 6.5
+      }
+    },
+    {
+      "id": "under-it",
+      "stage": "flight",
+      "title": "The pit · 09:15",
+      "text": "One more thing, pilot. We have been down in the pit. There is something buried under that anchor.",
+      "more": [
+        {
+          "atSec": 6,
+          "text": "It is three billion years old. An hour ago, it switched itself on."
+        },
+        {
+          "atSec": 11.5,
+          "text": "It is sending a signal to Europa."
+        }
+      ],
+      "signal": {
+        "x": 322,
+        "y": -29,
+        "z": -34
+      },
+      "shot": {
+        "from": {
+          "x": 276,
+          "y": 4,
+          "z": -72
+        },
+        "to": {
+          "x": 268,
+          "y": 14,
+          "z": -80
+        },
+        "lookAt": {
+          "x": 322,
+          "y": -14,
+          "z": -34
+        },
+        "lookTo": {
+          "x": 322,
+          "y": 60,
+          "z": -34
+        },
+        "fov": 54,
+        "fovTo": 62
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 16
+      }
+    }
+  ]
+}

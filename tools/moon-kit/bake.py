@@ -179,7 +179,7 @@ CITIES = [  # longitude, latitude, size in km, brightness
 ]
 
 
-def lights(view, size, sun):
+def lights(view, size, sun, cities=CITIES, camps=700, deep=()):
     """Domes and their suburbs, the lines between them, and mining camps. All drawn as points of light."""
     rng = np.random.default_rng(33)
     c, east, north = frame(view["centre"])
@@ -204,7 +204,7 @@ def lights(view, size, sun):
         return e, n
 
     towns = []
-    for lon, lat, km, bright in CITIES:
+    for lon, lat, km, bright in cities:
         at = direction(lon, lat)
         towns.append(at)
         e, n = town(at, km * 0.8, int(420 * bright * (km / 34) ** 2), bright)
@@ -223,12 +223,14 @@ def lights(view, size, sun):
             side = np.cross(a, towns[j])
             sway = sum(rng.normal(0, 0.006 / k) * np.sin(s * np.pi * k) for k in range(1, 6))
             put(a * (1 - s) + towns[j] * s + side / np.linalg.norm(side) * sway, rng.uniform(0.02, 0.12, len(s)))
-    camps = rng.normal(size=(700, 3))
+    camps = rng.normal(size=(camps, 3))
     for at in camps / np.linalg.norm(camps, axis=1, keepdims=True):
         town(at, 3.0, int(rng.integers(1, 7)), 0.5)
 
     p, w = np.concatenate(spots), np.concatenate(power)
     dusk = np.clip((0.10 - p @ sun) / 0.12, 0, 1)            # they come on as the sun gets low
+    for lon, lat, km in deep:                                # and never go off at the bottom of a canyon
+        dusk = np.maximum(dusk, np.linalg.norm(p - direction(lon, lat), axis=1) * R < km)
     ahead = p @ c > np.cos(np.radians(view["cap"]))
     p, w = p[ahead], (w * dusk)[ahead]
     k = np.sqrt(2 / (1 + p @ c))
@@ -244,11 +246,11 @@ def lights(view, size, sun):
     return np.sqrt(np.clip(sharp * 0.95 + haze, 0, 1))
 
 
-def save(name, a, quality):
-    OUT.mkdir(parents=True, exist_ok=True)
+def save(name, a, quality, out=OUT):
+    out.mkdir(parents=True, exist_ok=True)
     im = Image.fromarray(np.uint8(np.clip(a, 0, 1) * 255 + 0.5))
-    im.save(OUT / f"{name}.webp", quality=quality, method=6)
-    print(f"  {name}.webp", im.size, f"{(OUT / f'{name}.webp').stat().st_size / 1024:.0f} KiB", flush=True)
+    im.save(out / f"{name}.webp", quality=quality, method=6)
+    print(f"  {name}.webp", im.size, f"{(out / f'{name}.webp').stat().st_size / 1024:.0f} KiB", flush=True)
 
 
 def main():
@@ -284,4 +286,5 @@ def main():
         save(f"{name}-tint", colour(work, tint), 88)
 
 
-main()
+if __name__ == "__main__":
+    main()

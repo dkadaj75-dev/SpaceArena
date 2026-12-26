@@ -214,6 +214,12 @@ export const arenaRender = z.object({
       .optional(),
   }),
   /**
+   * Dust in the air: the further away the ground is, the more of it looks like
+   * this colour. `reach` is the distance, in world units, at which about two
+   * thirds of it does. Omitted ⇒ clear, as in space.
+   */
+  haze: z.object({ color: z.string().min(1), reach: z.number().positive() }).optional(),
+  /**
    * A STAR hung in this arena's sky as real geometry — the same granulated,
    * corona'd body the main menu flies its hull against
    * (`theme.scene.starfield.star`), rendered by `game/starBillboard` from one

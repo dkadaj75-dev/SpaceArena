@@ -62,7 +62,7 @@ const SETTINGS: MusicSettings = {
     menu: { src: "theme/menu.mp3", volume: 0.8, loop: true },
     combat: { src: "theme/combat.ogg", volume: 0.6, loop: true },
   },
-  screens: { boot: "menu", menu: "menu", hangar: "menu", shop: null, opening: null, match: "combat" },
+  screens: { boot: "menu", menu: "menu", hangar: "menu", shop: null, opening: null, "opening-mars": null, match: "combat" },
 };
 
 function harness(load: (src: string) => Promise<ArrayBuffer> = async () => new ArrayBuffer(4)) {
