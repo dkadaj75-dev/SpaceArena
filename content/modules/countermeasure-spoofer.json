@@ -14,9 +14,6 @@
     "decoyLifetimeSec": 12,
     "decoyRadius": 1.8
   },
-  "onActivate": [
-    "action.play-sound-boost-up"
-  ],
   "ui": {
     "icon": "[ICON: countermeasure]",
     "shortName": "Spoofer",

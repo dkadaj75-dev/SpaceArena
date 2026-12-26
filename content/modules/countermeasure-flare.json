@@ -20,8 +20,5 @@
     "cooldownSec": 30,
     "decoyLifetimeSec": 6,
     "decoyRadius": 1.2
-  },
-  "onActivate": [
-    "action.play-sound-boost-up"
-  ]
+  }
 }

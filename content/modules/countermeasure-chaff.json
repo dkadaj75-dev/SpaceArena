@@ -14,9 +14,6 @@
     "decoyLifetimeSec": 8,
     "decoyRadius": 1.4
   },
-  "onActivate": [
-    "action.play-sound-boost-up"
-  ],
   "ui": {
     "icon": "[ICON: countermeasure]",
     "shortName": "Chaff",
