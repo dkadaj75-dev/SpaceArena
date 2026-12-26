@@ -106,7 +106,7 @@ export const shipSchema = z
     class: z.string(),
     /**
      * Purchase price in credits. OPTIONAL, and absent means 0 (free) — read it
-     * through {@link shipPrice}, never directly. The shop still runs the real
+     * through `shopTerms`, never directly. The shop still runs the real
      * buy step against that 0, which is what makes turning the economy back on a
      * content edit rather than a code change.
      */
@@ -168,12 +168,6 @@ export const shipSchema = z
   });
 
 export type ShipConfig = z.infer<typeof shipSchema>;
-
-
-/** A hull's price in credits; an unauthored `price` is free, not "unknown". */
-export function shipPrice(ship: Pick<ShipConfig, "price">): number {
-  return ship.price ?? 0;
-}
 
 /**
  * The ship's FITTABLE sockets — hardpoints and internals alike — in array

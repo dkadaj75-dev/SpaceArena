@@ -1,7 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
-import { setGlobalLogLevel, type ApiInventory, type ShipConfig } from "@space-arena/shared";
-import { loadContent, setConfigService } from "../configService.js";
+import { hardpointsOf, setGlobalLogLevel, type ApiInventory, type CosmeticConfig, type ModuleConfig, type ProgressionConfig, type ShipConfig } from "@space-arena/shared";
+import { getConfigService, loadContent, setConfigService } from "../configService.js";
 import { openDatabase, runMigrations, setDb, getDb } from "../db/index.js";
 import { ownedShipsRepo, profilesRepo, selectedCosmeticsRepo } from "../db/repos.js";
 import { createHttpApp } from "../httpApp.js";
@@ -23,8 +23,16 @@ async function inventory(auth: string): Promise<ApiInventory> {
   return res.body.inventory as ApiInventory;
 }
 
+/** Turn the testing switch on or off, whatever the shipped content says. */
+function setFreeShop(freeShop: boolean): void {
+  const configs = getConfigService();
+  const res = configs.replace({ ...configs.get<ProgressionConfig>("progression", "progression.default")!, freeShop });
+  expect(res.ok, JSON.stringify(res.errors)).toBe(true);
+}
+
 beforeAll(async () => {
   setConfigService(await loadContent());
+  setFreeShop(false);
   setDb(openDatabase(":memory:"));
   app = createHttpApp();
 });
@@ -106,6 +114,62 @@ describe("POST /api/ships/buy", () => {
     expect((await inventory(auth)).ships).not.toContain("ship.brawler");
 
     configs.replace(brawler); // restore the shipped (free) hull
+  });
+});
+
+describe("a free shop (progression.freeShop)", () => {
+  // Each its own app: they share one address, and so one allowance of requests.
+  beforeAll(() => {
+    setFreeShop(true);
+    app = createHttpApp();
+  });
+  afterAll(() => {
+    setFreeShop(false);
+    app = createHttpApp();
+  });
+
+  it("sells any module to a new pilot without credits, and lets them fit one above their level", async () => {
+    const { auth, userId } = await newUser("freeshop@example.com");
+    profilesRepo.setProgress(userId, 1, 0, 0);
+    const listed = (await request(app).get("/api/modules").set("Authorization", auth)).body.modules as { price: number; requiresLevel: number }[];
+    expect(listed.every((m) => m.price === 0 && m.requiresLevel === 1)).toBe(true);
+
+    // Free, not given: what was not taken is still on the shelf.
+    const modules = getConfigService().getAll<ModuleConfig>("module");
+    const shelf = modules.filter((m) => m.price > 0);
+    const given = modules.length - shelf.length;
+    expect((await inventory(auth)).modules).toHaveLength(given);
+    // The best of each family.
+    const best = [...new Map([...shelf].sort((a, b) => a.price - b.price).map((m) => [m.family, m.id])).values()];
+    expect(best).toContain("module.beamlaser-mk3");
+    for (const id of best) {
+      const buy = await request(app).post("/api/modules/buy").set("Authorization", auth).send({ moduleId: id });
+      expect(buy.body, id).toEqual({ moduleId: id, credits: 0 });
+    }
+    expect((await inventory(auth)).modules).toHaveLength(given + best.length);
+
+    const interceptor = getConfigService().get<ShipConfig>("ship", "ship.interceptor")!;
+    const gun = String(hardpointsOf(interceptor).findIndex((h) => h.accepts.includes("laser")));
+    expect(getConfigService().get<ModuleConfig>("module", "module.beamlaser-mk3")!.requiresLevel).toBeGreaterThan(1);
+    const fit = () => request(app).put("/api/fittings/ship.interceptor").set("Authorization", auth).send({ hardpointMap: { [gun]: "module.beamlaser-mk3" } });
+    expect((await fit()).status).toBe(200);
+    setFreeShop(false);
+    expect((await fit()).body.error.code).toBe("level-locked");
+    setFreeShop(true);
+  });
+
+  it("asks nothing for a hull or a paint that has a price", async () => {
+    const { auth, userId } = await newUser("freehull@example.com");
+    profilesRepo.setProgress(userId, 1, 0, 0);
+    const configs = getConfigService();
+    const hull = configs.get<ShipConfig>("ship", "ship.brawler")!;
+    const paint = configs.get<CosmeticConfig>("cosmetic", "cosmetic.paint-interceptor-red")!;
+    for (const priced of [{ ...hull, price: 500 }, { ...paint, price: 500 }]) expect(configs.replace(priced).ok).toBe(true);
+    const ship = await request(app).post("/api/ships/buy").set("Authorization", auth).send({ shipId: hull.id });
+    expect(ship.body).toEqual({ shipId: hull.id, credits: 0 });
+    const cosmetic = await request(app).post("/api/cosmetics/buy").set("Authorization", auth).send({ cosmeticId: paint.id });
+    expect(cosmetic.body).toEqual({ cosmeticId: paint.id, credits: 0 });
+    for (const shipped of [hull, paint]) configs.replace(shipped);
   });
 });
 

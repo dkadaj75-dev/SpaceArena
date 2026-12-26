@@ -4,7 +4,7 @@ import {
   hardpointsOf,
   playerShip,
   playerShips,
-  shipPrice,
+  shopTerms,
 } from "@space-arena/shared";
 import { getConfigService } from "../configService.js";
 import { withTransaction } from "../db/index.js";
@@ -54,7 +54,7 @@ export function createShipsRouter(): Router {
         res.json({ shipId: ship.id, credits: profile.credits });
         return;
       }
-      const price = shipPrice(ship);
+      const { price } = shopTerms(configs, ship);
       // Atomic: guarded debit + grant in one transaction; the funds check IS the
       // conditional UPDATE, so concurrent buys cannot overspend.
       const credits = withTransaction(() => {

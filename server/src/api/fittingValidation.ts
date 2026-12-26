@@ -1,4 +1,4 @@
-import { hardpointsOf, type ConfigService, type HardpointMap, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
+import { hardpointsOf, shopTerms, type ConfigService, type HardpointMap, type ModuleConfig, type ShipConfig } from "@space-arena/shared";
 
 export type FittingValidation =
   | { ok: true; moduleIds: string[] }
@@ -43,11 +43,12 @@ export function validateFitting(
     if (!owned.has(moduleId)) {
       return { ok: false, code: "not-owned", message: `you do not own module ${moduleId}` };
     }
-    if (mod.requiresLevel > level) {
+    const { requiresLevel } = shopTerms(configs, mod);
+    if (requiresLevel > level) {
       return {
         ok: false,
         code: "level-locked",
-        message: `module ${moduleId} requires level ${mod.requiresLevel} (you are level ${level})`,
+        message: `module ${moduleId} requires level ${requiresLevel} (you are level ${level})`,
       };
     }
     moduleIds.push(moduleId);

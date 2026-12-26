@@ -87,6 +87,22 @@ describe("shop modules tab", () => {
     expect(mk1!.sub).toBe("laser");
   });
 
+  it("asks for no credits and no level while the shop is free (progression.freeShop)", () => {
+    const base = configsRequiring({ "module.laser-mk2": 3 });
+    const free = {
+      ...base,
+      getAll: (type: ConfigType) => (type === "progression" ? [{ freeShop: true }] : base.getAll(type)),
+    } as unknown as ConfigService;
+    const entries = (from: ConfigService) => moduleGroups(from, new FakeOwnershipStore()).flatMap((g) => g.entries);
+    expect(entries(base).some((e) => e.price > 0 && e.requiresLevel !== undefined)).toBe(true);
+    for (const entry of entries(free)) {
+      expect(entry.price, entry.id).toBe(0);
+      expect(entry.requiresLevel, entry.id).toBeUndefined();
+      expect(entry.state, entry.id).toBe("buy");
+      expect(entry.sub).not.toContain("Lv");
+    }
+  });
+
   it("ignores ownership of modules the pack no longer ships (2026-08-22)", () => {
     // A player who bought a transformer before the family was retired still has
     // the purchase row, and the API still hands the id back in `owned.modules`.
