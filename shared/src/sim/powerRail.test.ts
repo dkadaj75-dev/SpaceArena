@@ -143,18 +143,45 @@ describe("modulesToShedFor", () => {
 });
 
 describe("railAdmitted", () => {
+  const fit = (...ids: string[]) => ids.map((id, hardpointIndex) => ({ moduleId: `module.${id}`, hardpointIndex }));
+  const online = (modules: ReturnType<typeof fit>, capacity: number) =>
+    [...railAdmitted(configs, modules, capacity)].map((m) => m.hardpointIndex).sort((a, b) => a - b);
+
   it("fills in SLOT order, not fitting order", () => {
-    const { world, id } = spawn(INTERCEPTOR_FITTING);
-    const mods = [...world.modules.get(id)!.modules].reverse();
-    const admitted = railAdmitted(configs, mods, draw("module.laser-mk1"));
-    expect([...admitted].some((m) => m.hardpointIndex === GUN)).toBe(true);
-    expect([...admitted].some((m) => m.hardpointIndex === 1)).toBe(false);
+    const mods = fit("shield-mk1", "field-repair-mk1").reverse();
+    expect(online(mods, draw("module.shield-mk1"))).toEqual([0]);
+  });
+
+  it("feeds EVERY gun, and leaves a shield what they do not use (2026-12-26)", () => {
+    const heavy = fit("shield-mk1", "laser-mk3", "laser-mk3", "laser-mk3");
+    expect(online(heavy, 14)).toEqual([1, 2, 3]);
+    const light = fit("shield-mk1", "laser-mk1", "laser-mk1", "laser-mk1");
+    expect(online(light, 14)).toEqual([0, 1, 2, 3]);
   });
 
   it("always admits the free modules — internals never wait for current", () => {
     const { world, id } = spawn(INTERCEPTOR_FITTING);
     const admitted = railAdmitted(configs, world.modules.get(id)!.modules, 0);
-    expect([...admitted].map((m) => m.hardpointIndex).sort((a, b) => a - b)).toEqual([2, 3, 4, 5, 6]);
+    // With both guns, which do not either.
+    expect([...admitted].map((m) => m.hardpointIndex).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe("every gun on every hull", () => {
+  it("is online from the first tick to the last, whatever is fitted", () => {
+    const guns = [...configs.getAll<ModuleConfig>("module")].filter((module) => module.fire);
+    const hulls = [...configs.getAll<ShipConfig>("ship")].filter((ship) => ship.playable !== false);
+    expect(Math.min(guns.length, hulls.length)).toBeGreaterThan(2);
+    for (const hull of hulls) {
+      const mounts = hull.sockets.filter((socket) => socket.kind === "hardpoint").length;
+      for (const gun of guns) {
+        const world = makeWorld(configs);
+        const id = spawnShipFromConfig(world, configs, hull.id, Array<string>(mounts).fill(gun.id), 0, { x: 0, z: 0 }, 0);
+        tick(world, 30);
+        const states = world.modules.get(id)!.modules.slice(0, mounts).map((module) => module.state);
+        expect(states, `${hull.id} with ${gun.id}`).toEqual(Array(mounts).fill("active"));
+      }
+    }
   });
 });
 

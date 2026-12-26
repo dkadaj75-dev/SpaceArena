@@ -138,14 +138,16 @@ describe("computeStatPanel (Hangar stat panel)", () => {
     expect(panel.unpowered).toEqual([1, 2]);
   });
 
-  it("names the guns the hull cannot feed, in the order the sim switches them on", () => {
-    // Six and a half, six and a half and five on a rail of fourteen: the third gun
-    // never comes up in the match, and the pilot has to know which one that is.
+  it("names what the guns leave no power for, and never a gun", () => {
+    // Six and a half twice is thirteen of fourteen: both fire, and the shield cannot be raised.
     const brawler = configs.get<ShipConfig>("ship", "ship.brawler")!;
     const panel = computeStatPanel(brawler, configs, {
-      fittedModuleIds: ["module.laser-mk3", "module.laser-mk3", "module.kinetic-mk3", "module.engine-earth-eng1"],
+      fittedModuleIds: ["module.laser-mk3", "module.shield-mk1", "module.laser-mk3", "module.engine-earth-eng1"],
     });
-    expect(panel.unpowered).toEqual([2]);
+    expect(panel.unpowered).toEqual([1]);
+    const armed = computeStatPanel(brawler, configs, { fittedModuleIds: ["module.laser-mk3", "module.laser-mk3", "module.laser-mk3"] });
+    expect(armed.powerDrawTotal).toBeGreaterThan(armed.powerCapacity);
+    expect(armed.unpowered).toEqual([]);
   });
 
   it("quotes the rail as a HULL property no alloy can widen (2026-08-22)", () => {

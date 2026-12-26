@@ -140,9 +140,9 @@ export function spawnShipFromConfig(
     });
   });
   // POWER RAIL (2026-07-31): an over-subscribed fitting is legal, so the hull
-  // boots only as many modules as its rail can feed, in slot order. The rest sit
-  // retracted until the pilot chooses them — at which point ModuleSystem sheds
-  // whatever has to come down.
+  // boots its guns, and as many other modules as its rail can feed then, in slot
+  // order. The rest sit retracted until the pilot chooses them — at which point
+  // ModuleSystem sheds whatever has to come down.
   const railCapacity = world.shipCores.get(id)?.power.capacity ?? 0;
   const admitted = railAdmitted(configs, modules, railCapacity);
   for (const m of modules) {

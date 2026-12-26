@@ -24,7 +24,6 @@ import {
   type AsteroidConfig,
   type AsteroidSnapshot,
   type ConfigService,
-  type DecoySnapshot,
   type EffectConfig,
   type EntityId,
   type ModuleConfig,
@@ -53,6 +52,7 @@ import { createRepairGateViews, type RepairGateViews } from "./repairGateView.js
 import { resolveSoundId } from "../audio/soundIds.js";
 import { ExplosionFx } from "./juice/ExplosionFx.js";
 import { ShipWreckBank } from "./juice/ShipWreck.js";
+import type { FlareFx } from "./juice/FlareFx.js";
 import { SparkFx } from "./juice/SparkFx.js";
 import { GeometryProbe } from "./juice/geometryImpact.js";
 import { HullChargeShell } from "./juice/HullCharge.js";
@@ -204,16 +204,6 @@ interface AsteroidView {
   baseRotationY: number;
   dying: boolean;
   dyingMs: number;
-}
-
-/** A jettisoned countermeasure pod: deliberately not pickable or target-bracketable. */
-interface DecoyView {
-  root: TransformNode;
-  canister: Mesh;
-  collar: Mesh;
-  canisterMaterial: StandardMaterial;
-  collarMaterial: StandardMaterial;
-  tumblePhase: number;
 }
 
 interface BeamSlot {
@@ -369,7 +359,6 @@ export class ViewManager {
   private readonly cosmeticSeen = new Map<EntityId, string | null>();
   private readonly asteroids = new Map<EntityId, AsteroidView>();
   /** Visible burning countermeasure pods. The sim already replicates their full lifetime. */
-  private readonly decoys = new Map<EntityId, DecoyView>();
   /**
    * Capture-the-flag flags, their wakes and their base beacons — a self-
    * contained family that shares nothing with the rest of the view but the
@@ -448,6 +437,9 @@ export class ViewManager {
   private readonly looseTrails = new Set<ParticleSystem>();
   /** Weapon impact sprays — its own small ring, see {@link SparkFx}. */
   private readonly sparks: SparkFx;
+  /** Only a match needs it, so it is fetched with the first one. */
+  private flares: FlareFx | null = null;
+  private gone = false;
   /** Ray casts against the arena's own scenery, rationed per frame. */
   private readonly geometry: GeometryProbe;
   private readonly playSound: PlaySound | null;
@@ -502,6 +494,12 @@ export class ViewManager {
     this.wrecks = new ShipWreckBank(this.assets);
     this.explosions = new ExplosionFx(scene, this.juice.explosions, quality.particles, this.root);
     this.sparks = new SparkFx(scene, quality.particles);
+    void import("./juice/FlareFx.js").then(
+      (made) => {
+        if (!this.gone) this.flares = new made.FlareFx(scene, this.quality.particles);
+      },
+      (err: unknown) => log.warn("no flares:", err),
+    );
     this.geometry = new GeometryProbe(scene);
 
     this.assets.setAsteroidLod(quality.asteroids);
@@ -541,6 +539,7 @@ export class ViewManager {
     // spark ring is shorter-lived still, so the same holds twice over.
     this.explosions.setQuality(quality.particles);
     this.sparks.setQuality(quality.particles);
+    this.flares?.setQuality(quality.particles);
     // The beacon shells re-read their cull distance every frame, so this only
     // has to hand the family the new tier — nothing is rebuilt.
     this.flags.setQuality(quality);
@@ -1042,7 +1041,7 @@ export class ViewManager {
     this.carriers?.sync(prev.elapsed + (cur.elapsed - prev.elapsed) * alpha, frameDtMs);
     this.syncShips(prev, cur, alpha, frameDtMs);
     this.syncAsteroids(cur, frameDtMs);
-    this.syncDecoys(prev, cur, alpha);
+    this.syncDecoys(cur, prev.elapsed + (cur.elapsed - prev.elapsed) * alpha);
     this.flags.sync(cur, frameDtMs);
     this.repairGates.sync(prev, cur, alpha, frameDtMs);
     this.syncProjectiles(prev, cur, alpha, frameDtMs);
@@ -1282,79 +1281,35 @@ export class ViewManager {
   }
 
   /**
-   * Render every replicated countermeasure pod for exactly its authoritative lifetime.
-   * Its orange emissive materials are intentionally included by SceneBuilder's
-   * arena GlowLayer, giving the canister a cheap hot-air halo without a second
-   * particle system. It has no metadata and is not pickable, so HUD reticles
-   * never present it as a normal combat contact.
+   * Every countermeasure the sim has is a salvo of flares, for as long as it has
+   * it. They have no metadata and cannot be picked, so HUD reticles never present
+   * them as a normal combat contact.
    */
-  private syncDecoys(prev: Snapshot, cur: Snapshot, alpha: number): void {
-    for (const [id, view] of this.decoys) {
-      if (findDecoy(cur, id) === undefined) {
-        disposeDecoyView(view);
-        this.decoys.delete(id);
+  private syncDecoys(cur: Snapshot, now: number): void {
+    const { flares } = this;
+    if (!flares) return;
+    for (const { id, pos, radius, lifeFraction } of cur.decoys) {
+      if (!flares.has(id)) {
+        const late = lifeFraction < 0.8;
+        const thrower = this.nearestShip(pos);
+        flares.launch(id, { at: pos, radius, late, velocity: thrower?.velocity ?? Vector3.Zero(), up: thrower ? Vector3.Up().applyRotationQuaternion(thrower.quat) : Vector3.Up() });
+        if (!late) this.playSound?.("flares", 1, pos);
       }
+      flares.burn(id, lifeFraction);
     }
-    for (let i = 0; i < cur.decoys.length; i++) {
-      const decoy = cur.decoys[i]!;
-      let view = this.decoys.get(decoy.id);
-      if (!view) {
-        view = this.createDecoyView(decoy);
-        this.decoys.set(decoy.id, view);
-      }
-      const p = findDecoy(prev, decoy.id) ?? decoy;
-      view.root.position.set(
-        p.pos.x + (decoy.pos.x - p.pos.x) * alpha,
-        p.pos.y + (decoy.pos.y - p.pos.y) * alpha,
-        p.pos.z + (decoy.pos.z - p.pos.z) * alpha,
-      );
-      const life = Math.max(0, Math.min(1, decoy.lifeFraction));
-      const tumble = cur.elapsed * 2.4 + view.tumblePhase;
-      view.root.rotation.set(Math.sin(tumble * 0.7) * 0.3, tumble, Math.cos(tumble) * 0.22);
-      // The thermal bloom breathes while the authoritative burn-out fade keeps
-      // it from popping away on the final snapshot.
-      const burn = 0.82 + 0.18 * Math.sin(tumble * 3.1);
-      view.canisterMaterial.alpha = 0.35 + life * 0.6;
-      view.canisterMaterial.emissiveColor.set(1, 0.18 + burn * 0.25, 0.015);
-      view.collarMaterial.alpha = 0.25 + life * 0.7;
-      view.collarMaterial.emissiveColor.set(1, 0.5 + burn * 0.3, 0.08);
-    }
+    flares.update(now);
   }
 
-  private createDecoyView(decoy: DecoySnapshot): DecoyView {
-    const root = new TransformNode(`decoy.${decoy.id}`, this.scene);
-    root.parent = this.root;
-    const size = Math.max(0.65, decoy.radius * 0.62);
-    const canisterMaterial = new StandardMaterial(`mat.decoy.hot.${decoy.id}`, this.scene);
-    canisterMaterial.diffuseColor = Color3.Black();
-    canisterMaterial.emissiveColor = new Color3(1, 0.4, 0.03);
-    canisterMaterial.specularColor = Color3.Black();
-    canisterMaterial.backFaceCulling = false;
-    const canister = MeshBuilder.CreateCapsule(
-      `decoy.canister.${decoy.id}`,
-      { height: size * 1.8, radius: size * 0.36, tessellation: 8, subdivisions: 2 },
-      this.scene,
-    );
-    canister.rotation.z = Math.PI / 2;
-    canister.material = canisterMaterial;
-    canister.isPickable = false;
-    canister.parent = root;
-
-    const collarMaterial = new StandardMaterial(`mat.decoy.collar.${decoy.id}`, this.scene);
-    collarMaterial.diffuseColor = Color3.Black();
-    collarMaterial.emissiveColor = new Color3(1, 0.76, 0.18);
-    collarMaterial.specularColor = Color3.Black();
-    collarMaterial.backFaceCulling = false;
-    const collar = MeshBuilder.CreateCylinder(
-      `decoy.collar.${decoy.id}`,
-      { height: size * 0.16, diameter: size * 0.82, tessellation: 8 },
-      this.scene,
-    );
-    collar.rotation.z = Math.PI / 2;
-    collar.material = collarMaterial;
-    collar.isPickable = false;
-    collar.parent = root;
-    return { root, canister, collar, canisterMaterial, collarMaterial, tumblePhase: decoy.id * 0.73 };
+  /** The ship that is as good as at `pos`: a decoy does not say who threw it. */
+  private nearestShip({ x, y, z }: { x: number; y: number; z: number }): ShipView | null {
+    let nearest: ShipView | null = null;
+    let least = 12 ** 2;
+    for (const view of this.ships.values()) {
+      const { position } = view.node;
+      const far = (position.x - x) ** 2 + (position.y - y) ** 2 + (position.z - z) ** 2;
+      if (far < least) [nearest, least] = [view, far];
+    }
+    return nearest;
   }
 
   /**
@@ -1952,8 +1907,8 @@ export class ViewManager {
     this.paint.dispose();
     for (const v of this.asteroids.values()) v.instance.dispose();
     this.asteroids.clear();
-    for (const v of this.decoys.values()) disposeDecoyView(v);
-    this.decoys.clear();
+    this.gone = true;
+    this.flares?.dispose();
     this.flags.dispose();
     this.repairGates.dispose();
     this.carriers?.dispose();
@@ -2012,21 +1967,8 @@ export class ViewManager {
   }
 }
 
-function disposeDecoyView(view: DecoyView): void {
-  view.canister.dispose();
-  view.collar.dispose();
-  view.canisterMaterial.dispose();
-  view.collarMaterial.dispose();
-  view.root.dispose();
-}
-
 function findAsteroid(snap: Snapshot, id: EntityId): AsteroidSnapshot | undefined {
   for (let i = 0; i < snap.asteroids.length; i++) if (snap.asteroids[i]!.id === id) return snap.asteroids[i];
-  return undefined;
-}
-
-function findDecoy(snap: Snapshot, id: EntityId): DecoySnapshot | undefined {
-  for (let i = 0; i < snap.decoys.length; i++) if (snap.decoys[i]!.id === id) return snap.decoys[i];
   return undefined;
 }
 

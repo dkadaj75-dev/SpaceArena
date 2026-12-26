@@ -329,6 +329,23 @@ def boost_engage():
     ), 1.6), 0.35, 1.3, 1100), -15.5
 
 
+def flares():
+    """A salvo kicked out of its tubes, four beats of it, and the magnesium burning off behind the ship."""
+    burn = np.concatenate([load("fizz", 0.7), load("crackle", 0.8), load("fizz", 0.6)])[: int(2.6 * SR)]
+    env = np.sqrt(np.convolve(burn ** 2, np.hanning(2600) / 1300, "same"))
+    burn = sweep_lp(burn / (env + 0.03) * 0.25, 7000, 900, 0.7)
+    beats = []
+    for i in range(4):
+        gain, at = 0.95 - 0.12 * i, 0.11 * i + 0.006 * (i % 2)
+        beats += [
+            (decay(tone(0.35, 150 - 9 * i, 48), 0.07), 1.0 * gain, at),
+            (decay(band(load(f"shotgun_{i % 2 + 1}", 0.85 + 0.04 * i, 0.5), 120, 3800), 0.06), 0.9 * gain, at),
+            (decay(load("slam_03", 1.3 + 0.05 * i, 0.3), 0.05), 0.35 * gain, at),
+            (decay(band(noise(0.5), 1800, 9000), 0.09, 0.004), 0.55 * gain, at + 0.015),
+        ]
+    return outdoors(mix(*beats, (swell(burn, 0.18, 2.0), 0.55, 0.05)), 0.4, 1.4, 2400), -16
+
+
 def boost_disengage():
     return space(mix(
         (decay(sweep_lp(noise(1.0), 1500, 140), 0.3, 0.02), 0.9),
@@ -862,7 +879,7 @@ def opening_europa():
 SCORES = {opening: SOUNDS / "Opening.mp3", opening_mars: SOUNDS / "OpeningMars.mp3", opening_europa: SOUNDS / "OpeningEuropa.mp3"}
 
 ONE_SHOTS = [laser_fire, kinetic_fire, missile_fire, hit_thud, shield_hit, shield_up, shield_down, tether_fire,
-             repair_pulse, boost_engage, boost_disengage, explosion_light, explosion_ship, explosion_heavy,
+             repair_pulse, boost_engage, boost_disengage, flares, explosion_light, explosion_ship, explosion_heavy,
              explosion_rock, launch_thrust, lock_acquired, lock_lost, fire_blocked, kill_confirm, boundary_warn,
              countdown_tick, countdown_go, hangar_countdown_tick, hangar_countdown_go,
              rift_stir, rift_open, rift_pass, rift_shut, anchor_fall, ring_strike, ice_crack, ice_deep, base_alarm, lift_off]

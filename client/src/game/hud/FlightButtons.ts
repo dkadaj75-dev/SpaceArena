@@ -313,7 +313,7 @@ export class FlightButtons {
 
     const seeker = isSeeker(cfg);
     button.flag("firing", firing);
-    // A weapon the reactor could not feed at launch stays cold for the whole match.
+    // Only on a server from before every gun was fed: one that had no power at launch stays cold.
     button.flag("unpowered", seeker && module.state === "retracted");
     button.flag("unarmable", seeker && module.state === "active" && !ship.locked);
   }

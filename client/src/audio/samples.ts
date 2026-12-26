@@ -78,6 +78,7 @@ export const SOUND_SAMPLES: Record<string, SampleSpec> = {
   repair_pulse: shot("repair_pulse"),
   boost_engage: shot("boost_engage"),
   boost_disengage: shot("boost_disengage"),
+  flares: shot("flares"),
   explosion_light: shot("explosion_light", 3),
   explosion_ship: shot("explosion_ship", 3),
   explosion_heavy: shot("explosion_heavy", 2),

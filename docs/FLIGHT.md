@@ -283,7 +283,14 @@ least 0.4 s.
 Every weapon is a momentary trigger: the held ones ride the flight order as `triggers`,
 a bitmask over hardpoint index, so holding costs no extra orders. The sim ORs it with
 the ship-wide `fire` flag, which every bot uses. Weapons are not toggleable and are
-never shed by the power rail; a deployable that the rail cannot feed is refused.
+never shed by the power rail, even where they ask for more than the hull has; a
+deployable that the rail cannot feed is refused.
+
+A **decoy** is one resting point in the sim. `client/src/game/juice/FlareFx.ts` draws it
+as a salvo of flares thrown to both sides of the ship, with trails and a small cloud, all
+worked out in the shaders from the time since the launch. It works the same online, where
+nothing but the decoy's place, size and life arrives. The smoke is only for show: it hides
+no one from a lock.
 
 - **Lock reticle**: fixed center-screen circle showing the lock zone (size derived
   from coneDeg + camera FOV, theme-styled); target bracket projected onto the

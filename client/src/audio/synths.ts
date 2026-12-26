@@ -196,6 +196,12 @@ export const SOUND_SYNTHS: Record<string, SynthFn> = {
       noise(t, { duration: 0.4, peak: 0.16, filter: { type: "lowpass", from: 400, to: 2200 } }),
       tone(t, { type: "sawtooth", from: 110, to: 300, duration: 0.35, peak: 0.12, attack: 0.3 }),
     ),
+  /** Countermeasures thrown out. */
+  flares: (t) =>
+    longest(
+      tone(t, { type: "sine", from: 150, to: 50, duration: 0.18, peak: 0.16 }),
+      noise(t, { duration: 1.2, peak: 0.1, filter: { type: "lowpass", from: 5000, to: 700 } }),
+    ),
   /** Afterburner cut. */
   boost_disengage: (t) =>
     noise(t, { duration: 0.25, peak: 0.12, filter: { type: "lowpass", from: 1800, to: 260 } }),
