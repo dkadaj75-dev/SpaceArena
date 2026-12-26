@@ -87,9 +87,10 @@ This amendment supersedes older HUD/minimap/asteroid-LOD descriptions below:
   require lock, so an unscaled lock range would have silently capped the
   increase. Projectile lifetimes were extended so speed × lifetime covers the
   new reach.
-- **The shield bubble is a faint rim**, not a balloon: an opacity fresnel keeps
-  the shell's centre near-transparent, and the shipped ripple block drops to
-  radiusScale 1.18 / maxAlpha 0.1.
+- **The shield bubble is clear glass**, not a balloon (`ShieldBubble.ts`): a faint
+  rim and a thin line round every panel, and light only where a shot lands. It is
+  kept out of the bloom, and it is drawn wherever its ship is: with thin instances
+  the bounds do not follow the ship, so the shell must not be culled by them.
 - **Module buttons are restrained circles**: quiet translucent plate, thin
   family-tinted ring; the family colour only fills the button while the module
   is ON (`hud.modules.fillOpacity` now means the active-fill tint).
@@ -215,6 +216,9 @@ a control is never a press on the view.
   plus DECOY. A module with nothing to press gets no button. On a touch screen they all sit
   under the right thumb. With a mouse the same buttons are dials along the bottom, each
   showing its key: speed and BOOST on the left, weapons and the rest on the right.
+  Any button that cannot be used yet counts down the seconds until it can: a reload, a
+  shield that was shot down, and a boost or shield tank that ran too low to be switched on
+  (`energy.rearmAbove`).
 - **Keyboard**: W faster, S slower, Shift boost, A/D and arrows turn, Space fires, E
   launches, 1 to 9 the round buttons in the order shown, DECOY last. Keys are read by place,
   so they sit the same way on every layout, and the label shows what is printed there.

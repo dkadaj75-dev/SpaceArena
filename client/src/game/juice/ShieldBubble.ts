@@ -1,12 +1,14 @@
 import {
-  BoundingInfo,
   Color3,
-  FresnelParameters,
+  Constants,
+  DirectionalLight,
+  GlowLayer,
   Matrix,
-  Mesh,
   MeshBuilder,
-  StandardMaterial,
+  ShaderMaterial,
   Vector3,
+  Vector4,
+  type Mesh,
   type Scene,
   type TransformNode,
 } from "@babylonjs/core";
@@ -26,10 +28,70 @@ import {
   shieldAnimMoving,
   shieldAnimVisible,
   shieldBounce,
+  shieldSweepLight,
   type PanelPose,
   type ShieldAnimState,
 } from "./shieldAnim.js";
 import { layoutFor, panelBasis, type ShieldPanel } from "./shieldPanels.js";
+
+/** `world0..3` is the panel's own matrix, so what it moves is still in the ship's frame. */
+const VERTEX = `
+precision highp float;
+attribute vec3 position;
+#include<instancesDeclaration>
+uniform mat4 viewProjection;
+varying vec2 vCorner;
+varying vec3 vShell;
+varying vec3 vNormal;
+varying vec3 vFace;
+varying vec3 vPos;
+void main() {
+  #include<instancesVertex>
+  vec4 at = finalWorld * vec4(position, 1.0);
+  vCorner = position.xy;
+  vShell = (mat4(world0, world1, world2, world3) * vec4(position, 1.0)).xyz;
+  vNormal = mat3(world) * vShell;
+  vFace = mat3(finalWorld) * vec3(0.0, 0.0, 1.0);
+  vPos = at.xyz;
+  gl_Position = viewProjection * at;
+}
+`;
+
+/**
+ * Glass: next to nothing where it is looked straight through, a rim where the shell
+ * curves away, a thin line round every panel, and light only where a shot lands,
+ * running out from there. `look`: alpha at rest, alpha of a hit, how fresh the hit is
+ * (1 to 0), and the light on panels in flight (1 to 0).
+ */
+const FRAGMENT = `
+precision highp float;
+varying vec2 vCorner;
+varying vec3 vShell;
+varying vec3 vNormal;
+varying vec3 vFace;
+varying vec3 vPos;
+uniform vec3 eye, tint, hit, sun;
+uniform vec4 look;
+uniform float glass;
+void main() {
+  vec2 q = abs(vCorner);
+  float edge = max(q.y, q.x * 0.866 + q.y * 0.5) / 0.866;
+  float wide = fwidth(edge);
+  float line = smoothstep(0.93 - wide, 0.93 + wide, edge);
+  vec3 toEye = normalize(eye - vPos);
+  float rim = pow(1.0 - abs(dot(normalize(vNormal), toEye)), 3.0);
+  float a = look.x * (0.08 + 0.45 * line + rim) + look.w * look.y * (0.15 + 0.6 * line);
+  float glint = pow(max(dot(reflect(-toEye, normalize(vFace)), sun), 0.0), 48.0) * glass;
+  float lit = 0.35 * look.z * line;
+  if (dot(hit, hit) > 0.5) {
+    float turn = acos(clamp(dot(normalize(vShell), hit), -1.0, 1.0));
+    float ring = (turn - (1.0 - look.z) * 1.9) / 0.2;
+    lit = look.z * (1.1 * exp(-turn * turn * 7.0) + 0.7 * exp(-ring * ring)) * (0.45 + 0.75 * line);
+  }
+  a = clamp(a + look.y * lit + 0.25 * glint, 0.0, 0.85);
+  gl_FragColor = vec4(mix(tint, vec3(1.0), clamp(0.12 + 0.55 * lit + glint, 0.0, 1.0)) * a, a * 0.55);
+}
+`;
 
 /**
  * ROADMAP §10 5.7 — the shield shell: a bubble of HEXAGONAL PANELS that flies
@@ -48,13 +110,13 @@ import { layoutFor, panelBasis, type ShieldPanel } from "./shieldPanels.js";
  * at all except while it is assembling, shattering or ringing from a hit.
  *
  * What drives how it reads is unchanged: WHOSE it is ({@link setRelation}) and
- * WHETHER IT IS BEING SHOT ({@link impact}). The colours, the alpha band and
- * the breathing ripple are the same numbers as before — the panels are a new
- * skin on the same tuned feel, not a new palette.
+ * WHETHER IT IS BEING SHOT ({@link impact}). It is glass
+ * (owner 2026-12-26, "more transparent"): all but clear at rest, and a hit lights
+ * the panels around it instead of turning the whole shell white.
  */
 export class ShieldBubble {
   private mesh: Mesh | null = null;
-  private material: StandardMaterial | null = null;
+  private material: ShaderMaterial | null = null;
   private settings: ShieldRippleSettings;
   private panels: ShieldPanel[];
   /** Thin-instance matrices, `panels.length * 16` floats, rewritten in place. */
@@ -73,13 +135,9 @@ export class ShieldBubble {
   private readonly pose: PanelPose = { radial: 0, scale: 0, spinRad: 0 };
   private readonly basis = { tx: 0, ty: 0, tz: 0, bx: 0, by: 0, bz: 0 };
   private readonly invWorld = new Matrix();
-  /**
-   * The material's own emissive instance, written in place. The tint moves
-   * every frame an absorb is decaying, and a fresh `Color3` per shield per
-   * frame is exactly the kind of garbage a ten-ship firefight does not need.
-   */
-  private readonly emissive = new Color3();
-  private readonly baseTint = new Color3();
+  /** The material holds on to these two, so writing them is all it takes. */
+  private readonly tint = new Color3();
+  private readonly look = new Vector4();
 
   constructor(
     private readonly scene: Scene,
@@ -134,9 +192,8 @@ export class ShieldBubble {
 
   /**
    * An absorb landed on this ship — flash the shell's colour and kick its
-   * elastic wobble. This is what makes a shield visible at all: the idle pose is
-   * deliberately near-transparent, so without impacts the bubble is felt only as
-   * a faint limb on the silhouette.
+   * elastic wobble. The idle pose is deliberately near-transparent, so this is
+   * what tells that a shot was stopped.
    *
    * Pass the WORLD point the hit landed on when the event carried one
    * (`damage`/`shieldAbsorb` do since 2026-08-23) and the wobble concentrates
@@ -148,7 +205,7 @@ export class ShieldBubble {
    */
   impact(worldX?: number, worldY?: number, worldZ?: number): void {
     this.msSinceImpact = 0;
-    if (worldX === undefined || worldY === undefined || worldZ === undefined || !this.mesh) {
+    if (worldX === undefined || worldY === undefined || worldZ === undefined || !this.mesh?.isEnabled(false)) {
       this.impactDir.setAll(0);
       return;
     }
@@ -168,8 +225,12 @@ export class ShieldBubble {
    * way a shield that just went down went out — see
    * {@link import("./shieldAnim.js").shieldBrokenBy}. The ripple clock resets on
    * each rise so every shield-up starts from the same point in the cycle.
+   *
+   * A shell nobody can see (`seen` false) goes on living and is only not drawn:
+   * a ship that comes into view with its shield up has it up, and does not raise
+   * it again.
    */
-  update(shieldUp: boolean, dtMs: number, broken = false): void {
+  update(shieldUp: boolean, dtMs: number, broken = false, seen = true): void {
     if (!this.settings.enabled) return;
     const wasDown = this.anim.phase === "down";
     advanceShieldAnim(this.anim, shieldUp, broken, dtMs, this.settings);
@@ -185,8 +246,18 @@ export class ShieldBubble {
       }
       return;
     }
-    const mesh = this.ensureMesh();
     if (wasDown) this.elapsedMs = 0;
+    this.elapsedMs += dtMs;
+    // Note the ordering against `impact()`: events drain before the frame
+    // renders, so a hit registered this frame is already `dtMs` old here. That
+    // is honest — it IS one frame of render time old — and keeps the flare
+    // monotonically decaying rather than holding its peak for two frames.
+    this.msSinceImpact += dtMs;
+    if (!seen) {
+      this.mesh?.setEnabled(false);
+      return;
+    }
+    const mesh = this.ensureMesh();
     // Enable on "visible but disabled", NOT on "was down": a hot-reload that
     // relays the panels (`setSettings`) disposes the mesh mid-flight and
     // `ensureMesh` hands back a fresh, DISABLED one with all-zero matrices. Keyed
@@ -197,23 +268,30 @@ export class ShieldBubble {
     // stays keyed on `wasDown`: a relayout is not a new rise.
     const rebuilt = !mesh.isEnabled(false);
     if (rebuilt) mesh.setEnabled(true);
-    this.elapsedMs += dtMs;
-    // Note the ordering against `impact()`: events drain before the frame
-    // renders, so a hit registered this frame is already `dtMs` old here. That
-    // is honest — it IS one frame of render time old — and keeps the flare
-    // monotonically decaying rather than holding its peak for two frames.
-    this.msSinceImpact += dtMs;
+    // Its light is its own: bloomed, a shell this clear turns into a coloured fog.
+    // Asked every frame because the layer is made anew when the quality changes.
+    for (const layer of this.scene.effectLayers) if (layer instanceof GlowLayer) layer.addExcludedMesh(mesh);
     const ripple = shieldRipplePose(this.elapsedMs, this.settings, this.msSinceImpact);
     mesh.scaling.setAll(this.radius * ripple.scale);
     const bounce = shieldBounce(this.msSinceImpact, this.settings);
-    if (this.material) this.material.alpha = ripple.alpha * phaseAlphaScale(this.anim, this.settings);
-    this.applyTint();
+    const fade = phaseAlphaScale(this.anim, this.settings);
+    this.look.set(
+      ripple.alpha * fade,
+      this.settings.impactAlpha * fade,
+      shieldImpactFlare(this.msSinceImpact, this.settings.impactDecayMs),
+      shieldSweepLight(this.anim, this.settings),
+    );
     if (rebuilt || shieldAnimMoving(this.anim, Math.abs(bounce))) this.writePanels(mesh, bounce);
   }
 
   /** Whether the bubble is currently shown (dev probe / tests). */
   get isVisible(): boolean {
     return shieldAnimVisible(this.anim);
+  }
+
+  /** What the shell is drawn with: its colour, how opaque it is at rest, and how fresh the last hit is. */
+  get shown(): { tint: Color3; alpha: number; flare: number } {
+    return { tint: this.tint, alpha: this.look.x, flare: this.look.z };
   }
 
   /** Which beat of raise/hold/lower/shatter the shell is on (dev probe / tests). */
@@ -289,78 +367,49 @@ export class ShieldBubble {
 
   private ensureMesh(): Mesh {
     if (this.mesh) return this.mesh;
-    const material = new StandardMaterial(`mat.shieldbubble.${this.name}`, this.scene);
-    material.diffuseColor = Color3.Black();
-    this.applyTint();
-    material.emissiveColor = this.emissive;
-    material.alpha = this.settings.minAlpha;
+    const material = new ShaderMaterial(`mat.shieldbubble.${this.name}`, this.scene, { vertexSource: VERTEX, fragmentSource: FRAGMENT }, {
+      attributes: ["position"],
+      uniforms: ["world", "viewProjection", "eye", "tint", "hit", "sun", "look", "glass"],
+      needAlphaBlending: true,
+    });
+    material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+    // A shattered panel tumbles through its own back face, and the far side of the shell shows its inside.
     material.backFaceCulling = false;
-    // REFLECTIVITY (owner 2026-08-23): the old shell was `disableLighting`, so
-    // it caught nothing — a flat wash of colour. The panels are lit, which
-    // costs them nothing (their diffuse is black) but lets a specular highlight
-    // and the arena's environment slide across them as the ship turns, which is
-    // what makes them read as glass plates rather than as painted decal.
-    material.disableLighting = false;
-    material.specularColor = Color3.White().scale(this.settings.reflectivity);
-    material.specularPower = 48;
-    if (this.scene.environmentTexture) {
-      material.reflectionTexture = this.scene.environmentTexture;
-      const reflect = new FresnelParameters();
-      reflect.isEnabled = true;
-      reflect.bias = 0.1;
-      reflect.power = 2;
-      material.reflectionFresnelParameters = reflect;
-    }
-    // Rim-weighted opacity (owner presentation note 2026-07-31, kept): the
-    // shell's face-on panels fade and its limb stays, so the bubble reads as a
-    // curved surface instead of as a bag of stickers over the hull. Theme
-    // alphas still scale the whole thing.
-    const fresnel = new FresnelParameters();
-    fresnel.isEnabled = true;
-    fresnel.leftColor = Color3.White(); // grazing angles: full themed alpha
-    fresnel.rightColor = Color3.Black(); // face-on centre: fades out
-    fresnel.bias = 0.15;
-    fresnel.power = 2.2;
-    material.opacityFresnelParameters = fresnel;
+    material.disableDepthWrite = true;
+    this.applyTint();
+    const sun = this.scene.lights.find((light): light is DirectionalLight => light instanceof DirectionalLight);
+    material
+      .setColor3("tint", this.tint)
+      .setVector4("look", this.look)
+      .setVector3("hit", this.impactDir)
+      .setVector3("sun", sun ? sun.direction.scale(-1).normalize() : Vector3.Up())
+      .setFloat("glass", this.settings.reflectivity);
+    material.onBindObservable.add(() => {
+      const camera = this.scene.activeCamera;
+      if (camera) material.getEffect()?.setVector3("eye", camera.globalPosition);
+    });
 
-    // ONE hexagon, instanced ~120 times. `tessellation: 6` is literally a
-    // hexagon; double-sided because a shattered panel tumbles through its own
-    // back face on the way out.
-    const mesh = MeshBuilder.CreateDisc(
-      `shieldbubble.${this.name}`,
-      { radius: 1, tessellation: 6, sideOrientation: Mesh.DOUBLESIDE },
-      this.scene,
-    );
+    // ONE hexagon, instanced ~120 times. `tessellation: 6` is literally a hexagon.
+    const mesh = MeshBuilder.CreateDisc(`shieldbubble.${this.name}`, { radius: 1, tessellation: 6 }, this.scene);
     mesh.material = material;
     mesh.isPickable = false;
     mesh.parent = this.parent;
+    // Babylon would measure all the panels again on every move of the ship. Told not to,
+    // it leaves the bounds in the middle of the arena, and the shell is drawn only while
+    // that is in view. Whether it can be seen is for the caller to say, see `update`.
+    mesh.doNotSyncBoundingInfo = true;
+    mesh.alwaysSelectAsActiveMesh = true;
     mesh.thinInstanceSetBuffer("matrix", this.matrices, 16, false);
     mesh.thinInstanceCount = this.panels.length;
-    // Fixed bounds covering the widest the shell ever gets (a full shatter),
-    // set once: refreshing per frame would walk every matrix again for nothing.
-    const reach = 1 + this.settings.shatterSpeed * 1.4;
-    mesh.setBoundingInfo(new BoundingInfo(new Vector3(-reach, -reach, -reach), new Vector3(reach, reach, reach)));
-    mesh.doNotSyncBoundingInfo = true;
     mesh.setEnabled(false);
     this.mesh = mesh;
     this.material = material;
     return mesh;
   }
 
-  /**
-   * Re-emit the current relation's tint, flashed toward white by however hot the
-   * last absorb still is. The flash is the shell's half of the "that shot was
-   * stopped" beat — the bounce below it is the other half.
-   */
   private applyTint(): void {
-    writeHexColor(shieldBubbleColorOf(this.relation, this.settings), this.baseTint);
-    const flare = shieldImpactFlare(this.msSinceImpact, this.settings.impactDecayMs);
-    const base = this.baseTint;
-    this.emissive.set(
-      base.r + (1 - base.r) * flare,
-      base.g + (1 - base.g) * flare,
-      base.b + (1 - base.b) * flare,
-    );
+    writeHexColor(shieldBubbleColorOf(this.relation, this.settings), this.tint);
+    this.material?.setFloat("glass", this.settings.reflectivity);
   }
 
   private disposeMesh(): void {

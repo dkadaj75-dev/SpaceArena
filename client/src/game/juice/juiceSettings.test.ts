@@ -214,38 +214,16 @@ describe("shieldRipplePose", () => {
     expect(Number.isFinite(pose.scale)).toBe(true);
   });
 
-  it("keeps a raised shield VISIBLE at rest, with the flare still clearly above it", () => {
-    // The 2026-08-14 doctrine ("an unhit shield is nearly transparent") was
-    // written for the flat-sphere ripple and is SUPERSEDED: the hex bubble
-    // must read while it is up (owner 2026-08-23, "the shield does not stay
-    // up, visually"). Pinned as a band: visible enough to hold on screen,
-    // transparent enough that the rim fresnel keeps the hull legible, and the
-    // hit flare still unmistakably brighter than the idle peak.
-    expect(ripple.minAlpha).toBeGreaterThan(0.05);
-    expect(ripple.maxAlpha).toBeLessThan(0.15);
-    expect(ripple.impactAlpha).toBeGreaterThan(ripple.maxAlpha * 1.5);
-  });
-
-  it("ships the owner's 2026-08-23 band: the visible baseline cut by 20% extra transparency", () => {
-    // 0.10 / 0.14 / 0.25 × 0.8 — the persistent-bubble baseline with the "20%
-    // more transparent" of the same request already applied.
-    expect(ripple.minAlpha).toBeCloseTo(0.08, 6);
-    expect(ripple.maxAlpha).toBeCloseTo(0.112, 6);
-    expect(ripple.impactAlpha).toBeCloseTo(0.2, 6);
+  it("ships a shell that is glass at rest and plain to see when it is hit", () => {
+    // How opaque the RIM is; looked straight through, the shell has a tenth of it.
+    const shipped = juiceSettingsOf(JSON.parse(readFileSync("content/themes/default.json", "utf8")) as ThemeConfig).shieldRipple;
+    for (const band of [ripple, shipped]) {
+      expect(band.minAlpha).toBeCloseTo(0.13, 6);
+      expect(band.maxAlpha).toBeCloseTo(0.17, 6);
+      expect(band.impactAlpha).toBeCloseTo(0.5, 6);
+    }
     // Both sides of the fight read from the same band; only the tint differs.
     expect(shieldBubbleColorOf("friendly", ripple)).not.toBe(shieldBubbleColorOf("hostile", ripple));
-  });
-
-  it("ships the same band in the SHIPPED theme, not just the built-in default", () => {
-    const shipped = JSON.parse(
-      readFileSync("content/themes/default.json", "utf8"),
-    ) as ThemeConfig;
-    const authored = juiceSettingsOf(shipped).shieldRipple;
-    expect(authored.minAlpha).toBeCloseTo(0.08, 6);
-    expect(authored.maxAlpha).toBeCloseTo(0.112, 6);
-    expect(authored.impactAlpha).toBeCloseTo(0.2, 6);
-    // The flare still reads over the now-visible idle band.
-    expect(authored.impactAlpha).toBeGreaterThan(authored.maxAlpha * 1.5);
   });
 
   it("jumps to the impact alpha on a fresh hit and decays back to idle", () => {

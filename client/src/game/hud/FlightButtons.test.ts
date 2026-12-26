@@ -18,7 +18,7 @@ import { FLIGHT_HUD_DEFAULTS, resolveFlightHudLayout } from "./flightHudLayout.j
 import { Throttle } from "./Throttle.js";
 
 const LAYOUT = resolveFlightHudLayout(undefined, { width: 384, height: 832 });
-const IDLE: PilotActions = { firing: 0, boosting: false, boostBlocked: false, speed: 0 };
+const IDLE: PilotActions = { firing: 0, boosting: false, boostBlocked: false, speed: 0, refill: { shields: 2, others: 1 } };
 
 describe("FlightButtons", () => {
   let root: HTMLDivElement;
@@ -189,11 +189,39 @@ describe("FlightButtons", () => {
     expect(button(3).classList).toContain("ring-energy");
     expect(ring(3)).toBe("40");
     expect(button(3).classList).toContain("state-active");
-    show([fitted(3, "module.shield", { energy: 10 })]);
+    show([fitted(3, "module.shield", { state: "active", energy: 10 })]);
     expect(button(3).classList).toContain("ring-danger");
     show([fitted(3, "module.shield", { energy: 0, cycleTimer: 3 })]);
     expect(button(3).classList).toContain("ring-cooldown");
     expect(text(3, "cooldown-secs")).toBe("3");
+  });
+
+  it("counts down to when a shield that ran empty can come up again", () => {
+    // Ready at 20 of 100, filling at 10 a second on a hull that doubles it.
+    show([fitted(3, "module.shield", { energy: 5 })]);
+    expect(button(3).classList).toContain("ring-cooldown");
+    expect(ring(3)).toBe("25");
+    expect(text(3, "cooldown-secs")).toBe("0.8");
+    // The lockout after a break goes first while it is the longer of the two.
+    show([fitted(3, "module.shield", { energy: 5, cycleTimer: 3 })]);
+    expect(text(3, "cooldown-secs")).toBe("3");
+  });
+
+  it("counts down to when an afterburner that ran dry can be lit again", () => {
+    show([fitted(6, "module.engine", { state: "active", energy: 5 })], { boosting: true });
+    expect(button("boost").classList).toContain("ring-energy");
+    expect(text("boost", "cooldown-secs")).toBe("");
+    // Ready at 20 of 100, filling at 5 a second.
+    show([fitted(6, "module.engine", { energy: 0 })]);
+    expect(button("boost").classList).toContain("ring-cooldown");
+    expect(ring("boost")).toBe("0");
+    expect(text("boost", "cooldown-secs")).toBe("4");
+    show([fitted(6, "module.engine", { energy: 15 })]);
+    expect(ring("boost")).toBe("75");
+    expect(text("boost", "cooldown-secs")).toBe("1");
+    show([fitted(6, "module.engine", { energy: 20 })]);
+    expect(button("boost").classList).toContain("ring-energy");
+    expect(text("boost", "cooldown-secs")).toBe("");
   });
 
   it("shows the afterburner's tank and that a flag carrier has none, and hides without one", () => {
