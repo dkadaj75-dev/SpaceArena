@@ -330,7 +330,8 @@ describe("bots in a live ArenaSimulation", () => {
 
   it("keeps tuned marksmanship honest against a laterally moving target", () => {
     const trial = (withError: boolean, seed: number) => {
-      const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.practice-bots", seed);
+      // One a side: a team mode's carriers would stand between the two.
+      const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.practice-bots-1v1", seed);
       const ship = configs.get<ShipConfig>("ship", "ship.interceptor")!;
       const fitting = [...ship.defaultFitting];
       fitting[0] = "module.kinetic-mk1";

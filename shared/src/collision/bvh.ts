@@ -69,10 +69,21 @@ export class TriangleBvh {
     return best;
   }
 
+  /**
+   * The contact to resolve first for a sphere at `center`.
+   *
+   * A face turned away from the centre means one of two things: the centre is
+   * behind the surface, or it is outside and this is the far side of a wall or
+   * the other side of a corner. Nothing that faces the centre stands before the
+   * face in the first case, and something always does in the second. Taking the
+   * second for the first throws a ship through the wall it touched.
+   */
   sphereDeepestContact(center: Point3, radius: number): SphereContact | null {
     if (this.nodes.length === 0) return null;
     const radiusSq = radius * radius;
     let best: SphereContact | null = null;
+    const facing: number[] = [];
+    let away: SphereContact[] | null = null;
     const stack = [0];
     while (stack.length > 0) {
       const node = this.nodes[stack.pop()!]!;
@@ -88,26 +99,31 @@ export class TriangleBvh {
         const distSq = nx * nx + ny * ny + nz * nz;
         if (distSq > radiusSq) continue;
         const dist = Math.sqrt(distSq);
-        const surfaceNormal = triangleNormal(this.mesh, tri);
-        let insideFace = false;
+        const normal = triangleNormal(this.mesh, tri);
         if (dist > 1e-12) {
           nx /= dist; ny /= dist; nz /= dist;
-          // Authored solid meshes wind outward. Outside the surface the
-          // point-to-centre direction is already outward; inside it points
-          // deeper into the solid, so use the triangle's authored outward
-          // normal instead.
-          if (nx * surfaceNormal.x + ny * surfaceNormal.y + nz * surfaceNormal.z < 0) {
-            insideFace = true;
-            nx = surfaceNormal.x; ny = surfaceNormal.y; nz = surfaceNormal.z;
+          if (nx * normal.x + ny * normal.y + nz * normal.z < 0) {
+            (away ??= []).push({ depth: radius + dist, point, normal, triIndex: tri });
+            continue;
           }
-        } else {
-          nx = surfaceNormal.x; ny = surfaceNormal.y; nz = surfaceNormal.z;
+          normal.x = nx; normal.y = ny; normal.z = nz;
         }
-        const contact = { depth: insideFace ? radius + dist : radius - dist, point, normal: { x: nx, y: ny, z: nz }, triIndex: tri };
-        if (!best || contact.depth > best.depth || (contact.depth === best.depth && tri < best.triIndex)) best = contact;
+        facing.push(tri);
+        const depth = radius - dist;
+        if (!best || depth > best.depth || (depth === best.depth && tri < best.triIndex)) best = { depth, point, normal, triIndex: tri };
       }
     }
-    return best;
+    if (!away) return best;
+    // Behind the surface: out by the nearest face, and before any other contact.
+    away.sort((a, b) => a.depth - b.depth || a.triIndex - b.triIndex);
+    return away.find((contact) => !facing.some((tri) => this.stands(tri, center, contact.point))) ?? best;
+  }
+
+  /** Whether a triangle meets the way from `from` to `to`, its end included. */
+  private stands(tri: number, from: Point3, to: Point3): boolean {
+    const near = closestOnTriangle(this.mesh, tri, to);
+    const gapSq = (near.x - to.x) ** 2 + (near.y - to.y) ** 2 + (near.z - to.z) ** 2;
+    return gapSq < 1e-8 || triangleSegment(this.mesh, tri, from, to.x - from.x, to.y - from.y, to.z - from.z) !== null;
   }
 }
 

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { decodeFloat32Array } from "../collision/base64.js";
+import { StaticWorld } from "../collision/staticWorld.js";
 import type { ConfigService } from "../core/ConfigService.js";
 import { playerShips } from "../core/playerShips.js";
 import type { GamemodeConfig, PropConfig, ShipConfig } from "../schemas/index.js";
@@ -11,6 +12,8 @@ import { INTERCEPTOR_FITTING, loadTestConfigs } from "./testutil.js";
 const DT = 1 / 30;
 const MODES = ["gamemode.practice-bots", "gamemode.practice-bots-5v5"];
 const ARENAS = ["arena.ring-nebula", "arena.parker-point"];
+
+type Spot = { x: number; y: number; z: number };
 
 let configs: ConfigService;
 beforeAll(async () => {
@@ -183,6 +186,63 @@ describe("team carriers", () => {
     run(sim, 80);
     expect(across(then)).toBeNull();
     expect(across(deckPose(rulesOf(MODES[0]!), 0, sim.snapshot().elapsed, newDeckPose()))).not.toBeNull();
+  });
+
+  it.each(["prop.carrier-blue", "prop.carrier-red", "prop.repair-gate", "prop.station-33-solar"])("%s: every solid face looks outward", (propId) => {
+    const prop = configs.get<PropConfig>("prop", propId)!;
+    const { min, max } = prop.collision!.bounds;
+    const world = new StaticWorld([{ propId, position: { x: 0, y: 0, z: 0 } }], () => prop);
+    const at = (axis: "x" | "y" | "z", share: number) => min[axis] + (max[axis] - min[axis]) * share;
+    let hits = 0;
+    for (let i = 1; i < 14; i++) for (let j = 1; j < 14; j++) for (const [a, b, c] of [["x", "y", "z"], ["y", "z", "x"], ["z", "x", "y"]] as const) {
+      const over = { [a]: at(a, i / 14), [b]: at(b, j / 14) };
+      for (const [from, to] of [[min[c] - 9, max[c] + 9], [max[c] + 9, min[c] - 9]] as const) {
+        const hit = world.raycast({ ...over, [c]: from } as unknown as Spot, { ...over, [c]: to } as unknown as Spot);
+        if (!hit) continue;
+        hits++;
+        expect(hit.normal[c] * (to - from), JSON.stringify(hit.point)).toBeLessThanOrEqual(1e-6);
+      }
+    }
+    expect(hits).toBeGreaterThan(100);
+  });
+
+  it("keeps out whoever flies into a hull, whatever they fly and wherever they hit it", () => {
+    const mode = MODES[0]!;
+    const { min, max } = configs.get<PropConfig>("prop", rulesOf(mode).props[1]!)!.collision!.bounds;
+    const deck = newDeckPose();
+    playerShips(configs).forEach(({ id: ship }, n) => {
+      for (let flight = 0; flight < 6; flight++) {
+        const sim = new ArenaSimulation(configs, ARENAS[flight % 2]!, mode, 1 + flight);
+        const { world } = sim;
+        run(sim, flight);
+        const now = () => deckPose(rulesOf(mode), 1, sim.snapshot().elapsed, deck);
+        const turn = (flight + n * 0.37) * 2.4;
+        const start = { x: Math.cos(turn) * 70, y: 3 + Math.sin(turn * 1.7) * 40, z: Math.abs(Math.sin(turn)) * 40 + 20 };
+        const id = sim.spawnPlayerAt(ship, stock(ship), 0, fromDeck(now(), start), 0, 0);
+        sim.releaseLaunchSequences();
+        for (let i = 0; i < 10 / DT; i++) {
+          world.shipCores.get(id)!.hull = 1e6;
+          // Another spot on it every other second.
+          const k = Math.floor((i * DT) / 2) + flight * 5 + n;
+          const share = (step: number) => (k * step) % 1;
+          const goal = fromDeck(now(), { x: min.x + (max.x - min.x) * share(0.618), y: min.y + 25 * share(0.414), z: min.z + (max.z - min.z) * share(0.732) });
+          const { pos, heading, pitch } = world.transforms.get(id)!;
+          const was = toDeck(deck, pos);
+          const across = Math.atan2(goal.z - pos.z, goal.x - pos.x) - heading;
+          const up = Math.atan2(goal.y - pos.y, Math.hypot(goal.x - pos.x, goal.z - pos.z)) - pitch;
+          sim.applyOrder(id, {
+            kind: "flight", throttle: 1, boost: false, fire: false,
+            turn: Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(across), Math.cos(across)))), pitchStick: Math.max(-1, Math.min(1, 3 * up)),
+          });
+          run(sim, DT);
+          const is = toDeck(now(), pos);
+          const note = `${ship}, flight ${flight} at ${(i * DT).toFixed(1)} s: ${JSON.stringify(is)}`;
+          const roof = world.staticWorld.raycast(pos, { ...pos, y: pos.y + 90 });
+          expect(roof === null || roof.normal.y <= 1e-6, `inside: ${note}`).toBe(true);
+          expect(Math.hypot(is.x - was.x, is.y - was.y, is.z - was.z), `thrown: ${note}`).toBeLessThan(3);
+        }
+      }
+    });
   });
 
   it("shows a bot the way past a hull, and out of a hangar", () => {

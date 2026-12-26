@@ -84,6 +84,31 @@ describe("TriangleBvh", () => {
     expect(tree.sphereDeepestContact({ x: -1.69, y: 0, z: 0 }, 1.4)).toBeNull();
   });
 
+  it("pushes a sphere off the side of a wall it is on, however thin the wall", () => {
+    const wall = boxTree({ x: 0.75, y: 8, z: 8 });
+    // The far side is within reach as well, and faces away.
+    const front = wall.sphereDeepestContact({ x: 1.75, y: 0.3, z: 0.2 }, 2.1)!;
+    expect(front.normal.x).toBeCloseTo(1);
+    expect(front.depth).toBeCloseTo(1.1);
+    // From within it, out by the nearer side.
+    const within = wall.sphereDeepestContact({ x: -0.5, y: 0.3, z: 0.2 }, 2.1)!;
+    expect(within.normal.x).toBeCloseTo(-1);
+    expect(within.depth).toBeCloseTo(2.35);
+  });
+
+  it("takes a corner for an edge, not for the inside of the face round it", () => {
+    const block = boxTree({ x: 4, y: 4, z: 4 });
+    // Over the top, near the rim: up, by what overlaps.
+    const top = block.sphereDeepestContact({ x: 3.5, y: 5, z: 0.4 }, 2)!;
+    expect(top.normal.y).toBeCloseTo(1);
+    expect(top.depth).toBeCloseTo(1);
+    // Off the edge itself: straight away from it.
+    const edge = block.sphereDeepestContact({ x: 5, y: 5, z: 0.4 }, 2)!;
+    expect(edge.normal.x).toBeCloseTo(Math.SQRT1_2);
+    expect(edge.normal.y).toBeCloseTo(Math.SQRT1_2);
+    expect(edge.depth).toBeCloseTo(2 - Math.SQRT2);
+  });
+
   it("matches an analytic segment-triangle intersection", () => {
     const hit = planeTree().segmentIntersect({ x: -2, y: 0, z: 0 }, { x: 2, y: 0, z: 0 })!;
     expect(hit).toMatchObject({ t: 0.5, point: { x: 0, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 }, triIndex: 0 });
@@ -92,6 +117,13 @@ describe("TriangleBvh", () => {
 
 function point(random: () => number, extent: number): Point3 {
   return { x: random() * extent * 2 - extent, y: random() * extent * 2 - extent, z: random() * extent * 2 - extent };
+}
+
+/** A solid box of these half sizes round the origin, wound outward. */
+function boxTree({ x, y, z }: Point3): TriangleBvh {
+  const positions = new Float32Array(Array.from({ length: 8 }, (_, i) => [i & 1 ? x : -x, i & 2 ? y : -y, i & 4 ? z : -z]).flat());
+  const sides = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+  return new TriangleBvh({ positions, indices: new Uint32Array(sides.flatMap(([a, b, c, d]) => [a!, b!, c!, a!, c!, d!])) });
 }
 
 function planeTree(): TriangleBvh {
@@ -118,21 +150,23 @@ function naiveSegment(mesh: CollisionMesh, from: Point3, to: Point3): SegmentHit
 }
 
 function naiveSphere(mesh: CollisionMesh, center: Point3, radius: number): SphereContact | null {
-  let best: SphereContact | null = null;
+  const facing: SphereContact[] = [];
+  const away: SphereContact[] = [];
   for (let triIndex = 0; triIndex < mesh.indices.length / 3; triIndex++) {
     const [a, b, c] = naiveTriangle(mesh, triIndex);
     const point = naiveClosest(center, a, b, c);
-    let nx = center.x - point.x, ny = center.y - point.y, nz = center.z - point.z;
+    const nx = center.x - point.x, ny = center.y - point.y, nz = center.z - point.z;
     const dist = Math.hypot(nx, ny, nz);
     if (dist > radius) continue;
     const surface = naiveNormal(a, b, c);
-    const inside = dist > 1e-12 && (nx * surface.x + ny * surface.y + nz * surface.z) < 0;
-    if (dist <= 1e-12 || inside) ({ x: nx, y: ny, z: nz } = surface);
-    else ({ x: nx, y: ny, z: nz } = { x: nx / dist, y: ny / dist, z: nz / dist });
-    const hit = { depth: inside ? radius + dist : radius - dist, point, normal: { x: nx, y: ny, z: nz }, triIndex };
-    if (!best || hit.depth > best.depth || (hit.depth === best.depth && triIndex < best.triIndex)) best = hit;
+    if (dist > 1e-12 && nx * surface.x + ny * surface.y + nz * surface.z < 0) away.push({ depth: radius + dist, point, normal: surface, triIndex });
+    else facing.push({ depth: radius - dist, point, normal: dist > 1e-12 ? { x: nx / dist, y: ny / dist, z: nz / dist } : surface, triIndex });
   }
-  return best;
+  // Behind a face only if nothing that faces the centre stands before it; then out by the nearest.
+  const hidden = ({ point }: SphereContact) => facing.some(({ triIndex }) =>
+    naiveSegment({ positions: mesh.positions, indices: mesh.indices.slice(triIndex * 3, triIndex * 3 + 3) }, center, point) !== null);
+  const behind = away.filter((contact) => !hidden(contact)).sort((a, b) => a.depth - b.depth)[0];
+  return behind ?? facing.sort((a, b) => b.depth - a.depth)[0] ?? null;
 }
 
 function naiveTriangle(mesh: CollisionMesh, tri: number): [Point3, Point3, Point3] {
