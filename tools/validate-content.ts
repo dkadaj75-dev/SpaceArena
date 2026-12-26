@@ -262,7 +262,7 @@ function cubemapConventionRefs(service: ConfigService): string[] {
   return refs;
 }
 
-/** What `MoonView` loads for a mission that opens in orbit; the mission only names the side. */
+/** What `OrbitView` loads for a mission that opens in orbit; the mission only names the side. */
 function moonConventionRefs(service: ConfigService): string[] {
   const sides = new Set(service.getAll<TutorialConfig>("tutorial").flatMap(({ steps }) => steps.flatMap((step) => step.orbit?.side ?? [])));
   if (sides.size === 0) return [];

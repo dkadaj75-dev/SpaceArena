@@ -86,6 +86,9 @@ export interface FlightOrderLayout {
 }
 
 /** Off-screen enemy arrows (BUBBLE.md §C), fully resolved and scaled. */
+/** How close to the edges a marker still is on screen, and where its arrow goes once it is not. */
+export type ArrowTrack = Pick<EnemyArrowsLayout, "insetXPx" | "insetYPx" | "ringRadiusPx" | "ringOffsetYPx" | "safeMarginPx">;
+
 export interface EnemyArrowsLayout {
   enabled: boolean;
   insetXPx: number;
@@ -465,7 +468,7 @@ export interface ArrowPlacement {
 export function offScreenArrowPlacement(
   point: ProjectedPoint,
   viewport: Viewport,
-  arrows: EnemyArrowsLayout,
+  arrows: ArrowTrack,
   out: ArrowPlacement,
 ): boolean {
   const width = viewport.width;

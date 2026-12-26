@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { baseShape, configId } from "./base.js";
 import { moduleFamily, vec3 } from "./common.js";
+import { musicScreenSchema } from "./theme.js";
 
 /**
  * A TUTORIAL: the onboarding flow authored as data, not as a switch statement in
@@ -85,6 +86,8 @@ export const tutorialCondition = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("kill"), target: z.union([tutorialActorRole, z.literal("any")]) }),
   /** Every scripted actor spawned so far is dead. */
   z.object({ kind: z.literal("wave-cleared") }),
+  /** One of the mission's `anchors` has been destroyed, during this step or before it. */
+  z.object({ kind: z.literal("anchor-destroyed"), anchor: z.string() }),
   /** The player's ship is out of its bay and answering the stick. */
   z.object({ kind: z.literal("launched") }),
   /** The player opened a screen (this is how the menu steps are taught). */
@@ -143,8 +146,9 @@ export const missionShot = z.object({
   lookAt: vec3,
   lookTo: vec3.optional(),
   /**
-   * A close-up: all four points are measured from the first arriving ship, in
-   * its own axes (x to its right, y up, z ahead), so the camera flies with it.
+   * A close-up: all four points are measured from the first arriving ship, or
+   * from the pilot's own during a `flyIn`, in its own axes (x to its right, y up,
+   * z ahead), so the camera flies with it.
    */
   ride: z.boolean().optional(),
   /** Vertical field of view in degrees, for a longer lens than the game's own. */
@@ -167,27 +171,39 @@ export const missionTakeoff = z.object({
 });
 export type MissionTakeoff = z.infer<typeof missionTakeoff>;
 
-/** A place over the Moon, in degrees, and kilometres above the ground (under it if negative; the centre is at -1737). */
-const moonPlace = z.object({
+/**
+ * The pilot's ship flying in, during a `shot` in place of a takeoff: how far it
+ * still is behind its spawn point, along its own nose, and how far above it.
+ * Each as the shot begins and as it ends. It flies at an even speed, and what
+ * is left at the end is flown while the sim's own ship picks up speed.
+ */
+export const missionFlyIn = z.object({
+  behind: z.tuple([z.number(), z.number()]),
+  above: z.tuple([z.number(), z.number()]).default([0, 0]),
+});
+export type MissionFlyIn = z.infer<typeof missionFlyIn>;
+
+/** A place over the Moon or Mars, in degrees, and kilometres above the ground (under it if negative; the centres are at -1737 and -3396). */
+const orbitPlace = z.object({
   lon: z.number().min(-360).max(360),
   lat: z.number().min(-90).max(90),
-  km: z.number().min(-1737).max(20_000).default(0),
+  km: z.number().min(-3396).max(20_000).default(0),
 });
-export type MoonPlace = z.infer<typeof moonPlace>;
+export type OrbitPlace = z.infer<typeof orbitPlace>;
 
-/** Which half of the Moon a shot looks at. Each is a set of pictures made by `tools/moon-kit`. */
-export const moonSide = z.enum(["near-side", "far-side"]);
-export type MoonSide = z.infer<typeof moonSide>;
+/** What a shot looks at: half of the Moon, Mars, or its great canyon. Each is a set of pictures made by `tools/moon-kit`. */
+export const orbitSide = z.enum(["near-side", "far-side", "mars", "valles"]);
+export type OrbitSide = z.infer<typeof orbitSide>;
 
-/** A shot from high above the Moon, played over the whole step in place of the arena. It drifts at an even speed. */
+/** A shot from high above the Moon or Mars, played over the whole step in place of the arena. It drifts at an even speed. */
 export const missionOrbit = z.object({
-  side: moonSide,
-  from: moonPlace,
+  side: orbitSide,
+  from: orbitPlace,
   /** Where the camera ends up. Omitted ⇒ it holds. */
-  to: moonPlace.optional(),
-  lookAt: moonPlace,
-  lookTo: moonPlace.optional(),
-  /** What is up in the picture: the Moon's north, or away from the ground, for a level skyline. */
+  to: orbitPlace.optional(),
+  lookAt: orbitPlace,
+  lookTo: orbitPlace.optional(),
+  /** What is up in the picture: north, or away from the ground, for a level skyline. */
   up: z.enum(["north", "horizon"]).default("north"),
   /** Vertical field of view in degrees, on a wide screen. */
   fov: z.number().min(4).max(80),
@@ -239,7 +255,7 @@ export const tutorialStep = z.object({
   holdMs: z.number().nonnegative().optional(),
   /** MISSION. A cinematic step: the sim is held and `text` becomes a subtitle. Needs a `dwell`. */
   shot: missionShot.optional(),
-  /** MISSION. A cinematic step seen from above the Moon instead of in the arena. Needs a `dwell`. */
+  /** MISSION. A cinematic step seen from orbit instead of in the arena. Needs a `dwell`. */
   orbit: missionOrbit.optional(),
   /** MISSION. What is said later in the same shot, by the same speaker. */
   more: z.array(z.object({ atSec: z.number().positive(), text: z.string().min(1) })).min(1).optional(),
@@ -247,8 +263,14 @@ export const tutorialStep = z.object({
   cards: z.array(z.object({ atSec: z.number().nonnegative(), title: z.string().min(1), lines: z.array(z.string().min(1)).min(1).max(3) })).min(1).max(4).optional(),
   /** MISSION. The pilot's ship standing in its bay, or lifting off, during this step's `shot`. */
   takeoff: missionTakeoff.optional(),
+  /** MISSION. From this step on, a beam of the same light as the anchors' stands up out of the ground here. */
+  signal: vec3.optional(),
+  /** MISSION. Point the pilot at what they are defending. An anchor they are sent to destroy is pointed at anyway. */
+  goal: z.literal("defend").optional(),
+  /** MISSION. The pilot's ship on its way to where the player gets it, during this step's `shot`. */
+  flyIn: missionFlyIn.optional(),
   /**
-   * MISSION. The ship leaves the bay by itself, and that is still on film: the
+   * MISSION. The ship leaves the bay, or flies on, by itself, and that is still on film: the
    * camera falls in behind it and is the pilot's by the time the ship is. Needs
    * the `launched` condition.
    */
@@ -289,8 +311,21 @@ export const tutorialSchema = z.object({
   completeToast: z.string().min(1),
   /** Its place in the campaign on the menu's Solo page. Without one it is reached as the Tutorial. */
   menu: z.object({ label: z.string().min(1), blurb: z.string().default(""), order: z.number().default(0) }).optional(),
+  /** What the loading screen says while it is being set up. */
+  loading: z.string().optional(),
+  /** MISSION. The screen of the theme's `music` that scores its film. */
+  score: musicScreenSchema.default("opening"),
   /** MISSION. Where the attackers come from. */
-  rift: z.object({ position: vec3, radius: z.number().positive() }).optional(),
+  rift: z
+    .object({
+      position: vec3,
+      radius: z.number().positive(),
+      /** It has been there since before the mission began. */
+      open: z.boolean().optional(),
+      /** Share of the sunlight it swallows while it is open. */
+      gloom: z.number().min(0).max(1).default(0.78),
+    })
+    .optional(),
   /**
    * MISSION. What the attackers are after: a stationary target on the player's
    * side, `radius` across its containment field. Losing it fails the mission.
@@ -302,8 +337,19 @@ export const tutorialSchema = z.object({
       radius: z.number().positive(),
       hull: z.number().positive(),
       /** Shown when it is lost. */
+      lostTitle: z.string().min(1).default("Station lost"),
       lostText: z.string().min(1),
     })
+    .optional(),
+  /**
+   * MISSION. What the attackers have built, and the player has to destroy: each
+   * stands on the ground at `position` and is tied to the rift by a beam. It can
+   * be shot at once a step ends with it (`anchor-destroyed`), and not before.
+   */
+  anchors: z
+    .array(z.object({ id: z.string().min(1), name: z.string().min(1), position: vec3, hull: z.number().positive() }))
+    .min(1)
+    .max(6)
     .optional(),
   steps: z.array(tutorialStep).min(1),
 }).superRefine((config, ctx) => {
@@ -320,10 +366,15 @@ export const tutorialSchema = z.object({
     if (!step.title && !step.orbit) refuse("title", "only a step in orbit can do without a title");
     if (step.arrivals && !step.shot) refuse("arrivals", "arrivals are only seen during a `shot`");
     if (step.takeoff && !step.shot) refuse("takeoff", "a takeoff is only seen during a `shot`");
+    if (step.flyIn && (!step.shot || step.takeoff)) refuse("flyIn", "a fly-in is only seen during a `shot`, and not with a takeoff");
     if (step.away && (step.condition.kind !== "launched" || isFilmed(step))) {
       refuse("away", "`away` needs the `launched` condition, and brings its own camera");
     }
-    if (step.shot?.ride && !step.arrivals?.to) refuse("shot", "a `ride` needs `arrivals` with a `to` to fly along with");
+    if (step.shot?.ride && !step.arrivals?.to && !step.flyIn) refuse("shot", "a `ride` needs `arrivals` with a `to`, or a `flyIn`, to fly along with");
+    const { condition } = step;
+    if (condition.kind === "anchor-destroyed" && !config.anchors?.some(({ id }) => id === condition.anchor)) {
+      refuse("condition", `the tutorial authors no anchor "${condition.anchor}"`);
+    }
     if ((step.rift || step.arrivals) && !config.rift) refuse("rift", "the tutorial authors no `rift`");
     if (step.wave?.some((ship) => !ship.at) && !config.rift) refuse("wave", "a wave ship without `at` needs a `rift`");
   });
@@ -342,4 +393,9 @@ export const BASICS_TUTORIAL_ID = "tutorial.basics";
 /** Whether a tutorial is a mission: staged, scored, and possible to lose. */
 export function isMission(config: Pick<TutorialConfig, "rift" | "defend">): boolean {
   return config.rift !== undefined || config.defend !== undefined;
+}
+
+/** The missions on the menu, in the order they are played. */
+export function campaignOf(tutorials: readonly TutorialConfig[]): TutorialConfig[] {
+  return tutorials.filter((each) => each.menu).sort((a, b) => a.menu!.order - b.menu!.order);
 }

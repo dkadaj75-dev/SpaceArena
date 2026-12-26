@@ -45,6 +45,7 @@ import {
   boundaryShieldRenderParams,
 } from "./boundaryProximity.js";
 import { createBoundarySphere, proportionUvs } from "./boundaryShell.js";
+import { layHaze, takeHaze } from "./haze.js";
 import { DustField, resolveDustParams } from "./dustField.js";
 import { AssetRegistry, type ModelMaster } from "./AssetRegistry.js";
 import { createSkyStar } from "../game/starBillboard.js";
@@ -166,6 +167,8 @@ export class SceneBuilder {
   private skybox: Mesh | null = null;
   /** Removes the authored star's per-frame animation hook; null when it has none. */
   private starObserver: (() => void) | null = null;
+  /** Clears the arena's haze, while it has one. */
+  private hazeRelease: (() => void) | null = null;
   /**
    * Sky nodes the viewer can never approach, with the fixed OFFSET each one
    * keeps from the camera. See {@link pinToCamera}.
@@ -296,6 +299,7 @@ export class SceneBuilder {
     root.setEnabled(this.visible);
 
     this.buildLighting(arena, root);
+    if (arena.render?.haze) this.hazeRelease = layHaze(this.scene, arena.render.haze);
     this.buildSkybox(arena, root, generation);
     this.buildStar(arena, root);
     this.buildBounds(arena, root);
@@ -1001,6 +1005,7 @@ export class SceneBuilder {
           editorIndex: index,
         };
         if (prop.category === "terrain" && mesh.material) this.groundMaterials.add(mesh.material);
+        takeHaze(mesh);
       });
       // On, even while the arena is hidden: the root hides everything under it, and showing the arena again only
       // switches the root back on. A prop switched off here (a slow load, or a quality change made in the menu)
@@ -1240,6 +1245,8 @@ export class SceneBuilder {
     // so it would outlive its material and write to a disposed effect.
     this.starObserver?.();
     this.starObserver = null;
+    this.hazeRelease?.();
+    this.hazeRelease = null;
     // Same reason: the pin hook lives on the SCENE and would keep writing to
     // meshes the root is about to dispose.
     this.cameraPinRelease?.();

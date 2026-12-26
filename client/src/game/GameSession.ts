@@ -465,12 +465,12 @@ export class GameSession {
   }
 
   /**
-   * Put something to defend in the arena, on the player's team (see
+   * Put something to defend in the arena, on the player's team, or something to destroy on another's (see
    * `ArenaSimulation.spawnStructure`). It has no ship config here, so nothing
    * draws a hull for it: whoever asked for it draws what it stands for.
    */
-  spawnStructure(name: string, pos: { x: number; y?: number; z: number }, radius: number, hull: number): EntityId {
-    const id = this.sim.spawnStructure(this.shipConfigIds.get(this.playerId)!, this.playerTeam, pos, radius, hull);
+  spawnStructure(name: string, pos: { x: number; y?: number; z: number }, radius: number, hull: number, team = this.playerTeam): EntityId {
+    const id = this.sim.spawnStructure(this.shipConfigIds.get(this.playerId)!, team, pos, radius, hull);
     this.botNames.set(id, name);
     this.structures.add(id);
     this.cur = this.sim.snapshot();

@@ -30,6 +30,7 @@ const MAPS = {
   "lunar-rift": { rim: 77, wander: 72, open: false, limits: { hole: 0.0005, through: 0.004, phantom: 0.02 } },
   // Full of cables, masts and struts too thin to be worth stopping a ship.
   "station-33": { rim: 200, wander: 110, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
+  "valles-marineris": { rim: 200, wander: 110, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
 };
 const name = process.argv.slice(2).find((arg) => arg in MAPS) as keyof typeof MAPS | undefined;
 if (!name) {

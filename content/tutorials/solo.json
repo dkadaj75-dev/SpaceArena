@@ -820,7 +820,7 @@
       "title": "BRING IT DOWN",
       "text": "It is going for the reactor. Get behind it, where its beams cannot reach you, and keep firing.",
       "hint": "Cannot keep your nose on it? Press S: slower turns tighter.",
-      "hintTouch": "Cannot keep your nose on it? Slow down, and she turns tighter.",
+      "hintTouch": "Cannot keep your nose on it? Slow down: a slower ship turns tighter.",
       "wave": [
         {
           "role": "boss",

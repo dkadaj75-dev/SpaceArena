@@ -335,6 +335,12 @@ MATERIALS = {
     # vertex light. The second UV set carries the fine detail every ground shares.
     "YARD": {"set": "ground", "own": "station/yard", "glow": True, "metallic": 0.0, "normal": 1.0},
     "RIM": {"set": "ground", "own": "station/rim", "glow": True, "metallic": 0.0, "normal": 1.0},
+    # Mars (valles.py). The same grey stone under rust, and the canyon in two pictures; its cliffs wear the picture too,
+    # with the grain of rock.
+    "RED_ROCK": {"set": "rock", "glow": False, "metallic": 0.0, "normal": 1.1, "tint": (1.55, 0.80, 0.46)},
+    "RED_GROUND": {"set": "ground", "glow": False, "metallic": 0.0, "normal": 0.8, "tint": (1.55, 0.80, 0.46)},
+    "MARS_WEST": {"set": "ground", "own": "valles/west", "glow": True, "metallic": 0.0, "normal": 1.0, "bounce": (0.40, 0.20, 0.11)},
+    "MARS_EAST": {"set": "ground", "own": "valles/east", "glow": False, "metallic": 0.0, "normal": 1.0, "bounce": (0.40, 0.20, 0.11)},
 }
 # Baked light is stored as light / GAIN so lamps can brighten a surface past the
 # engine's own light, and handed back through the base colour factor.

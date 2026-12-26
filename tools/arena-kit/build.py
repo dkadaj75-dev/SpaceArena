@@ -1,6 +1,7 @@
-"""Build Lunar Rift, Station 33, the menu hangar and the carriers: models, baked light, collision and the arena files.
+"""Build Lunar Rift, Station 33, Valles Marineris, the menu hangar and the carriers: models, baked light, collision and
+the arena files.
 
-    blender -b --python tools/arena-kit/build.py -- [rift] [station] [hangar] [carrier]
+    blender -b --python tools/arena-kit/build.py -- [rift] [station] [valles] [hangar] [carrier]
 
 No names means all of them. A whole map is lit as one scene, so everything shades and bounces onto
 everything else, and is then written out as terrain chunks and props. Run
@@ -23,6 +24,8 @@ import props
 import rift
 import station
 import station_props
+import valles
+import valles_props
 from mesh import Mesh, place, write_prop
 
 TEAMS = ("blue", "red")
@@ -125,10 +128,52 @@ def build_station(models=True, pictures=True, only=()):
     clock("arena")
 
 
+def valles_scene():
+    """The canyon in one Blender scene, as `station_scene`."""
+    bake.rig(layout.VALLES_RENDER, layout.VALLES_LIGHT)
+    bake.reset()
+    ground, hills = valles.ground(), valles.hills()
+    objects = {ob.name.split(".")[1]: ob for ob in bake.add_mesh(ground, "site")}
+    bake.add_mesh(hills, "hills")
+    everything = Mesh()
+    pieces = valles_props.pieces()
+    gate = station_props.gate()
+    for m in [*pieces.values(), *(Mesh().merge(gate, place(*at)) for at in layout.valles_gates())]:
+        bake.add_mesh(m, "piece")
+        everything.lamps += m.lamps
+    bake.lights(everything)
+    return ground, hills, objects, pieces
+
+
+def build_valles(models=True, pictures=True, only=()):
+    """As `build_station`. The repair gates are the station's."""
+    picked = lambda slug: not only or slug in only
+    t = time.time()
+    clock = lambda what: print(f"BUILT {what} at {time.time() - t:.0f}s", flush=True)
+    ground, hills, objects, pieces = valles_scene()
+    clock("scene")
+    if pictures:
+        station.paint(objects, bake.engine_light, bake.SUN_DIR, only=only, pictures=valles.PICTURES, dust=valles.dust, site="valles")
+        clock("ground pictures")
+    if not models:
+        return
+    for k, (_, chunk) in enumerate(valles.chunks(ground) if picked("ground") else ()):
+        write_prop(f"valles-ground-{k}", f"Valles Marineris Ground {k}", "terrain", chunk, impact=10)
+    if picked("hills"):
+        write_prop("valles-hills", "Valles Marineris Beyond", "terrain", hills, bake.bake(hills, scene=False, samples=64))
+    for slug, m in pieces.items():
+        if picked(slug):
+            write_prop(f"valles-{slug}", f"Valles Marineris {valles_props.PIECES[slug][1]}", "structure", m, bake.bake(m, scene=False, samples=96), impact=10)
+    clock("pieces")
+    layout.write_valles()
+    clock("arena")
+
+
 if __name__ == "__main__":
     targets = {"rift": build_rift, "station": build_station, "station-models": lambda *only: build_station(pictures=False, only=only), "station-pictures": lambda *only: build_station(models=False, only=only),
+               "valles": build_valles, "valles-models": lambda *only: build_valles(pictures=False, only=only), "valles-pictures": lambda *only: build_valles(models=False, only=only),
                "hangar": hangar.build, "carrier": lambda *teams: [carrier.write(team) for team in teams or TEAMS]}
     wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for target in wanted or ("rift", "station", "hangar", "carrier"):
+    for target in wanted or ("rift", "station", "valles", "hangar", "carrier"):
         name, _, some = target.partition("=")
         targets[name](*some.split(",") if some else ())

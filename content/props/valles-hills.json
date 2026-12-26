@@ -1,0 +1,12 @@
+{
+  "id": "prop.valles-hills",
+  "type": "prop",
+  "version": 1,
+  "name": "Valles Marineris Beyond",
+  "category": "terrain",
+  "impactDamage": 0,
+  "render": {
+    "recipe": "model.static",
+    "model": "props/valles-hills.glb"
+  }
+}

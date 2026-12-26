@@ -1,4 +1,5 @@
 import {
+  campaignOf,
   createLogger,
   type ConfigEvents,
   type ConfigService,
@@ -244,7 +245,7 @@ export class Lobby {
   /** The campaign in the order it is authored, then flight school. Returns what its button promises; empty ⇒ no page. */
   private buildSolo(): string {
     const tutorials = this.configs.getAll<TutorialConfig>("tutorial");
-    const campaign = tutorials.filter((each) => each.menu).sort((a, b) => a.menu!.order - b.menu!.order);
+    const campaign = campaignOf(tutorials);
     // The tutorial is a content config, so a pack without it has no button.
     const school = tutorials.some((each) => !each.menu);
     if (campaign.length === 0 && !school) return "";

@@ -36,6 +36,7 @@ import {
   type DeepImmutable,
 } from "@babylonjs/core";
 import {
+  campaignOf,
   arenaChoicesOf,
   createLogger,
   ConfigService,
@@ -1433,13 +1434,13 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     shop.hide();
     const orbits = tutorial?.currentStep?.orbit ? config.steps.flatMap((step) => (step.orbit ? [step.orbit.side] : [])) : [];
     if (orbits.length === 0) music.setScreen("match");
-    matchLoading.showPending(isMission(config) ? "Waking the station" : "Building flight school");
+    matchLoading.showPending(config.loading ?? "Building flight school");
     try {
       const stageModule = isMission(config) ? import("./game/solo/MissionStage.js") : null;
-      const scoreLoading = orbits.length > 0 ? music.preload("opening") : null;
-      const moonLoading = orbits.length > 0
-        ? import("./game/solo/MoonView.js").then(({ MoonView }) =>
-            MoonView.load(scene, [...new Set(orbits)], qualityTierRank(quality.currentTier) >= qualityTierRank("high")))
+      const scoreLoading = orbits.length > 0 ? music.preload(config.score) : null;
+      const globeLoading = orbits.length > 0
+        ? import("./game/solo/OrbitView.js").then(({ OrbitView }) =>
+            OrbitView.load(scene, [...new Set(orbits)], qualityTierRank(quality.currentTier) >= qualityTierRank("high")))
         : null;
       const authState = authService.getState();
       const session = new GameSession(
@@ -1459,17 +1460,19 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       AssetRegistry.forgetFailedModels(scene);
       await prepareSessionArena(session, undefined, new Set([config.pilot.ship, ...cast.filter((id) => id !== undefined)]));
       const { MissionStage } = (await stageModule) ?? {};
-      const moon = await moonLoading;
+      const globe = await globeLoading;
       // Worth a moment's wait, not a long one: the film works without its music.
       await Promise.race([scoreLoading, new Promise((resolve) => setTimeout(resolve, 4000))]);
       await matchLoading.dismiss();
       if (tutorial?.config !== config) {
-        moon?.dispose();
+        globe?.dispose();
         return; // left while it was loading
       }
-      if (!moon) tutorial.dropOpening();
+      if (!globe) tutorial.dropOpening();
       activateSession(session, { kind: "tutorial", id: config.id });
       if (MissionStage) {
+        const campaign = campaignOf(configService.getAll<TutorialConfig>("tutorial"));
+        const next = campaign[campaign.findIndex(({ id }) => id === config.id) + 1];
         mission = new MissionStage(config, {
           scene,
           configs: configService,
@@ -1478,8 +1481,9 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           arena: session.sim.world.arena,
           particles: quality.current.particles,
           view: runtime!.viewManager,
-          moon,
-          onOpening: (playing) => music.setScreen(playing ? "opening" : "match"),
+          globe,
+          project: flightBinding.project,
+          onOpening: (playing) => music.setScreen(playing ? config.score : "match"),
           screen: {
             onSkip: () => tutorial?.skipShot(),
             onAgain: () => {
@@ -1487,6 +1491,10 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
               startTutorial(config.id, true);
             },
             onMenu: () => returnToLobby(endMatch),
+            onNext: next && (() => {
+              endMatch();
+              startTutorial(next.id);
+            }),
           },
         });
       }
@@ -2103,7 +2111,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     // and a camera shot measured in seconds would be over before it was seen.
     const stageMs = simPaused ? 0 : Math.min(dtMs, 100);
     tutorial?.update(stageMs, runtime?.session.curSnapshot, runtime?.session.prevSnapshot);
-    if (runtime && !simPaused) mission?.update(stageMs, runtime.session, tutorial?.defendId ?? null, tutorial?.bossId ?? null);
+    if (runtime && !simPaused) mission?.update(stageMs, runtime.session, tutorial);
     tacticalCamera.update(dtMs / 1000);
     scene.render();
   }

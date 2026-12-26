@@ -2,11 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { HemisphericLight, MeshBuilder, NullEngine, Quaternion, Scene, TransformNode, Vector3 } from "@babylonjs/core";
 import { ConfigService, setGlobalLogLevel, type ArenaConfig, type SimEvent, type TutorialConfig } from "@space-arena/shared";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GameSession } from "../GameSession.js";
+import type { ProjectedPoint } from "../hud/flightHudLayout.js";
 import type { TacticalCamera } from "../TacticalCamera.js";
 import { MissionStage } from "./MissionStage.js";
-import type { MoonView } from "./MoonView.js";
+import type { OrbitView } from "./OrbitView.js";
 
 setGlobalLogLevel("error");
 
@@ -19,6 +20,7 @@ function contentDir(): string {
 let engine: NullEngine;
 let scene: Scene;
 let sun: HemisphericLight;
+let missionId = "tutorial.solo";
 let mission: TutorialConfig;
 let session: GameSession;
 let plant: number;
@@ -30,8 +32,10 @@ let ship: TransformNode;
 const glideBack = vi.fn();
 const audio = { play: vi.fn(), playLoop: vi.fn(), stopLoop: vi.fn(), preload: vi.fn() };
 const screen = { onSkip: vi.fn(), onAgain: vi.fn(), onMenu: vi.fn() };
-const moon = { show: vi.fn(), hide: vi.fn(), dispose: vi.fn() };
+const globe = { show: vi.fn(), hide: vi.fn(), dispose: vi.fn() };
 const onOpening = vi.fn();
+/** Everything is in the middle of the picture, and in front of the camera. */
+const project = vi.fn((_x: number, _y: number, _z: number, out: ProjectedPoint) => (Object.assign(out, { x: 200, y: 150, behind: false }), true));
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -41,7 +45,7 @@ beforeEach(async () => {
   const dir = contentDir();
   const configs = new ConfigService((rel) => Promise.resolve(JSON.parse(readFileSync(path.join(dir, rel), "utf8"))));
   await configs.load("manifest.json");
-  mission = configs.get<TutorialConfig>("tutorial", "tutorial.solo")!;
+  mission = configs.get<TutorialConfig>("tutorial", missionId)!;
   session = new GameSession(configs, mission.arena, mission.gamemode, 1, {
     playerShipId: mission.pilot.ship,
     playerFitting: mission.pilot.fitting,
@@ -69,7 +73,8 @@ beforeEach(async () => {
     particles: { enabled: false, budgetMultiplier: 0 } as never,
     view: { drawn: () => ({ node: ship, hull: model }), staged: null },
     screen,
-    moon: moon as unknown as MoonView,
+    globe: globe as unknown as OrbitView,
+    project,
     onOpening,
   });
 });
@@ -78,9 +83,12 @@ afterEach(() => {
   engine.dispose();
 });
 
+/** Which anchors can be shot at, by their targets. */
+const anchors = new Map<number, string>();
+const targets = () => ({ defendId: plant, bossId: null as number | null, anchors });
 const stepOf = (id: string) => mission.steps.find((step) => step.id === id)!;
 const run = (seconds: number, boss: number | null = null) => {
-  for (let t = 0; t < seconds; t += 0.1) stage.update(100, session, plant, boss);
+  for (let t = 0; t < seconds; t += 0.1) stage.update(100, session, { ...targets(), bossId: boss });
 };
 /** The frame loop: the sim as fast as the film lets it, the ship where it then is, and the film. */
 const fly = (seconds: number, until: () => boolean = () => false) => {
@@ -88,7 +96,7 @@ const fly = (seconds: number, until: () => boolean = () => false) => {
     if (stage.pace > 0) session.tick(1 / 30);
     const { x, y, z } = pilot().pos;
     ship.position.set(x, y, z);
-    stage.update(1000 / 30, session, plant, null);
+    stage.update(1000 / 30, session, targets());
   }
 };
 const pilot = () => session.curSnapshot.ships.find(({ id }) => id === session.playerId)!;
@@ -114,7 +122,7 @@ describe("MissionStage", () => {
     stage.enter(stepOf("earthrise"), false);
     expect(onOpening.mock.calls).toEqual([[true]]);
     run(4);
-    expect(moon.show).toHaveBeenLastCalledWith(stepOf("earthrise").orbit, expect.closeTo(4, 0), 9.5, expect.any(Number));
+    expect(globe.show).toHaveBeenLastCalledWith(stepOf("earthrise").orbit, expect.closeTo(4, 0), 9.5, expect.any(Number));
     expect(veil()).toBe(0);
     run(5.4);
     expect(veil()).toBeGreaterThan(0.9);
@@ -125,7 +133,7 @@ describe("MissionStage", () => {
     expect(stage.pace).toBe(0);
     expect(shots).toEqual([]);
     stage.enter(stepOf("night-shift"), false);
-    expect(moon.hide).toHaveBeenCalled();
+    expect(globe.hide).toHaveBeenCalled();
     expect(onOpening.mock.calls).toEqual([[true], [false]]);
     run(0.1);
     expect(veil()).toBeGreaterThan(0.9);
@@ -285,7 +293,7 @@ describe("MissionStage", () => {
     session.sim.removeShip(plant);
     session.tick(1 / 30);
     stage.conclude("failed", { kills: 1, seconds: 40 });
-    for (let t = 0; t < 4; t += 0.1) stage.update(100, session, null, null);
+    for (let t = 0; t < 4; t += 0.1) stage.update(100, session, null);
     expect(stage.filming).toBe(true);
     expect(veil()).toBeGreaterThan(0.3);
     expect(document.querySelector("[data-mission-result]")!.textContent).toContain(mission.defend!.lostText);
@@ -316,5 +324,97 @@ describe("MissionStage", () => {
     expect(scene.lights).toEqual([sun]);
     expect(shots.at(-1)).toBeNull();
     expect(scene.meshes.filter((mesh) => mesh.name.startsWith("mission") || mesh.name.startsWith("wormhole"))).toEqual([]);
+  });
+});
+
+describe("MissionStage on Mars", () => {
+  beforeAll(() => void (missionId = "tutorial.solo-mars"));
+  afterAll(() => void (missionId = "tutorial.solo"));
+  beforeEach(() => anchors.clear());
+
+  const bar = () => document.querySelector<HTMLElement>(".sa-mission-gauge.boss")!;
+  const goal = () => document.querySelector<HTMLElement>(".sa-mission-goal")!;
+  const marked = () => project.mock.lastCall!.slice(0, 3);
+  /** Gives the director's part: the anchor is a target now. */
+  const wake = (id: string) => {
+    const { name, position, hull } = mission.anchors!.find((anchor) => anchor.id === id)!;
+    const entity = session.spawnStructure(name, position, 9, hull, 1);
+    anchors.set(entity, id);
+    return entity;
+  };
+
+  it("has the rift open from the start, in daylight", () => {
+    const full = sun.intensity;
+    stage.enter(stepOf("morning"), false);
+    run(1);
+    expect(sun.intensity).toBeCloseTo(full * (1 - mission.rift!.gloom), 1);
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(scene.meshes.some((mesh) => mesh.name.startsWith("wormhole") && mesh.isEnabled())).toBe(true);
+  });
+
+  it("flies the pilot's ship in, close behind it on film, and lets go of it once it has arrived", () => {
+    const { deps } = stage as unknown as { deps: { view: { staged: { behind?: number } | null } } };
+    const behind = () => deps.view.staged?.behind ?? null;
+    stage.enter(stepOf("the-pilot"), false);
+    const seen: number[] = [];
+    for (let k = 0; k < 5; k++) {
+      run(1);
+      seen.push(behind()!);
+    }
+    expect(seen).toEqual([...seen].sort((a, b) => b - a));
+    expect(seen[0]).toBeLessThan(250);
+    stage.enter(stepOf("the-order"), false);
+    fly(4.9); // the match counts down under the end of it
+    expect(behind()!).toBeLessThan(30);
+    stage.enter(stepOf("over-to-you"), false);
+    fly(9);
+    // The camera leaves its place beside the ship at the ship's own pace.
+    expect(glideBack.mock.calls).toEqual([[expect.any(Number), { x: expect.any(Number), y: 0, z: expect.any(Number) }]]);
+    expect(Math.hypot(glideBack.mock.calls[0]![1].x, glideBack.mock.calls[0]![1].z)).toBeGreaterThan(5);
+    stage.enter(stepOf("first-anchor"), false);
+    fly(0.1);
+    expect(behind()).toBeNull();
+    expect(stage.filming).toBe(false);
+  });
+
+  it("points at the anchor the pilot is sent to, shows what is left of it, and brings it down with its target", () => {
+    const entity = wake("west");
+    stage.enter(stepOf("first-anchor"), false);
+    run(0.2);
+    expect([bar().hidden, bar().textContent, goal().hidden]).toEqual([false, "First anchor", false]);
+    const { x, z } = mission.anchors![0]!.position;
+    expect(marked()).toEqual([x, expect.any(Number), z]);
+    session.sim.removeShip(entity);
+    anchors.delete(entity);
+    session.tick(1 / 30);
+    run(0.2);
+    expect(audio.play).toHaveBeenCalledWith("sounds/sfx/anchor_fall.mp3");
+    expect([bar().hidden, goal().hidden]).toEqual([true, true]);
+  });
+
+  it("points at the plant while that is what needs the pilot, and at nothing during a film", () => {
+    stage.enter(stepOf("town-attack"), false);
+    run(0.2);
+    expect(goal().hidden).toBe(false);
+    const { x, z } = mission.defend!.position;
+    expect(marked()).toEqual([x, expect.any(Number), z]);
+    stage.enter(stepOf("wider"), false);
+    run(0.2);
+    expect(goal().hidden).toBe(true);
+  });
+
+  it("fills the bar of a warship that came with less than a whole hull", () => {
+    stage.enter(stepOf("the-warship"), false);
+    const boss = session.spawnScripted({ shipId: "ship.gunship", displayName: "UNKNOWN WARSHIP", hull: 480, at: { x: 0, y: 60, z: 0, heading: 0, pitch: 0 } })!;
+    session.tick(1 / 30);
+    run(0.2, boss);
+    expect(bar().querySelector<HTMLElement>(".sa-mission-gauge-fill")!.style.transform).toBe("scaleX(1.000)");
+  });
+
+  it("goes on to the next mission from the end card only if there is one, and only after a win", () => {
+    const buttons = () => [...document.querySelectorAll("[data-mission-result] button")].map((each) => each.textContent);
+    stage.conclude("completed", { kills: 1, seconds: 40 });
+    expect(buttons()).toEqual(["Fly it again", "Main menu"]);
+    expect(document.querySelector("[data-mission-result]")!.textContent).toContain("Air plant");
   });
 });

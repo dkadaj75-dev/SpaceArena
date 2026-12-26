@@ -128,7 +128,7 @@ export class TacticalCamera {
   /** A cinematic is level in WORLD space — it is not riding the ship's roll. */
   private readonly cinematicUp = new Vector3(0, 1, 0);
   /** The way back from a shot, see {@link glideBack}. */
-  private glide: { eye: Vector3; target: Vector3; fov: number; sec: number; length: number } | null = null;
+  private glide: { eye: Vector3; target: Vector3; fov: number; sec: number; length: number; drift: Vector3 } | null = null;
   private chase: ChaseSettings = DEFAULT_CHASE_SETTINGS;
   /** Player-local multiplier over the content-authored chase radius. */
   private chaseDistanceScale = 1;
@@ -524,10 +524,13 @@ export class TacticalCamera {
     this.camera.fov = fov ?? this.cinematicFov;
   }
 
-  /** End a shot without a cut: over `sec` seconds its last picture flows into the rig's own. */
-  glideBack(sec: number): void {
+  /**
+   * End a shot without a cut: over `sec` seconds its last picture flows into the
+   * rig's own. `drift`: how fast that picture was moving, in units a second.
+   */
+  glideBack(sec: number, drift: { x: number; y: number; z: number } = Vector3.ZeroReadOnly): void {
     if (!this.cinematicActive) return;
-    const glide = { eye: this.cinematicEye.clone(), target: this.cinematicTarget.clone(), fov: this.camera.fov, sec: 0, length: sec };
+    const glide = { eye: this.cinematicEye.clone(), target: this.cinematicTarget.clone(), fov: this.camera.fov, sec: 0, length: sec, drift: new Vector3(drift.x, drift.y, drift.z) };
     this.setCinematicShot(null);
     this.glide = glide;
   }
@@ -537,6 +540,7 @@ export class TacticalCamera {
     const { glide, camera } = this;
     if (!glide) return;
     glide.sec += dt;
+    for (const point of [glide.eye, glide.target]) point.addInPlace(glide.drift.scale(dt));
     const t = Math.min(1, glide.sec / glide.length);
     if (t >= 1) {
       this.glide = null;

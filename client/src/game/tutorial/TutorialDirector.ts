@@ -62,6 +62,10 @@ export interface TutorialHost {
   stage?(step: TutorialStep, cut: boolean): void;
 }
 
+/** An anchor as a target: its core, over the ground it stands on (as `solo/Anchor` draws it), and how far round that a shot counts. */
+export const ANCHOR = { middle: 17, radius: 9 } as const;
+const ENEMY_TEAM = 1;
+
 /** Once the boss is gone the rest of its wave follows: ms until the first, and between two. */
 const SCUTTLE_DELAY_MS = 700;
 const SCUTTLE_GAP_MS = 450;
@@ -96,6 +100,11 @@ export class TutorialDirector {
   defendId: EntityId | null = null;
   /** The ship the mission turns on, while it lives. */
   bossId: EntityId | null = null;
+  /** It has been destroyed, during whichever step that was. */
+  private bossDown = false;
+  /** Which of the mission's `anchors` can be shot at, by their targets: one is only a target once a step sends the pilot there. */
+  readonly anchors = new Map<EntityId, string>();
+  private readonly fallen = new Set<string>();
   /** A mission failed because its pilot was shot down. */
   downed = false;
   /** Ships about to go the way of the boss. */
@@ -241,8 +250,14 @@ export class TutorialDirector {
             this.signals.killed.add(role);
             this.kills++;
           }
+          const anchor = this.anchors.get(ev.entityId);
+          if (anchor !== undefined) {
+            this.anchors.delete(ev.entityId);
+            this.fallen.add(anchor);
+          }
           if (ev.entityId === this.bossId) {
             this.bossId = null;
+            this.bossDown = true;
             this.doomed = [...this.actors.keys()].map((id, i) => ({ id, inMs: SCUTTLE_DELAY_MS + i * SCUTTLE_GAP_MS }));
           }
           if (ev.entityId === this.defendId) {
@@ -339,7 +354,8 @@ export class TutorialDirector {
     const step = this.steps[index];
     if (!step) return;
     this.index = index;
-    this.signals = emptySignals();
+    this.signals = { ...emptySignals(), fallen: this.fallen };
+    if (this.bossDown) this.signals.killed.add("boss");
     this.awaitingHold = false;
     this.holdRemainingMs = 0;
     // A change of stage IS the navigation instruction — content never names a
@@ -355,9 +371,19 @@ export class TutorialDirector {
   /** Do what a step does to the world. Waits for the match, on a step that opens one. */
   private act(step: TutorialStep): void {
     this.unstaged = false;
+    this.wakeAnchor(step);
     if (step.spawn) this.spawn(step.spawn);
     step.wave?.forEach((ship, i, wave) => this.spawn(ship, ship.at ?? this.riftExit(i, wave.length)));
     this.host.stage?.(step, false);
+  }
+
+  /** The anchor a step is about becomes a target, in the order of the story and not of who flies past which one first. */
+  private wakeAnchor({ condition }: TutorialStep): void {
+    if (condition.kind !== "anchor-destroyed" || !this.session) return;
+    const anchor = this.config.anchors?.find(({ id }) => id === condition.anchor);
+    if (!anchor || this.fallen.has(anchor.id)) return;
+    const { x, y = 0, z } = anchor.position;
+    this.anchors.set(this.session.spawnStructure(anchor.name, { x, y: y + ANCHOR.middle, z }, ANCHOR.radius, anchor.hull, ENEMY_TEAM), anchor.id);
   }
 
   /** Ship `i` of `n` starts inside the rift, fanned out so none is on top of another. */
@@ -415,7 +441,10 @@ export class TutorialDirector {
     const id = session.spawnScripted(request);
     if (id === null) return;
     this.actors.set(id, spawn.role);
-    if (spawn.role === "boss") this.bossId = id;
+    if (spawn.role === "boss") {
+      this.bossId = id;
+      this.bossDown = false;
+    }
     this.spawned++;
   }
 

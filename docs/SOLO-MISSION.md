@@ -1,11 +1,16 @@
-# Solo mission: Station 33
+# Solo missions
 
-The **Solo** button in the menu. Aliens come out of a rift above a helium-3 reactor on the Moon, and
-the player takes off from the launch bay to defend it, alone and on one life. It runs offline, needs no
-account, and pays no reward.
+The **Solo** page of the menu, in the order of `menu.order`. They run offline, need no account, pay no reward, and are
+flown alone and on one life. After a win the end card offers the next one.
 
-It begins with a film above the Moon: how far people have got, and what they have started to hear. Then it plays in
-two acts: a few weak raiders to learn on, then the rift widens and the gunship comes through.
+1. **Station 33** (`tutorials/solo.json`). Aliens come out of a rift above a helium-3 reactor on the Moon, and the
+   player takes off from the launch bay to defend it. It begins with a film above the Moon: how far people have got,
+   and what they have started to hear. Then two acts: a few weak raiders to learn on, then the rift widens and the
+   gunship comes through.
+2. **Coprates Deep** (`tutorials/solo-mars.json`). Nine days later, on the floor of Valles Marineris on Mars. A rift is
+   already open over a town, held there by three anchors. The player flies in, takes the anchors down one at a time,
+   turns back in between to save the town's air plant, and finds the last anchor guarded by a second gunship. The film
+   goes from the globe to the canyon to the towns going dark.
 
 ## How it fits together
 
@@ -14,27 +19,35 @@ director as flight school.
 
 | Piece | Where |
 | --- | --- |
-| Story, camera shots, waves, words | `content/tutorials/solo.json` |
-| Rules: no respawn, never ends by itself | `content/gamemodes/solo.json` |
+| Story, camera shots, waves, words | `content/tutorials/solo.json`, `solo-mars.json` |
+| Rules: no respawn, never ends by itself | `content/gamemodes/solo.json`, `solo-mars.json` |
 | The station itself | `content/arenas/station-33.json`, built by `tools/arena-kit` (`station.py`, `station_props.py`) |
+| The canyon and the town | `content/arenas/valles-marineris.json`, built by `tools/arena-kit` (`valles.py`, `valles_props.py`); its sky by `tools/moon-kit/canyon.py` |
 | The enemies' hulls, which no player can fly | `content/ships/raider.json`, `content/ships/gunship.json` |
-| How they fly and shoot | `content/bots/raider.json`, `content/bots/gunship.json` |
+| How they fly and shoot | `content/bots/raider.json`, `gunship.json`; on Mars also `raider-siege.json` (after the plant) and `gunship-guard.json` (after the pilot) |
 | Steps, waves, win and loss | `client/src/game/tutorial/TutorialDirector.ts` |
 | The ship on its landing gear, and lifting off | `client/src/game/solo/Takeoff.ts` |
+| An anchor: its blades, core and beam, and how it comes down | `client/src/game/solo/Anchor.ts` |
 | Rift, reactor field, camera, end card | `client/src/game/solo/` (loaded only when a mission starts) |
-| The Moon in the opening | `client/src/game/solo/MoonView.ts`, with pictures made by `tools/moon-kit` |
-| Rift, alarm and lift-off sounds, the opening's score | `tools/sounds/build_sounds.py`, from the CC0 layers |
+| The Moon and Mars in the openings | `client/src/game/solo/OrbitView.ts`, with pictures made by `tools/moon-kit` |
+| Rift, alarm, lift-off and anchor sounds, the openings' scores | `tools/sounds/build_sounds.py`, from the CC0 layers |
 
 ## Authoring
 
 Fields a tutorial gains, checked by `shared/src/schemas/tutorial.ts`:
 
-- `menu` gives it its own button among the game modes.
+- `menu` gives it its own button on the Solo page. `loading` is what the loading screen says, `score` which of the
+  theme's `music.screens` plays under its opening.
 - `rift` is where the hole opens. `defend` is what the player loses if its `hull` runs out.
+  `rift.open` has it there from the start, `rift.gloom` is how much of the sunlight it takes, and `defend.lostTitle` heads
+  the end card if the player fails.
+- `anchors` stand on the ground, each tied to the rift by a beam. A step that ends with `anchor-destroyed` sends the
+  player to one: it is a target from then on, with a gold marker on it and its hull in the bar at the top.
+- `goal: "defend"` on a step puts the gold marker on what is defended.
 - `pilot.spawnPoint` pins the player to one launch pad. `pilot.lostText` is what the end card says when they are shot down.
 - On a step, `shot` is a camera move from `from` to `to`. It needs a `dwell` condition, which is its length.
 - `shot.fov` and `fovTo` are the lens, in degrees from top to bottom. Around 30 is a close-up.
-- `orbit` is a shot too, but from high above the Moon: `from`, `to`, `lookAt` and `lookTo` are `lon`, `lat` and `km`
+- `orbit` is a shot too, but from high above the Moon or Mars: `from`, `to`, `lookAt` and `lookTo` are `lon`, `lat` and `km`
   above the ground. `side` picks the pictures, `up: "horizon"` keeps the skyline level, `flickerSec` cuts the lights
   on the ground for a moment, and `glint` puts a light where there should be none.
 - `speaker` is who says the line. Leave it out for the `instructor`; leave it empty for a narrator, who has no name.
@@ -43,12 +56,15 @@ Fields a tutorial gains, checked by `shared/src/schemas/tutorial.ts`:
 - `takeoff` puts the pilot's ship in the picture, on its pad in the bay. `rise` goes from standing on the deck (0) to
   hanging over the pad (1), and `gear` from legs down (0) to legs stowed (1), each as the shot begins and as it ends.
   A takeoff over several shots starts each one where the last one stopped.
-- `away` belongs on the step after the last `takeoff`, with the `launched` condition. The ship leaves by itself, and
+- `flyIn` is for a pilot who starts in the air: during a shot the ship is on its way to its spawn point, `behind` it and
+  `above` it by so much as the shot begins and as it ends. With `ride` the camera flies beside it.
+- `away` belongs on the step after the last `takeoff` or `flyIn`, with the `launched` condition. The ship leaves by itself, and
   the camera falls in behind it and hands over to the pilot without a cut.
 - `rift: "stir" | "open" | "swell" | "shut"` cues the hole, and `sound` plays a file from `content/`.
 - `arrivals` flies ships out of the rift during a shot. They are only drawn; the real ones come from `wave`.
   They pass the camera unless `to` says where they are headed, `sec` is how long they take, and `headStart`
   is how far along the first one already is when the shot begins.
+- `signal` stands a beam of light up out of the ground, from that step on.
 - `shot.ride` fixes the camera to the first arrival, for close-ups. The shot's points are then in the ship's own
   axes: `z` towards its nose, `y` up, `x` to its right.
 - `wave` spawns up to six attackers, out of the rift unless a ship has its own `at`. End it with the
@@ -65,10 +81,16 @@ lift-off in the meantime.
 Trying again after a loss starts at the station, not at the film. If the pictures do not arrive within twelve
 seconds, or the device cannot draw them, the mission starts at the station as well.
 
-The film's music is the theme's `opening` track. It is written to the cuts and to the moments in `flickerSec`, so
-a change to the lengths of those steps needs the same change in `opening()` in `tools/sounds/build_sounds.py`.
+The films' music is the theme's `opening` and `opening-mars` tracks. Each is written to the cuts and to the moments in
+`flickerSec`, so a change to the lengths of those steps needs the same change in `opening()` or `opening_mars()` in
+`tools/sounds/build_sounds.py`.
 
 The sound of the lift-off is cut to the lengths of `wheels-up` and `lift-off`, in `lift_off()` in the same file.
+
+## Haze
+
+`render.haze` in an arena gives it air: the ground, the buildings and the ships fade into `color` with distance, about
+two thirds of the way at `reach`. Nothing that glows does. `client/src/core/haze.ts` is all of it.
 
 ## Repair gates
 
@@ -88,7 +110,12 @@ Their strength is therefore theirs alone: changing it never touches multiplayer.
   how long it turns on whoever has been shooting it;
 - `defend.hull` and the size of each `wave` in the mission.
 
+On Mars there are two more: `hull` of each anchor, and `hull` of the gunship in the last wave, which comes with less
+than a whole one. The pilot's ship there has better modules than on the Moon (`pilot.fitting`).
+
 The pilot has one life: the game mode turns respawning off, and being shot down ends the mission.
 
-With the shipped numbers a rookie bot in the player's seat wins in about two minutes of flying, with 50 to 60%
-of the reactor and 25 to 65% of its hull left. A player who does nothing loses.
+With the shipped numbers a rookie bot in the player's seat wins five times out of six. On the Moon that takes it about
+two minutes of flying, with 50 to 60% of the reactor and 15 to 65% of its hull left. On Mars it takes about three, with
+10 to 50% of its hull, given the repairs a player finds at the gates. A player who does nothing loses on the Moon; on
+Mars, where the anchors have to be destroyed, they get nowhere.

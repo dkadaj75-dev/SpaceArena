@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from mesh import PROPS, Mesh, unit
+from mesh import MATERIALS, PROPS, Mesh, unit
 from rift import _hash, _seg, smooth_line
 
 HALF = 330.0            # the arena's box, and the outer picture
@@ -94,11 +94,11 @@ ROADS = [([(0, -196), (0, -120), (-8, -84), (-4, -46)], 13), ([(4, -108), (48, -
 ROADS = [(smooth_line(p), w) for p, w in ROADS]
 
 
-def road(x, z):
+def road(x, z, roads=ROADS):
     """Distance past the nearest road's edge, and across it from its middle."""
     x, z = np.atleast_1d(x), np.atleast_1d(z)
     edge, across = np.full(x.shape, 1e9), np.full(x.shape, 1e9)
-    for line, w in ROADS:
+    for line, w in roads:
         for a, b in zip(line[::3], np.append(line[3::3], line[-1:], 0)):
             lo, hi = np.minimum(a, b) - 26, np.maximum(a, b) + 26
             at = window(x, z, lo[0], hi[0], lo[1], hi[1])
@@ -270,25 +270,24 @@ def hills():
     return m
 
 
-def chunks(m):
-    """The ground in sixteen pieces, so each is drawn only when it is in view."""
-    cuts = np.array([-HALF, -NEAR, 0, NEAR, HALF])
-    cell = lambda q: np.clip(np.searchsorted(cuts, q, side="right") - 1, 0, 3)
+def chunks(m, xs=(-HALF, -NEAR, 0, NEAR, HALF), zs=(-HALF, -NEAR, 0, NEAR, HALF)):
+    """The ground in pieces, so each is drawn only when it is in view."""
+    cell = lambda q, cuts: np.clip(np.searchsorted(cuts, q, side="right") - 1, 0, len(cuts) - 2)
     out = []
-    for k in range(16):
-        ix, iz = k % 4, k // 4
-        shift = np.array([(cuts[ix] + cuts[ix + 1]) / 2, 0, (cuts[iz] + cuts[iz + 1]) / 2])
+    for k in range((len(xs) - 1) * (len(zs) - 1)):
+        iz, ix = divmod(k, len(xs) - 1)
+        shift = np.array([(xs[ix] + xs[ix + 1]) / 2, 0, (zs[iz] + zs[iz + 1]) / 2])
         piece = Mesh()
         for mat in m.parts:
             p, n, uv, t = m.arrays(mat)
             c = p[t].mean(1)
-            pick = (cell(c[:, 0]) == ix) & (cell(c[:, 2]) == iz)
+            pick = (cell(c[:, 0], xs) == ix) & (cell(c[:, 2], zs) == iz)
             if pick.any():
                 used, inv = np.unique(t[pick], return_inverse=True)
                 piece.add(mat, p[used] - shift, n[used], uv[used], inv.reshape(-1, 3))
         for p, t in m.solid:
             c = p[t].mean(1)
-            pick = (cell(c[:, 0]) == ix) & (cell(c[:, 2]) == iz)
+            pick = (cell(c[:, 0], xs) == ix) & (cell(c[:, 2], zs) == iz)
             used, inv = np.unique(t[pick], return_inverse=True)
             piece.add_solid(p[used] - shift, inv.reshape(-1, 3))
         out.append((shift, piece))
@@ -353,8 +352,8 @@ def _pocks():
     return np.stack([x, z, r], 1)[keep]
 
 
-def _relief(X, Z, pocks, pixel):
-    """How much brighter small lumps and pits make the ground, seen under the station's sun."""
+def _relief(X, Z, pocks, pixel, sun=(-0.707, 0.5, -0.5)):
+    """How much brighter small lumps and pits make the ground, seen under the site's sun."""
     y = 0.05 * noise(X, Z, 1.1, 90) + 0.1 * noise(X, Z, 2.7, 91) + 0.028 * noise(X, Z, 0.5, 92)
     for cx, cz, cr in pocks:
         at = window(X, Z, cx - 2.4 * cr, cx + 2.4 * cr, cz - 2.4 * cr, cz + 2.4 * cr)
@@ -362,7 +361,7 @@ def _relief(X, Z, pocks, pixel):
             d = np.hypot(X[at] - cx, Z[at] - cz) / cr
             y[at] += cr * np.where(d < 1, 0.2 * (d * d - 1) + 0.07, 0.07 * np.exp(-((d - 1) * 2.4) ** 2))
     gz, gx = np.gradient(y, pixel)
-    return np.clip(1 + (0.707 * gx + 0.5 * gz) / 0.5 * 0.8, 0.45, 1.6)
+    return np.clip(1 - (sun[0] * gx + sun[2] * gz) / sun[1] * 0.8, 0.45, 1.6)
 
 
 def dust(half, side=SIDE):
@@ -472,7 +471,7 @@ def enlarge(a, side):
     return a
 
 
-def save_picture(name, linear, quality):
+def save_picture(name, linear, quality, site="station"):
     import bpy
     v = np.clip(linear, 0, 1)
     v = np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
@@ -480,7 +479,7 @@ def save_picture(name, linear, quality):
     img = bpy.data.images.new(name, w, h, alpha=False)
     img.colorspace_settings.name = "Non-Color"
     img.pixels.foreach_set(np.concatenate([v, np.ones((h, w, 1))], -1).astype(np.float32).ravel())
-    folder = os.path.join(PROPS, "textures", "station")
+    folder = os.path.join(PROPS, "textures", site)
     os.makedirs(folder, exist_ok=True)
     img.file_format = "JPEG"
     img.filepath_raw = os.path.join(folder, f"{name}.jpg")
@@ -489,8 +488,8 @@ def save_picture(name, linear, quality):
     print(f"PICTURE {name}: {os.path.getsize(os.path.join(folder, name + '.jpg')) // 1024} kB", flush=True)
 
 
-def paint(objects, engine, sun_dir, samples=32, only=()):
-    """Bake and write the pictures the YARD and RIM materials wear. Only the sun's own
+def paint(objects, engine, sun_dir, samples=32, only=(), pictures=(("YARD", "yard", NEAR), ("RIM", "rim", HALF)), dust=dust, site="station"):
+    """Bake and write the pictures the ground's materials wear. Only the sun's own
     light has edges worth the full resolution; the rest is soft, and dear to compute."""
     import bpy
     s = bpy.context.scene
@@ -498,10 +497,10 @@ def paint(objects, engine, sun_dir, samples=32, only=()):
     lamps = [o for o in bpy.data.objects if o.type == "LIGHT" and o != sun]
     sky = next(n for n in s.world.node_tree.nodes if n.type == "BACKGROUND").inputs["Strength"]
     fill = sky.default_value
-    for mat, name, half in (("YARD", "yard", NEAR), ("RIM", "rim", HALF)):
+    for mat, name, where in pictures:
         if only and name not in only:
             continue
-        colour, n = dust(half)
+        colour, n = dust(where)
         for o in lamps:
             o.hide_render = True
         sky.default_value = 0.0
@@ -509,12 +508,15 @@ def paint(objects, engine, sun_dir, samples=32, only=()):
         day += enlarge(soften(bake_picture(objects[mat], SIDE // 4, samples, ["INDIRECT"]), 2), SIDE)
         sun.hide_render, sky.default_value = True, fill
         day += enlarge(soften(bake_picture(objects[mat], SIDE // 2, samples), 2), SIDE)
+        sun.hide_render, sky.default_value = False, fill
         ratio = day / np.maximum(engine(n.reshape(-1, 3), sun_dir), 1e-3).reshape(SIDE, SIDE, 3)
-        save_picture(f"{name}_albedo", colour * np.clip(ratio, 0, 2.2), 88)
+        save_picture(f"{name}_albedo", colour * np.clip(ratio, 0, 2.2), 88, site)
+        if not MATERIALS[mat]["glow"]:
+            continue
         for o in lamps:
             o.hide_render = False
-        sky.default_value = 0.0
+        sun.hide_render, sky.default_value = True, 0.0
         night = soften(bake_picture(objects[mat], SIDE // 2, samples * 3 // 2), 2)
         sun.hide_render, sky.default_value = False, fill
         small = (colour[::2, ::2] + colour[1::2, ::2] + colour[::2, 1::2] + colour[1::2, 1::2]) / 4
-        save_picture(f"{name}_glow", small * night, 88)
+        save_picture(f"{name}_glow", small * night, 88, site)

@@ -13,13 +13,14 @@ function shippedModes(): GamemodeConfig[] {
 }
 
 describe("shipped gamemode launch policy", () => {
-  it("keeps flight school and the solo mission as the only offline modes", () => {
+  it("keeps flight school and the solo missions as the only offline modes", () => {
     const modes = shippedModes();
     expect(modes.filter((mode) => mode.launch === "offline").map((mode) => mode.id).sort()).toEqual([
       "gamemode.solo",
+      "gamemode.solo-mars",
       "gamemode.tutorial",
     ]);
-    expect(modes.filter((mode) => mode.launch === "online")).toHaveLength(modes.length - 2);
+    expect(modes.filter((mode) => mode.launch === "online")).toHaveLength(modes.length - 3);
   });
 
   it("gives every online mode a ten-second usable bot backfill policy", () => {

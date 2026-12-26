@@ -1,5 +1,7 @@
 """What stands on the ground at Station 33. Each function returns a Mesh in the arena's own
 coordinates, except the few that are placed more than once (`gate`, `harvester`)."""
+from functools import lru_cache
+
 import numpy as np
 
 import props
@@ -165,8 +167,8 @@ def yard():
 
 
 # ---- habitat ------------------------------------------------------------------------
-def habitat():
-    """Three pressure domes with dust banked against them, and the tunnels between."""
+def domes():
+    """Pressure domes with dust banked against them, and the tunnels from the first to the others."""
     m = Mesh()
     for cx, cz, r in st.DOMES:
         y = 0.6
@@ -216,6 +218,11 @@ def habitat():
         for f in (0.12, 0.5, 0.88):
             p = a + (b - a) * f
             m.tube(p - w * 0.35, p + w * 0.35, 2.65, n=14, row="steel", caps=("dark", "dark"))
+    return m
+
+
+def habitat():
+    m = domes()
     # Life support: tanks, scrubbers, and the radiators that keep it all alive.
     for k, (x, z) in enumerate(((-140, -12), (-146, -9), (-143, -18))):
         y = ground(x, z)
@@ -626,6 +633,7 @@ GATES = [(-62.0, 17.0, -62.0, 0.75), (66.0, 17.0, -44.0, -0.6), (10.0, 17.0, 96.
 
 
 # ---- rocks ------------------------------------------------------------------------------
+@lru_cache
 def _ball(level):
     t = (1 + 5 ** 0.5) / 2
     v = [unit(p) for p in [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]]
@@ -646,13 +654,40 @@ def _ball(level):
     return np.array(v), np.array(f)
 
 
-def rocks():
-    """Boulders shed by the wall and thrown out by craters."""
+def boulder(m, rng, x, z, size, mat="ROCK"):
     from mesh import orient
     from rift import _value
+    v, f = _ball(2 if size > 2.6 else 1 if size > 0.9 else 0)
+    off = rng.uniform(0, 90, 3)
+    squash = rng.uniform(0.72, 1.2, 3) * [1, 0.78, 1]
+    a = rng.uniform(0, TAU)
+    c, s = np.cos(a), np.sin(a)
+
+    def shape(v):
+        q = v * (1 + 0.42 * _value(*(v * 1.3 + off).T, 3) + 0.2 * _value(*(v * 3.1 + off).T, 4))[:, None] * squash
+        return q @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) * size + vec(x, ground(x, z) + size * 0.22, z)
+    p = shape(v)
+    tri = p[f]
+    n = unit(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]))
+    out = np.sign((n * (tri.mean(1) - p.mean(0))).sum(1))[:, None]
+    n = n * out
+    q, nn = tri.reshape(-1, 3), np.repeat(n, 3, 0)
+    idx = np.arange(len(q)).reshape(-1, 3)
+    if size > 0.9:                             # worn smooth
+        soft = np.zeros_like(p)
+        np.add.at(soft, f.ravel(), nn)
+        q, nn, idx = p, unit(soft), f
+    uv = np.stack([q[:, 0] * 0.8 + q[:, 1] * 0.6, q[:, 2] * 0.8 - q[:, 1] * 0.6], 1) / 9
+    m.add(mat, q, nn, uv, orient(q, nn, idx))
+    if size > 1.7:
+        v, f = _ball(1)                        # the same rock, felt more coarsely than it is seen
+        m.add_solid(shape(v), f)
+
+
+def rocks():
+    """Boulders shed by the wall and thrown out by craters."""
     m = Mesh()
     rng = np.random.default_rng(12)
-    balls = [_ball(0), _ball(1), _ball(2)]
     spots = []
     while len(spots) < 420:
         x, z = rng.uniform(-262, 262, 2)
@@ -667,32 +702,8 @@ def rocks():
         if any(np.hypot(x - gx, z - gz) < 17 for gx, _, gz, _ in GATES):
             continue
         spots.append((x, z, size))
-    for x, z, size in spots:
-        v, f = balls[2 if size > 2.6 else 1 if size > 0.9 else 0]
-        off = rng.uniform(0, 90, 3)
-        squash = rng.uniform(0.72, 1.2, 3) * [1, 0.78, 1]
-        a = rng.uniform(0, TAU)
-        c, s = np.cos(a), np.sin(a)
-
-        def shape(v):
-            q = v * (1 + 0.42 * _value(*(v * 1.3 + off).T, 3) + 0.2 * _value(*(v * 3.1 + off).T, 4))[:, None] * squash
-            return q @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) * size + vec(x, ground(x, z) + size * 0.22, z)
-        p = shape(v)
-        tri = p[f]
-        n = unit(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]))
-        out = np.sign((n * (tri.mean(1) - p.mean(0))).sum(1))[:, None]
-        n = n * out
-        q, nn = tri.reshape(-1, 3), np.repeat(n, 3, 0)
-        idx = np.arange(len(q)).reshape(-1, 3)
-        if size > 0.9:                             # worn smooth
-            soft = np.zeros_like(p)
-            np.add.at(soft, f.ravel(), nn)
-            q, nn, idx = p, unit(soft), f
-        uv = np.stack([q[:, 0] * 0.8 + q[:, 1] * 0.6, q[:, 2] * 0.8 - q[:, 1] * 0.6], 1) / 9
-        m.add("ROCK", q, nn, uv, orient(q, nn, idx))
-        if size > 1.7:
-            v, f = balls[1]                        # the same rock, felt more coarsely than it is seen
-            m.add_solid(shape(v), f)
+    for spot in spots:
+        boulder(m, rng, *spot)
     return m
 
 
