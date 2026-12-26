@@ -29,9 +29,9 @@ describe("theme music schema", () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw parsed.error;
     expect(parsed.data.audio?.music?.screens).toMatchObject({
-      boot: "main-menu", menu: "main-menu", hangar: "main-menu", shop: "main-menu", opening: "opening", "opening-mars": "opening-mars", match: "arenas",
+      boot: "main-menu", menu: "main-menu", hangar: "main-menu", shop: "main-menu", opening: "opening", "opening-mars": "opening-mars", "opening-europa": "opening-europa", match: "arenas",
     });
-    expect(Object.keys(parsed.data.audio?.music?.tracks ?? {})).toEqual(["main-menu", "arenas", "opening", "opening-mars"]);
+    expect(Object.keys(parsed.data.audio?.music?.tracks ?? {})).toEqual(["main-menu", "arenas", "opening", "opening-mars", "opening-europa"]);
     expect(parsed.data.audio?.music?.tracks?.["opening"]?.loop).toBe(false);
     expect(parsed.data.audio?.music?.tracks?.["opening-mars"]?.loop).toBe(false);
   });

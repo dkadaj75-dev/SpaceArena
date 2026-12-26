@@ -30,6 +30,8 @@ export interface StepSignals {
   noneLeft: boolean;
   /** Anchors destroyed since the run began: what is down stays down. */
   fallen: ReadonlySet<string>;
+  /** The player's ship has been where the step sends it. */
+  reached: boolean;
   /** The player's ship is flying: out of its bay, with the match running. */
   launched: boolean;
   /** Screens the player has opened. */
@@ -68,6 +70,7 @@ export function emptySignals(): MutableStepSignals {
     killed: new Set(),
     noneLeft: false,
     fallen: new Set(),
+    reached: false,
     launched: false,
     visited: new Set(),
     loadoutChanged: false,
@@ -106,6 +109,10 @@ export function conditionMet(condition: TutorialCondition, s: StepSignals): bool
       return s.noneLeft;
     case "anchor-destroyed":
       return s.fallen.has(condition.anchor);
+    case "anchors-destroyed":
+      return condition.anchors.filter((anchor) => s.fallen.has(anchor)).length >= (condition.count ?? condition.anchors.length);
+    case "reach":
+      return s.reached;
     case "launched":
       return s.launched;
     case "screen-visited":

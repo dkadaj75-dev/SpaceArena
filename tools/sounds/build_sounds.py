@@ -569,6 +569,49 @@ def anchor_fall():
     return out, -14
 
 
+def ring_strike():
+    """The ring's light finds the ship: a crack of heat, and the hull ringing with it."""
+    snap = decay(band(noise(0.5), 1200, 9000), 0.04, 0.001)
+    burn = swell(band(noise(1.3), 500, 3800) * (1 + 0.6 * np.sin(2 * np.pi * 63 * t(1.3))), 0.03, 1.1)
+    hull = decay(load("gong_02", 0.62, 1.6), 0.5, 0.003)
+    return space(drive(mix((snap, 0.8), (burn, 0.55), (hull, 0.7), (decay(tone(1.1, 180, 42, 5), 0.3, 0.002), 0.9), (decay(tone(0.9, 3100, 700, 4), 0.16, 0.002), 0.18)), 1.6), 0.35, 1.6, 2400), -14.5
+
+
+def ice_crack():
+    """A mile of ice lets go: the shot of it, the note running away through the sheet, and what comes down."""
+    # In thick ice the high end of a crack arrives first: it falls through the scale like a struck wire.
+    s = t(0.9)
+    wire = np.sin(2 * np.pi * np.cumsum(5200 * np.exp(-s * 9) + 130) / SR) * np.exp(-s * 6)
+    shot = mix((decay(band(noise(0.6), 500, 8000), 0.045, 0.001), 1.0), (load("boom_4", 0.7, 3.0), 0.9), (load("glass_breaking_04", 0.38, 2.6), 0.55), (decay(tone(2.6, 82, 24, 5), 0.7, 0.003), 1.1))
+    out = space(drive(mix((shot, 1.0), (wire, 0.30, 0.02), (wire[::1] * 0.6, 0.18, 0.21), (swell(band(load("rock_breaking_01", 0.45, 3.2), 70, 2600), 0.1, 2.6), 0.6, 0.12)), 1.3), 0.5, 2.6, 2600)
+    falling = scatter(ROCK_DEBRIS, 14, 1.8, 0.8, 90, 5200) * 0.45
+    i = int(0.3 * SR)
+    n = min(falling.shape[1], out.shape[1] - i)
+    out[:, i:i + n] += falling[:, :n]
+    return out, -14
+
+
+def voice(points, sec, bright=1500.0):
+    """Something very large, singing: a note that slides through `points`, (seconds, hertz)."""
+    s = t(sec)
+    f = np.exp(np.interp(s, [p[0] for p in points], np.log([p[1] for p in points])))
+    k_ = int(0.18 * SR)
+    f = np.convolve(np.pad(f, k_, mode="edge"), np.hanning(2 * k_ + 1) / np.hanning(2 * k_ + 1).sum(), "valid") * (1 + 0.012 * np.sin(2 * np.pi * 4.3 * s) * np.clip(s - 0.5, 0, 1))
+    turn = 2 * np.pi * np.cumsum(f) / SR
+    body = sum(np.sin(k * turn + 0.4 * np.sin(turn * 0.5)) / k ** 1.25 / (1 + (k * f / bright) ** 2) for k in range(1, 9))
+    breath = band(noise(sec), 200, 900) * 0.35
+    return swell(body + breath * (0.5 + 0.5 * np.sin(turn * 0.25)), min(0.6, sec / 4), sec * 0.45)
+
+
+def ice_deep():
+    """What lives under the ice goes by beneath it, and says one thing."""
+    low = swell(tone(9.5, 37) + 0.6 * tone(9.5, 37.3) + 0.35 * tone(9.5, 55.4), 2.6, 4.0)
+    call = voice([(0, 92), (0.9, 138), (2.2, 124), (3.4, 185), (4.6, 82)], 4.8)
+    reply = voice([(0, 185), (0.8, 247), (2.4, 139), (3.4, 123)], 3.6, 1100)
+    groan = swell(freeze(["gong_02", "spring_05"], 8.5, 0.2, 40, 700), 2.0, 4.0) * 0.12
+    return space(mix((low, 0.9), (groan, 0.8, 0.3), (call, 0.8, 1.6), (reply, 0.38, 5.4)), 1.1, 5.0, 1400), -14
+
+
 def base_alarm():
     """The base's own horn, heard across the yard: a struck gong held like a note, three blasts."""
     blast_ = freeze(["gong_01"], 1.1, 0.9, 180, 1500)
@@ -595,6 +638,15 @@ def lift_off():
         (servo(4.3, 210), 0.05, 0.5), (servo(4.6, 187), 0.045, 1.2), (servo(5.2, 236), 0.045, 1.9),
         (home("impactMetal_003", 0.62), 0.5, 4.8), (home("impactMetal_004", 0.58), 0.45, 5.8), (home("impactMetal_003", 0.5), 0.6, 7.1),
     ), 0.4, 1.6, 1500), -17.5
+
+
+def ice_run_loop():
+    """The ice breaking up behind a ship that is running from it."""
+    n = 6.0
+    roar = periodic_noise(n, 30, 240) * (1 + 0.35 * loop_tone(n, 0.5) + 0.25 * loop_tone(n, 1.17, 0.3))
+    grind = periodic_noise(n, 300, 1500) * np.clip(0.4 + 0.6 * loop_tone(n, 2.83) * loop_tone(n, 1.33, 0.2), 0, 1)
+    cracks = grains("glass_breaking_04", n, 26, 240, 5200)
+    return roar * 0.95 + grind * 0.22 + cracks * 0.30 + (loop_tone(n, 41) + 0.6 * loop_tone(n, 41.5, 0.3)) * 0.6, -17
 
 
 def rift_loop():
@@ -758,14 +810,63 @@ def opening_mars():
     return film.printed(38.0), -15.5
 
 
-SCORES = {opening: SOUNDS / "Opening.mp3", opening_mars: SOUNDS / "OpeningMars.mp3"}
+def glass(freq, sec=7.0):
+    """A finger on the rim of a glass."""
+    s = t(sec)
+    x = sum(np.sin(2 * np.pi * freq * k * (1 + 0.0007 * np.sin(2 * np.pi * (3.1 + k) * s)) * s + k) * g for k, g in ((1, 1.0), (2, 0.16), (3.01, 0.07), (5.4, 0.02)))
+    return swell(x, 1.3, sec * 0.6)
+
+
+def opening_europa():
+    """The third film, 37 s: the white moon before its planet, the voice under the ice, and the hour it stopped."""
+    film = Film(40.0)
+    put, deep = film.put, film.deep
+
+    # Cold, wide and very still: two low notes that beat against each other, and glass over them.
+    pedal = tone(27.5, note(26)) + 0.5 * tone(27.5, note(26) * 1.0025) + 0.35 * tone(27.5, note(38)) + 0.14 * tone(27.5, note(45) * 1.001)
+    put(swell(pedal * (1 + 0.18 * np.sin(2 * np.pi * 0.07 * t(27.5))), 3.0, 1.2), 0, 0.15, 0.2)
+    put(swell(band(noise(27.0), 2600, 7000) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.11 * t(27.0))), 4.0, 2.0), 0, 0.010, 0.9, 0.5)
+
+    # The moon, and Jupiter behind it.
+    deep(0.6, 0.5)
+    for n, at, sec, gain, pan in ((38, 0.8, 12.6, 0.12, 0.0), (45, 1.4, 12.0, 0.09, -0.4), (52, 2.8, 10.6, 0.07, 0.4), (57, 5.0, 8.4, 0.055, -0.2), (66, 7.2, 6.4, 0.04, 0.2)):
+        put(np.stack([swell(c, 2.6, 2.4) for c in strings(sec, note(n), 1300, pan)]), at, gain, 0.9)
+    for n, at, pan in ((81, 1.2, -0.5), (88, 3.0, 0.5), (86, 5.4, -0.2), (93, 7.6, 0.3), (85, 10.2, 0.0)):
+        put(glass(note(n)), at, 0.045, 1.4, pan)
+    for n, at in ((69, 2.0), (74, 7.0), (73, 9.2)):
+        put(felt(note(n)), at, 0.17, 1.0, 0.1)
+
+    # Down to the ice, and the voice in it: three times, each further away, always the same hour.
+    deep(14.1, 0.5)
+    for i, chord in enumerate(((38, 50, 57, 62, 69), (34, 50, 58, 62, 65), (36, 48, 55, 64, 67))):
+        at = 14.2 + 4.2 * i
+        for j, n in enumerate(chord):
+            put(np.stack([swell(c, 1.5, 1.9) for c in strings(5.8 if i < 2 else 4.6, note(n), 1000, (j - 2) / 4)]), at, (0.13, 0.10, 0.08, 0.065, 0.045)[j], 0.8)
+    for at, gain, pitch, pan in ((19.4, 0.20, 1.0, -0.2), (22.4, 0.13, 0.89, 0.3), (25.0, 0.07, 0.84, 0.0)):
+        put(voice([(0, 98 * pitch), (0.7, 147 * pitch), (1.6, 131 * pitch), (2.6, 196 * pitch), (3.4, 98 * pitch)], 3.4, 1300), at, gain, 1.8, pan)
+    for n, at, pan in ((74, 16.6, -0.3), (77, 20.8, 0.3), (76, 24.4, 0.0)):
+        put(glass(note(n), 5.0), at, 0.04, 1.4, pan)
+
+    # It stops. Nearly nothing, one glass. Then the lights go, one after another, and what did it is in the sky.
+    put(glass(note(86), 5.5), 27.3, 0.05, 1.6, 0.0)
+    put(felt(note(50)), 28.2, 0.20, 1.1)
+    for n, at, gain, pan in ((26, 31.4, 0.17, 0.0), (39, 31.6, 0.11, -0.3), (45, 32.6, 0.09, 0.4), (51, 33.3, 0.08, -0.1), (75, 33.8, 0.022, 0.3)):
+        put(np.stack([swell(c, 0.9, 0.3) for c in strings(37.2 - at, note(n), 950, pan)]), at, gain, 0.7)
+    for at, gain in ((31.6, 0.45), (32.6, 0.5), (33.3, 0.62)):
+        deep(at, gain)
+        put(decay(band(noise(0.5), 900, 6000), 0.05, 0.002), at, 0.05, 1.4)
+    film.rise(30.2, 0.36)
+    return film.printed(37.0), -15.5
+
+
+SCORES = {opening: SOUNDS / "Opening.mp3", opening_mars: SOUNDS / "OpeningMars.mp3", opening_europa: SOUNDS / "OpeningEuropa.mp3"}
 
 ONE_SHOTS = [laser_fire, kinetic_fire, missile_fire, hit_thud, shield_hit, shield_up, shield_down, tether_fire,
              repair_pulse, boost_engage, boost_disengage, explosion_light, explosion_ship, explosion_heavy,
              explosion_rock, launch_thrust, lock_acquired, lock_lost, fire_blocked, kill_confirm, boundary_warn,
              countdown_tick, countdown_go, hangar_countdown_tick, hangar_countdown_go,
-             rift_stir, rift_open, rift_pass, rift_shut, anchor_fall, base_alarm, lift_off]
-LOOPS = [engine_hum, engine_thrust, beam_fire, rift_loop]
+             rift_stir, rift_open, rift_pass, rift_shut, anchor_fall, ring_strike, ice_crack, ice_deep, base_alarm, lift_off]
+LOOPS = [engine_hum, engine_thrust, beam_fire, rift_loop, ice_run_loop]
 # Takes per sound (each function gets the take index). Keep in step with `takes` in samples.ts.
 TAKES = {laser_fire: 4, kinetic_fire: 4, missile_fire: 2, hit_thud: 3, shield_hit: 3,
          explosion_light: 3, explosion_ship: 3, explosion_heavy: 2, explosion_rock: 2}

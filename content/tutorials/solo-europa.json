@@ -1,0 +1,1243 @@
+{
+  "id": "tutorial.solo-europa",
+  "type": "tutorial",
+  "version": 1,
+  "name": "Conamara",
+  "gamemode": "gamemode.solo-europa",
+  "arena": "arena.conamara",
+  "instructor": "Conamara Gate",
+  "completeToast": "The ring is gone, the ice is holding, and we know where they are going.",
+  "loading": "On the way to Europa",
+  "score": "opening-europa",
+  "menu": {
+    "label": "Europa",
+    "blurb": "Conamara",
+    "order": 3
+  },
+  "pilot": {
+    "ship": "ship.interceptor",
+    "fitting": [
+      "module.laser-mk2",
+      "module.missile-mk2",
+      "module.engine-earth-eng2",
+      "module.generator-earth-eng2",
+      "module.alloy-earth-p2",
+      "module.countermeasure-flare",
+      "module.sensors-common-mk1"
+    ],
+    "spawnPoint": "sp-blue-1",
+    "lostText": "There was nobody else to ask. The ring is still cutting."
+  },
+  "rift": {
+    "position": {
+      "x": 262,
+      "y": 138,
+      "z": 8
+    },
+    "radius": 20,
+    "open": true,
+    "gloom": 0.12
+  },
+  "ring": {
+    "position": {
+      "x": 262,
+      "y": 42,
+      "z": 8
+    },
+    "radius": 58,
+    "cutsAt": {
+      "x": 262,
+      "y": -55,
+      "z": 8
+    }
+  },
+  "vents": [
+    {
+      "position": {
+        "x": 262,
+        "y": -56,
+        "z": 8
+      },
+      "height": 120,
+      "width": 34
+    },
+    {
+      "position": {
+        "x": 282,
+        "y": -54,
+        "z": 20
+      },
+      "height": 70,
+      "width": 22
+    },
+    {
+      "position": {
+        "x": 244,
+        "y": -54,
+        "z": -6
+      },
+      "height": 80,
+      "width": 24
+    }
+  ],
+  "clock": {
+    "name": "Ice over the city",
+    "unit": "m",
+    "from": 1000,
+    "perSec": 3.2,
+    "lostTitle": "City lost",
+    "lostText": "The ring cut through the ice, and the ocean came up. Conamara is gone."
+  },
+  "gaze": {
+    "above": 15,
+    "graceSec": 4,
+    "damage": 22,
+    "everySec": 1.6,
+    "warning": "The ring sees you. Get below the ice!"
+  },
+  "anchors": [
+    {
+      "id": "north",
+      "name": "Northern eye",
+      "position": {
+        "x": 262.0,
+        "y": 42,
+        "z": 66.0
+      },
+      "hull": 230,
+      "form": "eye"
+    },
+    {
+      "id": "west",
+      "name": "Western eye",
+      "position": {
+        "x": 211.77,
+        "y": 42,
+        "z": -21.0
+      },
+      "hull": 230,
+      "form": "eye"
+    },
+    {
+      "id": "east",
+      "name": "Eastern eye",
+      "position": {
+        "x": 312.23,
+        "y": 42,
+        "z": -21.0
+      },
+      "hull": 230,
+      "form": "eye"
+    },
+    {
+      "id": "heart",
+      "name": "Heart of the ring",
+      "position": {
+        "x": 262,
+        "y": 42,
+        "z": 8
+      },
+      "hull": 420,
+      "form": "heart"
+    }
+  ],
+  "steps": [
+    {
+      "id": "the-signal",
+      "stage": "flight",
+      "speaker": "",
+      "title": "Europa · Two weeks after Mars",
+      "text": "Two weeks ago, something old woke up on Mars. It sent one signal, and the signal came here.",
+      "more": [
+        {
+          "atSec": 7,
+          "text": "Europa is a moon of Jupiter. Under its ice is an ocean with twice as much water as all the seas on Earth."
+        }
+      ],
+      "cards": [
+        {
+          "atSec": 7.4,
+          "title": "Europa",
+          "lines": [
+            "Ice: about 20 km thick",
+            "Ocean: about 100 km deep"
+          ]
+        }
+      ],
+      "orbit": {
+        "side": "europa",
+        "from": {
+          "lon": 189,
+          "lat": 3,
+          "km": 7700
+        },
+        "to": {
+          "lon": 197,
+          "lat": 2,
+          "km": 6800
+        },
+        "lookAt": {
+          "lon": 267,
+          "lat": 4,
+          "km": -600
+        },
+        "lookTo": {
+          "lon": 282,
+          "lat": 4,
+          "km": -240
+        },
+        "fov": 36
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 14
+      }
+    },
+    {
+      "id": "under-the-ice",
+      "stage": "flight",
+      "speaker": "",
+      "title": "",
+      "text": "People live down there, under the ice. The only way in is one shaft, straight down.",
+      "more": [
+        {
+          "atSec": 6,
+          "text": "This spring, they began to hear something in the deep. It called to them, every day, at the same hour."
+        }
+      ],
+      "cards": [
+        {
+          "atSec": 1.6,
+          "title": "Conamara",
+          "lines": [
+            "A city under the ice",
+            "90,000 people"
+          ]
+        }
+      ],
+      "orbit": {
+        "side": "conamara",
+        "from": {
+          "lon": 113,
+          "lat": 5.5,
+          "km": 235
+        },
+        "to": {
+          "lon": 108.5,
+          "lat": 7,
+          "km": 175
+        },
+        "lookAt": {
+          "lon": 88,
+          "lat": 7,
+          "km": 0
+        },
+        "lookTo": {
+          "lon": 85,
+          "lat": 8,
+          "km": 0
+        },
+        "up": "horizon",
+        "fov": 42
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 13
+      }
+    },
+    {
+      "id": "it-stopped",
+      "stage": "flight",
+      "speaker": "",
+      "title": "",
+      "text": "The night the signal came from Mars, the calling stopped.",
+      "more": [
+        {
+          "atSec": 5,
+          "text": "Three days ago, a rift opened over the ice."
+        }
+      ],
+      "orbit": {
+        "side": "conamara",
+        "from": {
+          "lon": 99.5,
+          "lat": 8.0,
+          "km": 140
+        },
+        "to": {
+          "lon": 98,
+          "lat": 8.4,
+          "km": 115
+        },
+        "lookAt": {
+          "lon": 91.3,
+          "lat": 9.9,
+          "km": 0
+        },
+        "lookTo": {
+          "lon": 90.4,
+          "lat": 10.1,
+          "km": 0
+        },
+        "up": "horizon",
+        "fov": 44,
+        "exposure": 1.2,
+        "flickerSec": [
+          4.6,
+          5.6,
+          6.3
+        ]
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 10
+      }
+    },
+    {
+      "id": "the-gate",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:20",
+      "text": "This is Conamara Gate, the top of the shaft. Everyone in the city below came in through here. There is no other way out.",
+      "shot": {
+        "from": {
+          "x": -176,
+          "y": 15,
+          "z": 24
+        },
+        "to": {
+          "x": -186,
+          "y": 16,
+          "z": 20
+        },
+        "lookAt": {
+          "x": -338,
+          "y": 26,
+          "z": 4
+        },
+        "lookTo": {
+          "x": -338,
+          "y": 33,
+          "z": 4
+        },
+        "fov": 27
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 7.5
+      }
+    },
+    {
+      "id": "the-ring",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:20",
+      "text": "They have hung a ring over the ice. It takes light from their rift, and it cuts with it.",
+      "shot": {
+        "from": {
+          "x": 92,
+          "y": 36,
+          "z": 66
+        },
+        "to": {
+          "x": 108,
+          "y": 28,
+          "z": 60
+        },
+        "lookAt": {
+          "x": 262,
+          "y": 128,
+          "z": 8
+        },
+        "lookTo": {
+          "x": 262,
+          "y": 38,
+          "z": 8
+        },
+        "fov": 46,
+        "fovTo": 42
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 7
+      }
+    },
+    {
+      "id": "the-pit",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:20",
+      "text": "The ice over the city is 20 kilometres thick. The ring has already cut through 19. When it gets through, the ice breaks, and the city with it.",
+      "shot": {
+        "from": {
+          "x": 186,
+          "y": 66,
+          "z": -88
+        },
+        "to": {
+          "x": 198,
+          "y": 58,
+          "z": -78
+        },
+        "lookAt": {
+          "x": 262,
+          "y": -20,
+          "z": 8
+        },
+        "lookTo": {
+          "x": 262,
+          "y": -46,
+          "z": 8
+        },
+        "fov": 56,
+        "fovTo": 50
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 8.5
+      }
+    },
+    {
+      "id": "the-crack",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:26",
+      "text": "The ring sees everything that flies above the ice, and burns it. But there is a crack in the ice, and it goes all the way there.",
+      "sound": "sounds/sfx/base_alarm.mp3",
+      "takeoff": {
+        "rise": [
+          0,
+          0
+        ],
+        "gear": [
+          0,
+          0
+        ]
+      },
+      "shot": {
+        "from": {
+          "x": -257.5,
+          "y": 7.0,
+          "z": -33.4
+        },
+        "to": {
+          "x": -258.6,
+          "y": 6.9,
+          "z": -35.2
+        },
+        "lookAt": {
+          "x": -268,
+          "y": 7.9,
+          "z": -36
+        },
+        "lookTo": {
+          "x": -268,
+          "y": 7.8,
+          "z": -36
+        },
+        "fov": 32,
+        "fovTo": 29
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 8
+      }
+    },
+    {
+      "id": "wheels-up",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:26",
+      "text": "You have beaten them twice, pilot. We have nobody else to ask.",
+      "sound": "sounds/sfx/lift_off.mp3",
+      "takeoff": {
+        "rise": [
+          0,
+          0.45
+        ],
+        "gear": [
+          0,
+          0.6
+        ]
+      },
+      "shot": {
+        "from": {
+          "x": -263.43,
+          "y": 6.15,
+          "z": -36.95
+        },
+        "to": {
+          "x": -263.61,
+          "y": 6.4,
+          "z": -37.42
+        },
+        "lookAt": {
+          "x": -267.83,
+          "y": 6.5,
+          "z": -35.9
+        },
+        "lookTo": {
+          "x": -268.0,
+          "y": 9.4,
+          "z": -36.0
+        },
+        "fov": 40,
+        "fovTo": 44
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5
+      }
+    },
+    {
+      "id": "lift-off",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:26",
+      "text": "Fly low, stay in the crack, and put out its eyes.",
+      "takeoff": {
+        "rise": [
+          0.45,
+          1
+        ],
+        "gear": [
+          0.6,
+          1
+        ]
+      },
+      "shot": {
+        "from": {
+          "x": -274.84,
+          "y": 8.4,
+          "z": -34.8
+        },
+        "to": {
+          "x": -275.56,
+          "y": 13.6,
+          "z": -37.82
+        },
+        "lookAt": {
+          "x": -267.49,
+          "y": 9.2,
+          "z": -35.69
+        },
+        "lookTo": {
+          "x": -264.59,
+          "y": 12.7,
+          "z": -33.91
+        },
+        "fov": 48,
+        "fovTo": 54
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 4.5
+      }
+    },
+    {
+      "id": "launch",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:26",
+      "text": "Good luck.",
+      "away": true,
+      "condition": {
+        "kind": "launched"
+      }
+    },
+    {
+      "id": "into-the-crack",
+      "stage": "flight",
+      "title": "INTO THE CRACK",
+      "text": "Follow the gold marker down into the crack. Do not fly high: above the ice, the ring can see you.",
+      "hint": "If it sees you, you have a few seconds to get back down.",
+      "watched": true,
+      "condition": {
+        "kind": "reach",
+        "at": {
+          "x": -128,
+          "y": -26,
+          "z": 41
+        },
+        "radius": 24
+      }
+    },
+    {
+      "id": "stay-low",
+      "stage": "flight",
+      "title": "STAY BELOW THE EDGE",
+      "text": "Good. Now follow the amber lights. Stay below the edge of the ice, all the way.",
+      "watched": true,
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 1",
+          "at": {
+            "x": 36,
+            "y": -18,
+            "z": -62
+          }
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 2",
+          "at": {
+            "x": 8,
+            "y": -14,
+            "z": -78
+          }
+        }
+      ],
+      "condition": {
+        "kind": "reach",
+        "at": {
+          "x": -26,
+          "y": -24,
+          "z": 8
+        },
+        "radius": 26
+      }
+    },
+    {
+      "id": "company",
+      "stage": "flight",
+      "title": "TWO OF THEM",
+      "text": "Raiders, where the crack gets wide. They are guarding the way. Shoot them down.",
+      "watched": true,
+      "condition": {
+        "kind": "wave-cleared"
+      },
+      "holdMs": 1400
+    },
+    {
+      "id": "go-on",
+      "stage": "flight",
+      "title": "ON TO THE PIT",
+      "text": "The way is clear. Fly through the lit ring if your ship is damaged, then go on to the pit.",
+      "hint": "After each repair, a ring needs a short rest.",
+      "watched": true,
+      "condition": {
+        "kind": "reach",
+        "at": {
+          "x": 186,
+          "y": -26,
+          "z": -26
+        },
+        "radius": 28
+      }
+    },
+    {
+      "id": "there-it-is",
+      "stage": "flight",
+      "title": "The pit · 14:41",
+      "text": "There it is. You are too close now for it to burn you.",
+      "more": [
+        {
+          "atSec": 4.4,
+          "text": "But its heart is shut. The three eyes keep it closed. Put them out, all three."
+        }
+      ],
+      "shot": {
+        "from": {
+          "x": 196,
+          "y": -24,
+          "z": -20
+        },
+        "to": {
+          "x": 206,
+          "y": -14,
+          "z": -14
+        },
+        "lookAt": {
+          "x": 262,
+          "y": 30,
+          "z": 8
+        },
+        "lookTo": {
+          "x": 262,
+          "y": 40,
+          "z": 8
+        },
+        "fov": 66,
+        "fovTo": 60
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 9
+      }
+    },
+    {
+      "id": "first-eye",
+      "stage": "flight",
+      "title": "THREE EYES",
+      "text": "Shoot out the eyes on the ring. Start with any of them. More raiders are coming through the rift.",
+      "hint": "The eyes do not move: lock one, then fire everything you have.",
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 3"
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 4"
+        }
+      ],
+      "condition": {
+        "kind": "anchors-destroyed",
+        "anchors": [
+          "north",
+          "west",
+          "east"
+        ],
+        "count": 1
+      },
+      "holdMs": 1200
+    },
+    {
+      "id": "more-eyes",
+      "stage": "flight",
+      "title": "ONE EYE OUT",
+      "text": "One eye out. With each one, the ring cuts more slowly. Two to go.",
+      "wave": [
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 5"
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 6"
+        }
+      ],
+      "condition": {
+        "kind": "anchors-destroyed",
+        "anchors": [
+          "north",
+          "west",
+          "east"
+        ]
+      },
+      "holdMs": 2200
+    },
+    {
+      "id": "it-opens",
+      "stage": "flight",
+      "title": "The pit · 14:41",
+      "text": "It is blind. And look: its heart is opening.",
+      "more": [
+        {
+          "atSec": 4.6,
+          "text": "They have seen it too. A warship is coming through."
+        }
+      ],
+      "ring": "open",
+      "arrivals": {
+        "ship": "ship.gunship",
+        "count": 1,
+        "to": {
+          "x": 214,
+          "y": 64,
+          "z": -40
+        },
+        "sec": 8,
+        "headStart": -3.4
+      },
+      "shot": {
+        "from": {
+          "x": 294,
+          "y": 72,
+          "z": 36
+        },
+        "to": {
+          "x": 300,
+          "y": 66,
+          "z": 42
+        },
+        "lookAt": {
+          "x": 262,
+          "y": 42,
+          "z": 8
+        },
+        "lookTo": {
+          "x": 246,
+          "y": 106,
+          "z": -8
+        },
+        "fov": 38,
+        "fovTo": 64
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 10.5
+      }
+    },
+    {
+      "id": "the-heart",
+      "stage": "flight",
+      "title": "THE HEART",
+      "text": "The heart is open. Never mind the warship. Fire everything you have into the heart.",
+      "hint": "The warship's beams fire from the front. Keep moving, and do not stay in front of it.",
+      "wave": [
+        {
+          "role": "boss",
+          "ship": "ship.gunship",
+          "profile": "bot.gunship-guard",
+          "fitting": [
+            "module.beamlaser-mk1",
+            null,
+            "module.missile-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN WARSHIP",
+          "hull": 480,
+          "at": {
+            "x": 214,
+            "y": 64,
+            "z": -40
+          }
+        },
+        {
+          "role": "raider",
+          "ship": "ship.raider",
+          "profile": "bot.raider",
+          "fitting": [
+            "module.laser-mk1",
+            null,
+            "module.engine-earth-eng1",
+            "module.generator-earth-eng1",
+            "module.alloy-earth-p1",
+            "module.countermeasure-flare",
+            "module.sensors-common-mk1"
+          ],
+          "team": 1,
+          "callsign": "UNKNOWN 7"
+        }
+      ],
+      "condition": {
+        "kind": "anchor-destroyed",
+        "anchor": "heart"
+      },
+      "holdMs": 2200
+    },
+    {
+      "id": "it-falls",
+      "stage": "flight",
+      "title": "The pit · 14:41",
+      "text": "You broke it! The ring is coming down!",
+      "rift": "shut",
+      "ring": "fall",
+      "shot": {
+        "from": {
+          "x": 178,
+          "y": 34,
+          "z": -74
+        },
+        "to": {
+          "x": 170,
+          "y": 40,
+          "z": -80
+        },
+        "lookAt": {
+          "x": 262,
+          "y": 56,
+          "z": 8
+        },
+        "lookTo": {
+          "x": 262,
+          "y": -10,
+          "z": 8
+        },
+        "fov": 62,
+        "fovTo": 58
+      },
+      "clear": true,
+      "condition": {
+        "kind": "dwell",
+        "seconds": 6.5
+      }
+    },
+    {
+      "id": "thin-ice",
+      "stage": "flight",
+      "title": "The pit · 14:41",
+      "text": "The ice down there is too thin for it. It is breaking up. Pilot, get out of there. Now!",
+      "shot": {
+        "from": {
+          "x": 168,
+          "y": 14,
+          "z": -44
+        },
+        "to": {
+          "x": 160,
+          "y": 18,
+          "z": -48
+        },
+        "lookAt": {
+          "x": 262,
+          "y": -30,
+          "z": 8
+        },
+        "lookTo": {
+          "x": 250,
+          "y": -20,
+          "z": 4
+        },
+        "fov": 60,
+        "fovTo": 66
+      },
+      "place": {
+        "at": {
+          "x": 206,
+          "y": -26,
+          "z": -13
+        },
+        "heading": -2.64
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 5.5
+      }
+    },
+    {
+      "id": "get-out",
+      "stage": "flight",
+      "title": "GET OUT",
+      "text": "Back the way you came, as fast as you can. Do not stop for anything.",
+      "hint": "Hold SHIFT to boost.",
+      "hintTouch": "Hold BOOST to fly faster.",
+      "chase": {
+        "route": [
+          {
+            "x": 262,
+            "y": -26,
+            "z": 8
+          },
+          {
+            "x": 219,
+            "y": -26,
+            "z": -6
+          },
+          {
+            "x": 184,
+            "y": -26,
+            "z": -26
+          },
+          {
+            "x": 151,
+            "y": -26,
+            "z": -49
+          },
+          {
+            "x": 118,
+            "y": -26,
+            "z": -72
+          },
+          {
+            "x": 80,
+            "y": -26,
+            "z": -81
+          },
+          {
+            "x": 42,
+            "y": -26,
+            "z": -70
+          },
+          {
+            "x": 12,
+            "y": -26,
+            "z": -44
+          },
+          {
+            "x": -10,
+            "y": -26,
+            "z": -11
+          },
+          {
+            "x": -36,
+            "y": -26,
+            "z": 20
+          },
+          {
+            "x": -69,
+            "y": -26,
+            "z": 42
+          },
+          {
+            "x": -108,
+            "y": -26,
+            "z": 47
+          },
+          {
+            "x": -146,
+            "y": -22,
+            "z": 34
+          },
+          {
+            "x": -181,
+            "y": -6,
+            "z": 15
+          },
+          {
+            "x": -216,
+            "y": 12,
+            "z": -4
+          }
+        ],
+        "speed": 27,
+        "headStart": 58,
+        "leash": 80,
+        "lostTitle": "Caught in the ice",
+        "lostText": "The ring is gone, and the city is safe. But the ice broke up under you before you could get out."
+      },
+      "condition": {
+        "kind": "reach",
+        "at": {
+          "x": -196,
+          "y": 6,
+          "z": 8
+        },
+        "radius": 27
+      }
+    },
+    {
+      "id": "it-holds",
+      "stage": "flight",
+      "title": "Conamara Gate · 14:58",
+      "text": "It has stopped. The rest of the ice is holding.",
+      "shot": {
+        "from": {
+          "x": -236,
+          "y": 24,
+          "z": -14
+        },
+        "to": {
+          "x": -244,
+          "y": 28,
+          "z": -18
+        },
+        "lookAt": {
+          "x": -120,
+          "y": 2,
+          "z": 40
+        },
+        "lookTo": {
+          "x": -130,
+          "y": 8,
+          "z": 36
+        },
+        "fov": 52,
+        "fovTo": 48
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 6.5
+      }
+    },
+    {
+      "id": "still-there",
+      "stage": "flight",
+      "title": "Conamara Gate · 15:30",
+      "text": "The city is still there. All 90,000 of them. Thank you, pilot.",
+      "shot": {
+        "from": {
+          "x": -254,
+          "y": 13,
+          "z": 44
+        },
+        "to": {
+          "x": -262,
+          "y": 15,
+          "z": 40
+        },
+        "lookAt": {
+          "x": -340,
+          "y": 26,
+          "z": -2
+        },
+        "lookTo": {
+          "x": -340,
+          "y": 31,
+          "z": -2
+        },
+        "fov": 47
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 6.5
+      }
+    },
+    {
+      "id": "something-below",
+      "stage": "flight",
+      "title": "Conamara Gate · 21:00",
+      "text": "Pilot, look at the ice. There is something under it.",
+      "more": [
+        {
+          "atSec": 6,
+          "text": "That is what was calling us. It stayed quiet while they were here, because they were listening."
+        },
+        {
+          "atSec": 12.5,
+          "text": "It was never calling us to come. It was trying to warn us."
+        }
+      ],
+      "shot": {
+        "from": {
+          "x": -206,
+          "y": 96,
+          "z": -128
+        },
+        "to": {
+          "x": -222,
+          "y": 104,
+          "z": -104
+        },
+        "lookAt": {
+          "x": -40,
+          "y": -10,
+          "z": -44
+        },
+        "lookTo": {
+          "x": -110,
+          "y": -8,
+          "z": -14
+        },
+        "fov": 58,
+        "fovTo": 62
+      },
+      "deepLight": {
+        "from": {
+          "x": 150,
+          "y": 0,
+          "z": -150
+        },
+        "to": {
+          "x": -300,
+          "y": 0,
+          "z": 60
+        },
+        "size": 120,
+        "atSec": 1.5,
+        "sec": 17
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 18
+      }
+    },
+    {
+      "id": "the-answer",
+      "stage": "flight",
+      "title": "Conamara Gate · 21:04",
+      "text": "Now it has answered the signal from Mars. We can read only one thing in the answer: where they are going next.",
+      "more": [
+        {
+          "atSec": 8,
+          "text": "It is that small blue star, beside the sun."
+        },
+        {
+          "atSec": 12,
+          "text": "It is Earth."
+        }
+      ],
+      "shot": {
+        "from": {
+          "x": -300,
+          "y": 26,
+          "z": 30
+        },
+        "to": {
+          "x": -298,
+          "y": 28,
+          "z": 28
+        },
+        "lookAt": {
+          "x": -200,
+          "y": 60,
+          "z": -10
+        },
+        "lookTo": {
+          "x": -213.8,
+          "y": 59.6,
+          "z": -11.6
+        },
+        "fov": 46,
+        "fovTo": 13
+      },
+      "condition": {
+        "kind": "dwell",
+        "seconds": 16
+      }
+    }
+  ]
+}

@@ -220,6 +220,41 @@ export const arenaRender = z.object({
    */
   haze: z.object({ color: z.string().min(1), reach: z.number().positive() }).optional(),
   /**
+   * A planet or a moon in this arena's sky: a square picture of it, see-through
+   * round the edge, too detailed to be part of the panorama. `dir` points at it
+   * and `up` to where the top of the picture is, both in world space; `degrees`
+   * is how wide the whole picture is in the sky. It hangs behind everything.
+   */
+  skyDisc: z
+    .object({
+      texture: z.string().min(1),
+      dir: z.tuple([z.number(), z.number(), z.number()]),
+      up: z.tuple([z.number(), z.number(), z.number()]).default([0, 1, 0]),
+      degrees: z.number().positive().max(90),
+    })
+    .optional(),
+  /**
+   * Stars drawn as points, sharp however far a camera zooms in, where a panorama
+   * of them goes soft. They hang behind everything but the panorama, a `skyDisc`
+   * included. `count` of them are invented; the `named` ones stand where they are
+   * told, `size` pixels across on a picture 720 high.
+   */
+  skyStars: z
+    .object({
+      count: z.number().int().min(0).max(6000),
+      named: z
+        .array(
+          z.object({
+            name: z.string().min(1),
+            dir: z.tuple([z.number(), z.number(), z.number()]),
+            color: z.string().min(1),
+            size: z.number().positive().max(60),
+          }),
+        )
+        .default([]),
+    })
+    .optional(),
+  /**
    * A STAR hung in this arena's sky as real geometry — the same granulated,
    * corona'd body the main menu flies its hull against
    * (`theme.scene.starfield.star`), rendered by `game/starBillboard` from one

@@ -1,7 +1,7 @@
-"""Build Lunar Rift, Station 33, Valles Marineris, the menu hangar and the carriers: models, baked light, collision and
-the arena files.
+"""Build Lunar Rift, Station 33, Valles Marineris, Conamara, the menu hangar and the carriers: models, baked light,
+collision and the arena files.
 
-    blender -b --python tools/arena-kit/build.py -- [rift] [station] [valles] [hangar] [carrier]
+    blender -b --python tools/arena-kit/build.py -- [rift] [station] [valles] [conamara] [hangar] [carrier]
 
 No names means all of them. A whole map is lit as one scene, so everything shades and bounces onto
 everything else, and is then written out as terrain chunks and props. Run
@@ -18,6 +18,8 @@ import numpy as np
 
 import bake
 import carrier
+import conamara
+import conamara_props
 import hangar
 import layout
 import props
@@ -128,52 +130,59 @@ def build_station(models=True, pictures=True, only=()):
     clock("arena")
 
 
-def valles_scene():
-    """The canyon in one Blender scene, as `station_scene`."""
-    bake.rig(layout.VALLES_RENDER, layout.VALLES_LIGHT)
+def country_scene(render, light, land, props_, gates):
+    """Mars or Europa in one Blender scene, as `station_scene`."""
+    bake.rig(render, light)
     bake.reset()
-    ground, hills = valles.ground(), valles.hills()
+    ground, hills = land.ground(), land.hills()
     objects = {ob.name.split(".")[1]: ob for ob in bake.add_mesh(ground, "site")}
     bake.add_mesh(hills, "hills")
     everything = Mesh()
-    pieces = valles_props.pieces()
+    pieces = props_.pieces()
     gate = station_props.gate()
-    for m in [*pieces.values(), *(Mesh().merge(gate, place(*at)) for at in layout.valles_gates())]:
+    for m in [*pieces.values(), *(Mesh().merge(gate, place(*at)) for at in gates)]:
         bake.add_mesh(m, "piece")
         everything.lamps += m.lamps
     bake.lights(everything)
     return ground, hills, objects, pieces
 
 
-def build_valles(models=True, pictures=True, only=()):
+COUNTRIES = {"valles": ("Valles Marineris", valles, valles_props, layout.VALLES_RENDER, layout.VALLES_LIGHT, layout.valles_gates, layout.write_valles),
+             "conamara": ("Conamara", conamara, conamara_props, layout.CONAMARA_RENDER, layout.CONAMARA_LIGHT, layout.conamara_gates, layout.write_conamara)}
+
+
+def build_country(site, models=True, pictures=True, only=()):
     """As `build_station`. The repair gates are the station's."""
+    label, land, props_, render, light, gates, write = COUNTRIES[site]
     picked = lambda slug: not only or slug in only
     t = time.time()
     clock = lambda what: print(f"BUILT {what} at {time.time() - t:.0f}s", flush=True)
-    ground, hills, objects, pieces = valles_scene()
+    ground, hills, objects, pieces = country_scene(render, light, land, props_, gates())
     clock("scene")
     if pictures:
-        station.paint(objects, bake.engine_light, bake.SUN_DIR, only=only, pictures=valles.PICTURES, dust=valles.dust, site="valles")
+        station.paint(objects, bake.engine_light, bake.SUN_DIR, only=only, pictures=land.PICTURES, dust=land.dust, site=site, shine=getattr(land, "shine", None))
         clock("ground pictures")
     if not models:
         return
-    for k, (_, chunk) in enumerate(valles.chunks(ground) if picked("ground") else ()):
-        write_prop(f"valles-ground-{k}", f"Valles Marineris Ground {k}", "terrain", chunk, impact=10)
+    for k, (_, chunk) in enumerate(land.chunks(ground) if picked("ground") else ()):
+        write_prop(f"{site}-ground-{k}", f"{label} Ground {k}", "terrain", chunk, impact=10)
     if picked("hills"):
-        write_prop("valles-hills", "Valles Marineris Beyond", "terrain", hills, bake.bake(hills, scene=False, samples=64))
+        write_prop(f"{site}-hills", f"{label} Beyond", "terrain", hills, bake.bake(hills, scene=False, samples=64))
     for slug, m in pieces.items():
         if picked(slug):
-            write_prop(f"valles-{slug}", f"Valles Marineris {valles_props.PIECES[slug][1]}", "structure", m, bake.bake(m, scene=False, samples=96), impact=10)
+            write_prop(f"{site}-{slug}", f"{label} {props_.PIECES[slug][1]}", "structure", m, bake.bake(m, scene=False, samples=96), impact=10)
     clock("pieces")
-    layout.write_valles()
+    write()
     clock("arena")
 
 
 if __name__ == "__main__":
     targets = {"rift": build_rift, "station": build_station, "station-models": lambda *only: build_station(pictures=False, only=only), "station-pictures": lambda *only: build_station(models=False, only=only),
-               "valles": build_valles, "valles-models": lambda *only: build_valles(pictures=False, only=only), "valles-pictures": lambda *only: build_valles(models=False, only=only),
+               **{site: lambda site=site: build_country(site) for site in COUNTRIES},
+               **{f"{site}-models": lambda *only, site=site: build_country(site, pictures=False, only=only) for site in COUNTRIES},
+               **{f"{site}-pictures": lambda *only, site=site: build_country(site, models=False, only=only) for site in COUNTRIES},
                "hangar": hangar.build, "carrier": lambda *teams: [carrier.write(team) for team in teams or TEAMS]}
     wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for target in wanted or ("rift", "station", "valles", "hangar", "carrier"):
+    for target in wanted or ("rift", "station", *COUNTRIES, "hangar", "carrier"):
         name, _, some = target.partition("=")
         targets[name](*some.split(",") if some else ())

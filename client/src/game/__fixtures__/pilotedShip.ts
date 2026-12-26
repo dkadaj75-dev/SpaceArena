@@ -9,10 +9,10 @@ const MODULES: Record<string, object> = {
     family: "missile",
     fire: { cycleTime: 2, clip: { size: 4, reloadSec: 8 }, projectile: { turnRate: 2 } },
   },
-  "module.shield": { name: "Deflector Mk I", family: "shield", mitigation: { collapseCooldownSec: 6 } },
+  "module.shield": { name: "Deflector Mk I", family: "shield", mitigation: { collapseCooldownSec: 6 }, energy: { rearmAbove: 0.2, rechargePerSec: 10 } },
   "module.slow": { name: "Slow Ray", family: "disruptor", slow: { cooldownSec: 10 } },
   "module.plate": { name: "Armor Plating", family: "utility", passives: [] },
-  "module.engine": { name: "Earth Engine", family: "engine", boost: { speedMult: 1.7 }, energy: { rearmAbove: 0.2 } },
+  "module.engine": { name: "Earth Engine", family: "engine", boost: { speedMult: 1.7 }, energy: { rearmAbove: 0.2, rechargePerSec: 5 } },
   "module.flare": { name: "Flare Pod", family: "countermeasure", jettison: { cooldownSec: 10 } },
 };
 

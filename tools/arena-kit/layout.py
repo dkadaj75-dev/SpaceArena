@@ -11,6 +11,8 @@ import numpy as np
 import rift
 import station
 import station_props
+import conamara
+import conamara_props
 import valles
 import valles_props
 from mesh import save
@@ -113,15 +115,23 @@ VALLES_RENDER = {
 }
 
 
-def write_valles():
+def _country(site, land, props_, gates):
+    """What the maps of Mars and Europa have in common: every piece where it belongs, and the gates."""
     r = lambda v: round(float(v) + 0.0, 4)
     at = lambda x, y, z: {"x": r(x), "y": r(y), "z": r(z)}
     with open(ARENA, encoding="utf-8") as f:
         shield = json.load(f)["render"]["boundaryShield"]
-    placed = [{"propId": f"prop.valles-ground-{k}", "position": at(*shift), "locked": True} for k, (shift, _) in enumerate(valles.chunks(valles.ground()))]
-    placed += [{"propId": f"prop.valles-{slug}", "position": at(0, 0, 0), "locked": True} for slug in ["hills", *valles_props.PIECES]]
-    placed += [{"propId": "prop.repair-gate", "position": at(x, y, z), "rotation": {"y": r(yaw)}} for x, y, z, yaw in valles_gates()]
-    clear = lambda x, z, up: at(x, max(valles.height(x + a, z + b) for a in (-10, 0, 10) for b in (-10, 0, 10)) + up, z)
+    placed = [{"propId": f"prop.{site}-ground-{k}", "position": at(*shift), "locked": True} for k, (shift, _) in enumerate(land.chunks(land.ground()))]
+    placed += [{"propId": f"prop.{site}-{slug}", "position": at(0, 0, 0), "locked": True} for slug in ["hills", *props_.PIECES]]
+    placed += [{"propId": "prop.repair-gate", "position": at(x, y, z), "rotation": {"y": r(yaw)}} for x, y, z, yaw in gates]
+    repair = [{"id": f"repair-{k + 1}", "position": at(x, y, z), "radius": station_props.GATE, "heading": r(np.pi / 2 - yaw), "heal": 90, "overSec": 1.5, "cooldownSec": 20, "team": 0}
+              for k, (x, y, z, yaw) in enumerate(gates)]
+    clear = lambda x, z, up: at(x, max(land.height(x + a, z + b) for a in (-10, 0, 10) for b in (-10, 0, 10)) + up, z)
+    return at, shield, placed, repair, clear
+
+
+def write_valles():
+    at, shield, placed, repair, clear = _country("valles", valles, valles_props, valles_gates())
     # Two lanes the length of the canyon, tied together every hundred metres, and one place high up in the middle.
     xs = np.linspace(-390, 390, 8)
     nodes = [{"id": f"nav-{side}-{k}", "position": clear(x, z, 26)} for side, z in (("north", 48), ("south", -96)) for k, x in enumerate(xs)]
@@ -135,8 +145,54 @@ def write_valles():
         "spawnPoints": [{"id": "sp-blue-1", "team": 0, "position": at(-404, 58, -40), "heading": 0},
                         {"id": "sp-red-1", "team": 1, "position": at(*valles.RIFT), "heading": 3.141593}],
         "spawnLaunch": True,
-        "repairGates": [{"id": f"repair-{k + 1}", "position": at(x, y, z), "radius": station_props.GATE, "heading": r(np.pi / 2 - yaw), "heal": 90, "overSec": 1.5, "cooldownSec": 20, "team": 0}
-                        for k, (x, y, z, yaw) in enumerate(valles_gates())],
+        "repairGates": repair,
         "lighting": VALLES_LIGHT, "render": {**VALLES_RENDER, "boundaryShield": shield},
     })
     print(f"ARENA valles-marineris: {len(placed)} placements")
+
+
+# ---- Conamara ------------------------------------------------------------------------------
+def conamara_gates():
+    return [(x, float(conamara.height(x, z)) + up, z, yaw) for x, up, z, yaw in conamara_props.GATES]
+
+
+# Jupiter's north is Europa's, so from here it lies on its side. No air: a black sky and one hard sun. What fills the shadows is Jupiter, and the ice itself.
+CONAMARA_LIGHT = {"ambientColor": "#a9b8c6", "ambientIntensity": 0.30, "groundBounceColor": "#4f6473", "directionalIntensity": 1.75}
+CONAMARA_RENDER = {
+    "skybox": {"texture": "skyboxes/conamara.webp", "intensity": 0.95, "tint": "#ffffff",
+               "sun": {"dir": list(conamara.SUN), "color": "#fff4e6", "intensity": 1.75}},
+    "skyDisc": {"texture": "textures/europa/jupiter.webp", "dir": list(conamara.JUPITER), "up": [0, 0, 1], "degrees": 12.4},
+    # Ten degrees from the sun, as far as it ever gets from there: the Earth, and the Moon beside it.
+    "skyStars": {"count": 4200, "named": [
+        {"name": "Sun", "dir": list(conamara.SUN), "color": "#fff6ea", "size": 34},
+        {"name": "Earth", "dir": [0.8622, 0.3162, -0.3957], "color": "#3f8cff", "size": 17},
+        {"name": "Moon", "dir": [0.8605, 0.3148, -0.4005], "color": "#9a9a94", "size": 5},
+    ]},
+}
+
+
+def write_conamara():
+    at, shield, placed, repair, clear = _country("conamara", conamara, conamara_props, conamara_gates())
+    # One line down the crack, one on either side of it above the ice, and one round the pit.
+    down = np.linspace(20, conamara.ALONG[-1] - 40, 12)
+    middle = [(np.interp(s, conamara.ALONG, conamara.CRACK[:, 0]), np.interp(s, conamara.ALONG, conamara.CRACK[:, 1])) for s in down]
+    nodes = [{"id": f"nav-crack-{k}", "position": at(x, float(conamara.height(x, z)) + 20, z)} for k, (x, z) in enumerate(middle)]
+    ring = [(conamara.PIT[0] + np.cos(a) * 84, conamara.PIT[1] + np.sin(a) * 84) for a in np.linspace(0, 2 * np.pi, 8, endpoint=False) + np.pi]
+    nodes += [{"id": f"nav-pit-{k}", "position": at(x, 30, z)} for k, (x, z) in enumerate(ring)]
+    over = [(x, z) for z in (118, -128) for x in (-280, -140, 0, 130)]
+    nodes += [{"id": f"nav-ice-{k}", "position": clear(x, z, 24)} for k, (x, z) in enumerate(over)]
+    nodes += [{"id": "nav-gate", "position": at(-250, 34, 10), "hub": True}]
+    links = [[f"nav-crack-{k}", f"nav-crack-{k + 1}"] for k in range(11)] + [[f"nav-pit-{k}", f"nav-pit-{(k + 1) % 8}"] for k in range(8)]
+    links += [[f"nav-ice-{k}", f"nav-ice-{k + 1}"] for k in (0, 1, 2, 4, 5, 6)] + [["nav-crack-11", "nav-pit-0"], ["nav-gate", "nav-crack-0"], ["nav-gate", "nav-ice-0"], ["nav-gate", "nav-ice-4"], ["nav-ice-3", "nav-pit-7"], ["nav-ice-7", "nav-pit-1"]]
+    px, pz, _ = conamara.PAD
+    save(os.path.join(ARENAS, "conamara.json"), {
+        "id": "arena.conamara", "type": "arena", "version": 1, "name": "Conamara",
+        "bounds": {"shape": "box", "width": 2 * conamara.HALF_X, "height": 2 * conamara.HALF_Z, "floorY": conamara.FLOOR, "ceilingY": conamara.CEILING},
+        "asteroidPlacements": [], "propPlacements": placed, "navGraph": {"nodes": nodes, "links": links},
+        "spawnPoints": [{"id": "sp-blue-1", "team": 0, "position": at(px, conamara.LEVEL + 7.5, pz), "heading": 0.55},
+                        {"id": "sp-red-1", "team": 1, "position": at(*conamara.RIFT), "heading": 3.141593}],
+        "spawnLaunch": True,
+        "repairGates": repair,
+        "lighting": CONAMARA_LIGHT, "render": {**CONAMARA_RENDER, "boundaryShield": shield},
+    })
+    print(f"ARENA conamara: {len(placed)} placements")

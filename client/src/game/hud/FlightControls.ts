@@ -23,7 +23,7 @@ import { TURN_SIGN_FOR_SCREEN_RIGHT } from "../chaseCamera.js";
 import type { GameSession } from "../GameSession.js";
 import { findShip } from "../snapshotLookup.js";
 import { AimHelp } from "./AimHelp.js";
-import { FlightButtons } from "./FlightButtons.js";
+import { FlightButtons, type Refill } from "./FlightButtons.js";
 import { FlightMarks } from "./FlightMarks.js";
 import { LockReticle } from "./LockReticle.js";
 import { EnemyArrows } from "./EnemyArrows.js";
@@ -93,6 +93,13 @@ export function carriesFlag(snapshot: Pick<Snapshot, "flags">, id: EntityId): bo
     if (snapshot.flags[i]!.carrierId === id) return true;
   }
   return false;
+}
+
+/** What the HUD needs to know of the ship as it is fitted. */
+interface PilotStats {
+  /** How wide it locks. */
+  coneDeg: number;
+  refill: Refill;
 }
 
 /** A pilot under this share of hull is shown the way to a repair gate. */
@@ -241,10 +248,10 @@ export class FlightControls {
   private zoneBeta = Number.NaN;
   private zoneWidth = Number.NaN;
   private zoneHeight = Number.NaN;
-  /** The hull's lock cone, cached against the fit that produced it (see `resolveCone`). */
-  private coneDeg = 0;
-  private coneShipId: string | null = null;
-  private coneModuleCount = -1;
+  /** See {@link statsOf}. */
+  private stats: PilotStats = { coneDeg: 0, refill: { shields: 1, others: 1 } };
+  private statsShipId: string | null = null;
+  private statsModuleCount = -1;
 
   constructor(
     private readonly root: HTMLElement,
@@ -301,8 +308,8 @@ export class FlightControls {
    * next frame re-resolves and the reticle re-sizes itself.
    */
   refresh(): void {
-    this.coneShipId = null;
-    this.coneModuleCount = -1;
+    this.statsShipId = null;
+    this.statsModuleCount = -1;
     this.zoneCone = Number.NaN;
   }
 
@@ -447,7 +454,7 @@ export class FlightControls {
     const leading = target !== undefined && this.leadOn(target, findShip(prev, target.id) ?? target, alpha, ship);
     if (!aiming && this.settings.aimHelp) {
       // Once she is locked, the place to hold a cannon on is the marker.
-      this.aimHelp.steer(this.input, ship, leading && ship.locked ? this.meeting : target, (this.resolveCone(ship) * Math.PI) / 360, dtMs);
+      this.aimHelp.steer(this.input, ship, leading && ship.locked ? this.meeting : target, (this.statsOf(ship).coneDeg * Math.PI) / 360, dtMs);
     }
 
     const { x, y, z } = this.at;
@@ -568,6 +575,7 @@ export class FlightControls {
       firing,
       boosting: this.input.boost,
       boostBlocked: carriesFlag(cur, ship.id),
+      refill: this.statsOf(ship).refill,
       speed: this.speedHeld,
     });
   }
@@ -715,7 +723,7 @@ export class FlightControls {
    * projection is a handful of trig calls, but it also allocates a result object.
    */
   private updateZone(ship: ShipSnapshot): void {
-    const cone = this.resolveCone(ship);
+    const cone = this.statsOf(ship).coneDeg;
     const viewport = this.layout.viewport;
     // The ship pitch handed to `reticleRadiusPx` is ZERO, deliberately. It sizes the lock cone from the angle
     // between the camera axis and the nose, which it computes as
@@ -745,28 +753,29 @@ export class FlightControls {
   }
 
   /**
-   * The player's resolved lock cone — ship class through the same
-   * {@link resolveShipStats} stack the sim uses, so a module that widens the
+   * What the player's hull and modules come to, through the same
+   * {@link resolveShipStats} stack the sim uses: a module that widens the
    * sensor cone widens the drawn zone with no HUD change at all.
    *
    * Cached against ship id + module count: a fitting is fixed for a match, and
    * the count is what changes on a respawn into a different hull.
    */
-  private resolveCone(ship: ShipSnapshot): number {
+  private statsOf(ship: ShipSnapshot): PilotStats {
     const shipId = this.session.shipConfigIdFor(this.playerId);
-    if (!shipId) return this.coneDeg;
-    if (shipId === this.coneShipId && ship.modules.length === this.coneModuleCount) return this.coneDeg;
-    this.coneShipId = shipId;
-    this.coneModuleCount = ship.modules.length;
+    if (!shipId || (shipId === this.statsShipId && ship.modules.length === this.statsModuleCount)) return this.stats;
+    this.statsShipId = shipId;
+    this.statsModuleCount = ship.modules.length;
     const cfg = this.configs.get<ShipConfig>("ship", shipId);
     if (!cfg) {
-      log.warn(`unknown ship config ${shipId} — reticle keeps its last cone`);
-      return this.coneDeg;
+      log.warn(`unknown ship config ${shipId} — the HUD keeps its last cone and recharge`);
+      return this.stats;
     }
-    const fittedModuleIds: string[] = [];
-    for (let i = 0; i < ship.modules.length; i++) fittedModuleIds.push(ship.modules[i]!.moduleId);
-    this.coneDeg = resolveShipStats(cfg, this.configs, { fittedModuleIds }).sensors.coneDeg;
-    return this.coneDeg;
+    const { sensors, recharge, combat } = resolveShipStats(cfg, this.configs, { fittedModuleIds: ship.modules.map((m) => m.moduleId) });
+    this.stats = {
+      coneDeg: sensors.coneDeg,
+      refill: { shields: recharge.multiplier * combat.shieldEfficiency, others: recharge.multiplier },
+    };
+    return this.stats;
   }
 
   /**

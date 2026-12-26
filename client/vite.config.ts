@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,7 @@ import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { persistEditorConfig, removeEditorConfig } from "../shared/src/content/editorPersistence.js";
 import { stripStylesheetComments } from "./src/build/stylesheetComments.js";
+import { versionLabel } from "./src/build/version.js";
 import { MAX_UPLOAD_BYTES, uploadEditorModel } from "./src/editor/editorUploadModel.js";
 
 // Repo-root content/ directory (client/ is one level down).
@@ -357,10 +359,22 @@ function buildId(): string {
   return `${sha}-${Date.now().toString(36)}`;
 }
 
+const APP_VERSION = versionLabel(
+  (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version,
+  process.env.GITHUB_RUN_NUMBER,
+  new Date(),
+);
+
+/** The loading screen is on before any script is, so its version has to be in the page itself. */
+function versionInPagePlugin(): Plugin {
+  return { name: "space-arena:version-in-page", transformIndexHtml: (html) => html.replaceAll("%APP_VERSION%", APP_VERSION) };
+}
+
 export default defineConfig(({ command }) => ({
   base: siteBase(),
   define: {
     __BUILD_ID__: JSON.stringify(buildId()),
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
   build: {
     rollupOptions: {
@@ -379,6 +393,7 @@ export default defineConfig(({ command }) => ({
     contentPipelinePlugin(),
     freshDependenciesPlugin(),
     stylesheetCommentsPlugin(),
+    versionInPagePlugin(),
     VitePWA({
       // Off in dev: a service worker caching a Vite dev server is a debugging
       // nightmare, and the content hot-reload pipeline above would fight it.

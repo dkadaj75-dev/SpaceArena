@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installTouchGuards } from "./touchGuards.js";
 
 function touchEnd(target: EventTarget, timestamp: number): TouchEvent {
@@ -97,5 +97,65 @@ describe("installTouchGuards", () => {
     uncancelable.preventDefault = () => { attempted = true; };
     page.dispatchEvent(uncancelable);
     expect(attempted).toBe(false);
+  });
+
+  it("does not let two fingers on a list begin a zoom", () => {
+    dispose = installTouchGuards();
+    const list = document.createElement("div");
+    list.style.overflowY = "auto";
+    document.body.append(list);
+    const pinch = new Event("touchmove", { bubbles: true, cancelable: true }) as TouchEvent;
+    Object.defineProperty(pinch, "touches", { value: [{}, {}] });
+    list.dispatchEvent(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+  });
+
+  describe("on a page that was zoomed all the same", () => {
+    const view = Object.assign(new EventTarget(), { scale: 1 });
+    const meta = document.createElement("meta");
+    const zoomTo = (scale: number) => {
+      view.scale = scale;
+      view.dispatchEvent(new Event("resize"));
+    };
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.stubGlobal("visualViewport", view);
+      Object.assign(meta, { name: "viewport", content: "width=device-width" });
+      document.head.append(meta);
+      view.scale = 1;
+      dispose = installTouchGuards();
+    });
+    afterEach(() => {
+      meta.remove();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it("lets a pinch zoom out again, and blocks the next one", () => {
+      const page = document.body.appendChild(document.createElement("div"));
+      const pinch = () => {
+        const event = new Event("gesturestart", { bubbles: true, cancelable: true });
+        page.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      zoomTo(1.8);
+      expect(document.documentElement.hasAttribute("data-sa-zoomed")).toBe(true);
+      expect([pinch(), touchMove(page).defaultPrevented]).toEqual([false, false]);
+      zoomTo(1);
+      expect(document.documentElement.hasAttribute("data-sa-zoomed")).toBe(false);
+      expect([pinch(), touchMove(page).defaultPrevented]).toEqual([true, true]);
+    });
+
+    it("asks for the normal size once the zoom has settled, and leaves the setting as it was", () => {
+      zoomTo(1.4);
+      vi.advanceTimersByTime(200);
+      zoomTo(1.8);
+      vi.advanceTimersByTime(200);
+      expect(meta.content).toBe("width=device-width");
+      vi.advanceTimersByTime(60);
+      expect(meta.content).toContain("minimum-scale");
+      vi.advanceTimersByTime(300);
+      expect(meta.content).toBe("width=device-width");
+    });
   });
 });

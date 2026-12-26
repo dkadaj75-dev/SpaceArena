@@ -280,6 +280,12 @@ export function phaseAlphaScale(state: ShieldAnimState, settings: ShieldRippleSe
   return 1 - p;
 }
 
+/** The light on panels that fly in or are blown away, 1 fading to 0. A shell at rest has none. */
+export function shieldSweepLight(state: ShieldAnimState, settings: ShieldRippleSettings): number {
+  const lasts = state.phase === "assembling" ? settings.assembleMs : state.phase === "shattering" ? settings.shatterMs : 0;
+  return lasts > 0 ? 1 - clamp01(state.elapsedMs / lasts) : 0;
+}
+
 /**
  * The elastic "bounce" an absorb kicks into the shell, 0..peak, `msSinceImpact`
  * after the hit. A damped cosine rather than the squared falloff the colour

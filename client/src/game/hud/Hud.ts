@@ -47,12 +47,12 @@ function viewportSize(): { width: number; height: number } {
 // numbers without allocating a `{width, height}` object every single frame.
 function viewportWidth(): number {
   if (typeof window === "undefined") return 0;
-  return window.visualViewport?.width ?? window.innerWidth;
+  return window.visualViewport ? window.visualViewport.width * window.visualViewport.scale : window.innerWidth;
 }
 
 function viewportHeight(): number {
   if (typeof window === "undefined") return 0;
-  return window.visualViewport?.height ?? window.innerHeight;
+  return window.visualViewport ? window.visualViewport.height * window.visualViewport.scale : window.innerHeight;
 }
 
 /**

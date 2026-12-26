@@ -88,6 +88,10 @@ export const tutorialCondition = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("wave-cleared") }),
   /** One of the mission's `anchors` has been destroyed, during this step or before it. */
   z.object({ kind: z.literal("anchor-destroyed"), anchor: z.string() }),
+  /** The same for several that can be shot in any order: `count` of them, or all. */
+  z.object({ kind: z.literal("anchors-destroyed"), anchors: z.array(z.string()).min(2), count: z.number().int().positive().optional() }),
+  /** The player's ship has been within `radius` of a place, which is pointed at on the way. */
+  z.object({ kind: z.literal("reach"), at: vec3, radius: z.number().positive() }),
   /** The player's ship is out of its bay and answering the stick. */
   z.object({ kind: z.literal("launched") }),
   /** The player opened a screen (this is how the menu steps are taught). */
@@ -183,7 +187,7 @@ export const missionFlyIn = z.object({
 });
 export type MissionFlyIn = z.infer<typeof missionFlyIn>;
 
-/** A place over the Moon or Mars, in degrees, and kilometres above the ground (under it if negative; the centres are at -1737 and -3396). */
+/** A place over the Moon, Mars or Europa, in degrees, and kilometres above the ground (under it if negative; the centres are at -1737, -3396 and -1561). */
 const orbitPlace = z.object({
   lon: z.number().min(-360).max(360),
   lat: z.number().min(-90).max(90),
@@ -191,11 +195,20 @@ const orbitPlace = z.object({
 });
 export type OrbitPlace = z.infer<typeof orbitPlace>;
 
-/** What a shot looks at: half of the Moon, Mars, or its great canyon. Each is a set of pictures made by `tools/moon-kit`. */
-export const orbitSide = z.enum(["near-side", "far-side", "mars", "valles"]);
+/** What a shot looks at: half of the Moon, Mars or its great canyon, Europa or the ice round Conamara. Each is a set of pictures made by `tools/moon-kit`. */
+export const orbitSide = z.enum(["near-side", "far-side", "mars", "valles", "europa", "conamara"]);
 export type OrbitSide = z.infer<typeof orbitSide>;
+/** The world each is on, and the folder under `content/textures` that its pictures are in. */
+export const ORBIT_WORLD = {
+  "near-side": "moon",
+  "far-side": "moon",
+  mars: "mars",
+  valles: "mars",
+  europa: "europa",
+  conamara: "europa",
+} as const satisfies Record<OrbitSide, string>;
 
-/** A shot from high above the Moon or Mars, played over the whole step in place of the arena. It drifts at an even speed. */
+/** A shot from high above one of those worlds, played over the whole step in place of the arena. It drifts at an even speed. */
 export const missionOrbit = z.object({
   side: orbitSide,
   from: orbitPlace,
@@ -225,10 +238,41 @@ export const missionArrivals = z.object({
   to: vec3.optional(),
   /** Seconds each takes to get there. */
   sec: z.number().positive().optional(),
-  /** Seconds of that already behind the first one as the shot begins. */
-  headStart: z.number().nonnegative().optional(),
+  /** Seconds of that already behind the first one as the shot begins; less than nothing, and it is that late. */
+  headStart: z.number().optional(),
 });
 export type MissionArrivals = z.infer<typeof missionArrivals>;
+
+/** What the ring over the ice does when a step begins: lay its heart open, or come down. */
+export const missionRingCue = z.enum(["open", "fall"]);
+export type MissionRingCue = z.infer<typeof missionRingCue>;
+
+/**
+ * Something the pilot has to stay ahead of. It comes up along `route`, from
+ * `headStart` units behind them, at `speed` units a second, and never falls more
+ * than `leash` behind. Being caught fails the mission.
+ */
+export const missionChase = z.object({
+  route: z.array(vec3).min(2),
+  speed: z.number().positive(),
+  headStart: z.number().positive(),
+  leash: z.number().positive(),
+  lostTitle: z.string().min(1),
+  lostText: z.string().min(1),
+});
+export type MissionChase = z.infer<typeof missionChase>;
+
+/** A great light that goes by under the ground during a shot. */
+export const missionDeepLight = z.object({
+  from: vec3,
+  to: vec3,
+  /** Half its length. It is a third as wide. */
+  size: z.number().positive(),
+  /** Seconds into the shot at which it comes, and seconds it takes. */
+  atSec: z.number().nonnegative().default(0),
+  sec: z.number().positive(),
+});
+export type MissionDeepLight = z.infer<typeof missionDeepLight>;
 
 /** What the rift does when a step begins. It stays that way until told otherwise. */
 export const missionRiftCue = z.enum(["stir", "open", "swell", "shut"]);
@@ -265,6 +309,18 @@ export const tutorialStep = z.object({
   takeoff: missionTakeoff.optional(),
   /** MISSION. From this step on, a beam of the same light as the anchors' stands up out of the ground here. */
   signal: vec3.optional(),
+  /** MISSION. Put the pilot's ship here, behind the back of this step's `shot`, on a level course. */
+  place: z.object({ at: vec3, heading: z.number() }).optional(),
+  /** MISSION. Whatever still flies against the pilot is gone. */
+  clear: z.literal(true).optional(),
+  /** MISSION. The mission's `gaze` is on the pilot during this step. */
+  watched: z.literal(true).optional(),
+  /** MISSION. The pilot is being chased during this step. */
+  chase: missionChase.optional(),
+  /** MISSION. Something passes under the ground during this step's `shot`. */
+  deepLight: missionDeepLight.optional(),
+  /** MISSION. Change the ring's state. */
+  ring: missionRingCue.optional(),
   /** MISSION. Point the pilot at what they are defending. An anchor they are sent to destroy is pointed at anyway. */
   goal: z.literal("defend").optional(),
   /** MISSION. The pilot's ship on its way to where the player gets it, during this step's `shot`. */
@@ -347,9 +403,49 @@ export const tutorialSchema = z.object({
    * be shot at once a step ends with it (`anchor-destroyed`), and not before.
    */
   anchors: z
-    .array(z.object({ id: z.string().min(1), name: z.string().min(1), position: vec3, hull: z.number().positive() }))
+    .array(z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      position: vec3,
+      hull: z.number().positive(),
+      /** A `stake` stands on the ground at `position`. The others hang in the air there, and are parts of the `ring`. */
+      form: z.enum(["stake", "eye", "heart"]).default("stake"),
+    }))
     .min(1)
     .max(6)
+    .optional(),
+  /** MISSION. A ring of blades that hangs in the air under the rift and burns down into the ground at `cutsAt`. Its eyes and its heart are `anchors`. */
+  ring: z.object({ position: vec3, radius: z.number().positive(), cutsAt: vec3 }).optional(),
+  /** MISSION. Vents that steam the whole time. */
+  vents: z.array(z.object({ position: vec3, height: z.number().positive(), width: z.number().positive() })).max(6).optional(),
+  /**
+   * MISSION. What is left of something that is being cut away while the pilot
+   * flies: `from` at first, and `perSec` less each second. Every one of the
+   * `anchors` that is destroyed slows it, and with none left it stops. At
+   * nothing the mission has failed.
+   */
+  clock: z
+    .object({
+      name: z.string().min(1),
+      unit: z.string().min(1),
+      from: z.number().positive(),
+      perSec: z.number().positive(),
+      lostTitle: z.string().min(1),
+      lostText: z.string().min(1),
+    })
+    .optional(),
+  /**
+   * MISSION. What a pilot risks who flies higher than `above` in a step that is
+   * `watched`: a warning for `graceSec`, and after it `damage` every `everySec`.
+   */
+  gaze: z
+    .object({
+      above: z.number(),
+      graceSec: z.number().positive(),
+      damage: z.number().positive(),
+      everySec: z.number().positive(),
+      warning: z.string().min(1),
+    })
     .optional(),
   steps: z.array(tutorialStep).min(1),
 }).superRefine((config, ctx) => {
@@ -372,15 +468,24 @@ export const tutorialSchema = z.object({
     }
     if (step.shot?.ride && !step.arrivals?.to && !step.flyIn) refuse("shot", "a `ride` needs `arrivals` with a `to`, or a `flyIn`, to fly along with");
     const { condition } = step;
-    if (condition.kind === "anchor-destroyed" && !config.anchors?.some(({ id }) => id === condition.anchor)) {
-      refuse("condition", `the tutorial authors no anchor "${condition.anchor}"`);
+    for (const anchor of anchorsOf(condition)) {
+      if (!config.anchors?.some(({ id }) => id === anchor)) refuse("condition", `the tutorial authors no anchor "${anchor}"`);
     }
+    if (step.watched && !config.gaze) refuse("watched", "the tutorial authors no `gaze`");
+    if (step.ring && !config.ring) refuse("ring", "the tutorial authors no `ring`");
+    if (step.chase && condition.kind !== "reach") refuse("chase", "a chase needs a `reach` condition, which is where it ends");
+    if ((step.place ?? step.deepLight) && !step.shot) refuse("place", "`place` and `deepLight` belong to a `shot`");
     if ((step.rift || step.arrivals) && !config.rift) refuse("rift", "the tutorial authors no `rift`");
     if (step.wave?.some((ship) => !ship.at) && !config.rift) refuse("wave", "a wave ship without `at` needs a `rift`");
   });
 });
 
 export type TutorialConfig = z.infer<typeof tutorialSchema>;
+
+/** The anchors a condition is about. */
+export function anchorsOf(condition: TutorialCondition): readonly string[] {
+  return condition.kind === "anchor-destroyed" ? [condition.anchor] : condition.kind === "anchors-destroyed" ? condition.anchors : [];
+}
 
 /** Whether a step is a camera shot, with subtitles, rather than something for the player to do. */
 export function isFilmed(step: Pick<TutorialStep, "shot" | "orbit">): boolean {

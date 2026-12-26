@@ -1,5 +1,6 @@
 import {
   abilityOf,
+  tankReady,
   type ConfigService,
   type ModuleConfig,
   type ModuleFamily,
@@ -86,6 +87,21 @@ export function formatRemainingSec(seconds: number): string {
   return seconds >= 1 ? String(Math.ceil(seconds)) : seconds.toFixed(1);
 }
 
+/** How fast this ship fills its tanks, against what its modules say of themselves. */
+export interface Refill {
+  shields: number;
+  others: number;
+}
+
+/** The wait for a tank that ran too low to be switched on again, or null while it can be. */
+function tankWait(module: ModuleSnapshot, cfg: ModuleConfig, refill: Refill): { left: number; total: number } | null {
+  if (!cfg.energy || module.state === "active" || module.state === "deploying" || tankReady(module, cfg)) return null;
+  const perSec = cfg.energy.rechargePerSec * (cfg.mitigation ? refill.shields : refill.others);
+  if (!(perSec > 0)) return null;
+  const needed = module.energyCapacity * cfg.energy.rearmAbove;
+  return { left: (needed - module.energy) / perSec, total: needed / perSec };
+}
+
 /** What the rest of the flight controls decided this frame, for the buttons to show. */
 export interface PilotActions {
   /** Hardpoint bits of the weapons firing, whatever set them off. */
@@ -93,6 +109,7 @@ export interface PilotActions {
   boosting: boolean;
   /** The rules refuse the afterburner: this ship carries a flag. */
   boostBlocked: boolean;
+  refill: Refill;
   /** SLOWER or FASTER is being held. */
   speed: SpeedWay;
 }
@@ -212,7 +229,7 @@ export class FlightButtons {
     this.showGuns(ship, actions);
     for (const { hardpointIndex, button } of this.modules) {
       const module = ship.modules.find((m) => m.hardpointIndex === hardpointIndex);
-      if (module) this.showModule(button, module, ship, (actions.firing & (1 << hardpointIndex)) !== 0);
+      if (module) this.showModule(button, module, ship, (actions.firing & (1 << hardpointIndex)) !== 0, actions.refill);
     }
     this.speed.update(actions.speed);
     for (const module of ship.modules) {
@@ -220,7 +237,10 @@ export class FlightButtons {
       if (cfg?.boost) {
         this.boost.flag("active", actions.boosting);
         this.boost.flag("disabled", actions.boostBlocked);
-        this.boost.setRing(module.energyCapacity > 0 ? "energy" : null, percent(module.energy, module.energyCapacity));
+        const wait = tankWait(module, cfg, actions.refill);
+        if (wait) this.boost.setRing("cooldown", percent(wait.total - wait.left, wait.total));
+        else this.boost.setRing(module.energyCapacity > 0 ? "energy" : null, percent(module.energy, module.energyCapacity));
+        this.boost.setText("count", wait ? formatRemainingSec(wait.left) : "");
       }
       if (cfg?.jettison) {
         const cooling = module.cycleTimer > 0;
@@ -264,7 +284,7 @@ export class FlightButtons {
     this.fire.setText("count", reload && !ready ? formatRemainingSec(Math.max(0, reload.left)) : "");
   }
 
-  private showModule(button: RoundButton, module: ModuleSnapshot, ship: ShipSnapshot, firing: boolean): void {
+  private showModule(button: RoundButton, module: ModuleSnapshot, ship: ShipSnapshot, firing: boolean, refill: Refill): void {
     const cfg = this.configs.get<ModuleConfig>("module", module.moduleId);
     const clip = cfg?.fire?.clip;
     let ring: RingKind | null = null;
@@ -280,6 +300,8 @@ export class FlightButtons {
     } else if (module.energyCapacity > 0) {
       ring = "energy";
     }
+    const tank = cfg && ring !== "reload" ? tankWait(module, cfg, refill) : null;
+    if (tank && tank.left > left) [ring, left, total] = ["cooldown", tank.left, tank.total];
     const energy = percent(module.energy, module.energyCapacity);
     // Both rings mean "ready when full".
     button.setRing(ring, ring === "energy" ? energy : percent(total - left, total));

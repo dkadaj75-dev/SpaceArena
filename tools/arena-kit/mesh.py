@@ -341,6 +341,10 @@ MATERIALS = {
     "RED_GROUND": {"set": "ground", "glow": False, "metallic": 0.0, "normal": 0.8, "tint": (1.55, 0.80, 0.46)},
     "MARS_WEST": {"set": "ground", "own": "valles/west", "glow": True, "metallic": 0.0, "normal": 1.0, "bounce": (0.40, 0.20, 0.11)},
     "MARS_EAST": {"set": "ground", "own": "valles/east", "glow": False, "metallic": 0.0, "normal": 1.0, "bounce": (0.40, 0.20, 0.11)},
+    # Europa (conamara.py). Its ice shines, and light comes out of it.
+    "ICE": {"set": "ice", "glow": False, "metallic": 0.0, "normal": 0.9},
+    "ICE_WEST": {"set": "ice", "own": "conamara/west", "glow": True, "metallic": 0.0, "normal": 0.9, "bounce": (0.50, 0.54, 0.57)},
+    "ICE_EAST": {"set": "ice", "own": "conamara/east", "glow": True, "metallic": 0.0, "normal": 0.9, "bounce": (0.42, 0.46, 0.50)},
 }
 # Baked light is stored as light / GAIN so lamps can brighten a surface past the
 # engine's own light, and handed back through the base colour factor.

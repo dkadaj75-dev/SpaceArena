@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GameSession } from "../GameSession.js";
 import type { ProjectedPoint } from "../hud/flightHudLayout.js";
 import type { TacticalCamera } from "../TacticalCamera.js";
+import { Route } from "../tutorial/TutorialDirector.js";
 import { MissionStage } from "./MissionStage.js";
 import type { OrbitView } from "./OrbitView.js";
 
@@ -50,8 +51,10 @@ beforeEach(async () => {
     playerShipId: mission.pilot.ship,
     playerFitting: mission.pilot.fitting,
   });
-  const { name, position, radius, hull } = mission.defend!;
-  plant = session.spawnStructure(name, position, radius, hull);
+  if (mission.defend) {
+    const { name, position, radius, hull } = mission.defend;
+    plant = session.spawnStructure(name, position, radius, hull);
+  }
   shots = [];
   const camera = {
     camera: { globalPosition: new Vector3(0, 8, -300) },
@@ -416,5 +419,97 @@ describe("MissionStage on Mars", () => {
     stage.conclude("completed", { kills: 1, seconds: 40 });
     expect(buttons()).toEqual(["Fly it again", "Main menu"]);
     expect(document.querySelector("[data-mission-result]")!.textContent).toContain("Air plant");
+  });
+});
+
+describe("MissionStage on Europa", () => {
+  beforeAll(() => void (missionId = "tutorial.solo-europa"));
+  afterAll(() => void (missionId = "tutorial.solo"));
+  beforeEach(() => anchors.clear());
+
+  const NOBODY = { defendId: null, bossId: null, anchors };
+  const on = (seconds: number, more: Partial<Parameters<MissionStage["update"]>[2]> = {}) => {
+    for (let t = 0; t < seconds; t += 0.1) stage.update(100, session, { ...NOBODY, ...more });
+  };
+  const played = (sound: string) => audio.play.mock.calls.filter(([id]) => String(id).includes(sound)).length;
+  const named = (name: string) => scene.meshes.filter((mesh) => mesh.name === name && mesh.isEnabled());
+  const gauge = () => document.querySelector<HTMLElement>(".sa-mission-gauge:not(.boss)")!;
+  const warning = () => document.querySelector<HTMLElement>(".sa-mission-warning")!;
+  const chase = (gap: number, front = 100) => ({ route: new Route(stepOf("get-out").chase!.route), front, gap });
+
+  it("shows how much ice is left over the city, in metres", () => {
+    stage.enter(stepOf("into-the-crack"), false);
+    on(0.3, { clockLeft: 0.7314 });
+    expect(gauge().textContent).toContain("Ice over the city");
+    expect(gauge().textContent).toContain("732 m");
+  });
+
+  it("tells a pilot who is seen to get down, and shows and sounds the strike", () => {
+    stage.enter(stepOf("into-the-crack"), false);
+    on(0.3, { stare: 0 });
+    expect(warning().textContent).toBe("");
+    on(0.3, { stare: 0.5 });
+    expect(warning().textContent).toBe(mission.gaze!.warning);
+    on(0.3, { stare: 1, strikes: 1 });
+    expect(played("ring_strike")).toBe(1);
+  });
+
+  it("breaks the ice behind a pilot who is chased, and says how close it is", () => {
+    stage.enter(stepOf("get-out"), false);
+    on(0.2, { chase: chase(40) });
+    expect(warning().textContent).toMatch(/^Breaking ice: \d+ m behind you$/);
+    expect(audio.playLoop).toHaveBeenCalled();
+    const before = played("ice_crack");
+    on(0.2, { chase: chase(40, 170) });
+    expect(played("ice_crack")).toBeGreaterThan(before);
+  });
+
+  it("brings the ring down into the pit, and lets the ice come to rest only once the pilot is out", () => {
+    expect(named("rift.ring")).toHaveLength(3);
+    stage.enter(stepOf("it-falls"), false);
+    on(3);
+    const falling = played("ice_crack");
+    expect(falling).toBeLessThan(2);
+    on(3);
+    expect(played("ice_crack")).toBeGreaterThan(falling + 3);
+    stage.enter(stepOf("get-out"), false);
+    on(1, { chase: chase(40) });
+    expect(named("rift.ring")).toEqual([]);
+    stage.enter(stepOf("it-holds"), false);
+    on(6);
+    const last = played("ice_crack");
+    stage.enter(stepOf("still-there"), false);
+    on(3);
+    expect(played("ice_crack")).toBe(last);
+  });
+
+  it("has the ring gone for whoever skipped the film of its fall", () => {
+    stage.enter(stepOf("it-falls"), true);
+    stage.enter(stepOf("get-out"), false);
+    on(0.2, { chase: chase(40) });
+    expect(named("rift.ring")).toEqual([]);
+  });
+
+  it("lights the ice from below only while something passes under it", () => {
+    const arena = JSON.parse(readFileSync(path.join(contentDir(), "arenas/conamara.json"), "utf8")) as ArenaConfig;
+    const index = arena.propPlacements!.findIndex(({ propId }) => propId === "prop.conamara-ground-0");
+    MeshBuilder.CreateGround("ground", {}, scene).metadata = { editorKind: "prop", editorIndex: index };
+    stage.enter(stepOf("something-below"), false);
+    on(1);
+    expect(named("ice.deep")).toEqual([]);
+    on(5);
+    expect(named("ice.deep")).toHaveLength(1);
+    stage.enter(stepOf("the-answer"), false);
+    on(0.2);
+    expect(scene.meshes.some((mesh) => mesh.name === "ice.deep")).toBe(false);
+  });
+
+  it("says why the city was lost, and how much ice was left", () => {
+    stage.enter(stepOf("into-the-crack"), false);
+    on(0.2, { clockLeft: 0.42 });
+    stage.conclude("failed", { kills: 1, seconds: 40 }, null, { title: "City lost", text: "Gone." });
+    const card = document.querySelector("[data-mission-result]")!;
+    expect(card.textContent).toContain("City lost");
+    expect(card.textContent).toContain("420 m");
   });
 });

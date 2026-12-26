@@ -488,9 +488,10 @@ def save_picture(name, linear, quality, site="station"):
     print(f"PICTURE {name}: {os.path.getsize(os.path.join(folder, name + '.jpg')) // 1024} kB", flush=True)
 
 
-def paint(objects, engine, sun_dir, samples=32, only=(), pictures=(("YARD", "yard", NEAR), ("RIM", "rim", HALF)), dust=dust, site="station"):
+def paint(objects, engine, sun_dir, samples=32, only=(), pictures=(("YARD", "yard", NEAR), ("RIM", "rim", HALF)), dust=dust, site="station", shine=None):
     """Bake and write the pictures the ground's materials wear. Only the sun's own
-    light has edges worth the full resolution; the rest is soft, and dear to compute."""
+    light has edges worth the full resolution; the rest is soft, and dear to compute.
+    `shine(where, side)` is light that comes out of the ground itself."""
     import bpy
     s = bpy.context.scene
     sun = bpy.data.objects["sun"]
@@ -519,4 +520,4 @@ def paint(objects, engine, sun_dir, samples=32, only=(), pictures=(("YARD", "yar
         night = soften(bake_picture(objects[mat], SIDE // 2, samples * 3 // 2), 2)
         sun.hide_render, sky.default_value = False, fill
         small = (colour[::2, ::2] + colour[1::2, ::2] + colour[::2, 1::2] + colour[1::2, 1::2]) / 4
-        save_picture(f"{name}_glow", small * night, 88, site)
+        save_picture(f"{name}_glow", small * night + (shine(where, SIDE // 2) if shine else 0), 88, site)

@@ -1,3 +1,4 @@
+import { appVersion } from "../../core/appVersion.js";
 import {
   campaignOf,
   createLogger,
@@ -195,6 +196,9 @@ export class Lobby {
     this.status = document.createElement("div");
     this.status.className = "sa-screen-status";
     this.root.append(this.status);
+
+    const version = span("sa-menu-version", appVersion());
+    this.root.append(version);
 
     parent.append(this.root);
 

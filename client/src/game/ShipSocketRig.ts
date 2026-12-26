@@ -468,19 +468,18 @@ export class ShipSocketRig {
    */
   updateShield(ship: ShipSnapshot, dtMs: number): void {
     const shellUp = shieldShellUp(ship);
+    const up = shellUp && !this.bare;
     // The particle cull (`effectsVisible`, a 15 Hz frustum + distance refresh)
     // must NOT gate the LOCAL ship's bubble: the chase camera can clip its own
-    // hull out of the frustum for a refresh or two, and every such dip used to
-    // tear down and re-assemble a raised shield with no input from the pilot.
-    // Remote ships keep the gate — an off-screen or distant shell is not worth
-    // its panels — but see `broken` below for why a cull dip never shatters.
-    const up = shellUp && !this.bare && (this.effectsVisible || this.effectOptions.isLocal === true);
+    // hull out of the frustum for a refresh or two. For the others it only stops
+    // the drawing, so a shield that was up all along does not raise itself again
+    // each time its ship comes into view.
+    const seen = this.effectsVisible || this.effectOptions.isLocal === true;
     // `broken` is only ever READ on the frame the shell goes down, and it is
     // what tells a collapse from a stand-down (see `shieldBrokenBy`). It is
-    // forced false while the SIM still has the shell up, so a remote ship merely
-    // culled from view plays the quiet stand-down sweep, never a shatter.
+    // forced false while the SIM still has the shell up.
     const broken = !shellUp && shieldBrokenBy(ship.modules, this.isShieldModule);
-    this.shieldBubble.update(up, dtMs, broken);
+    this.shieldBubble.update(up, dtMs, broken, seen);
   }
 
   /** Draw the ship without its shield: from close up the bubble is all there is to see. */

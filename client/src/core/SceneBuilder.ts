@@ -48,6 +48,7 @@ import { createBoundarySphere, proportionUvs } from "./boundaryShell.js";
 import { layHaze, takeHaze } from "./haze.js";
 import { DustField, resolveDustParams } from "./dustField.js";
 import { AssetRegistry, type ModelMaster } from "./AssetRegistry.js";
+import { createSkyDisc, createSkyStars } from "./skyDisc.js";
 import { createSkyStar } from "../game/starBillboard.js";
 
 const log = createLogger("SceneBuilder");
@@ -640,13 +641,27 @@ export class SceneBuilder {
       this.glowLayer?.addExcludedMesh(skybox);
     }
 
+    const { skyDisc: disc, skyStars: stars } = arena.render ?? {};
+    const hung: Mesh[] = [];
+    if (this.quality.scene.skyboxEnabled) {
+      if (stars) hung.push(createSkyStars(this.scene, stars, boundsRadiusOf(arena)));
+      if (disc) hung.push(createSkyDisc(this.scene, disc, boundsRadiusOf(arena)));
+    }
+    for (const mesh of hung) {
+      mesh.infiniteDistance = true;
+      mesh.parent = root;
+      this.pinToCamera(mesh, Vector3.Zero());
+      this.glowLayer?.addExcludedMesh(mesh);
+    }
+
     // NOTE: `buildStar` (the authored near star, if any) runs after this, so a
     // drawn photosphere sits in front of the panorama it is painted against.
 
     // Cheap starfield: a few hundred points via PointsCloudSystem, density per
     // quality tier (the point count is baked into the mesh at build time).
+    // Not with a planet in the sky, which they would shine through, or where the arena has its own.
     const starCount = this.quality.scene.starfieldPoints;
-    if (starCount <= 0) return;
+    if (starCount <= 0 || disc || stars) return;
     // The shell is sized off the ARENA, not a literal: at ring-nebula's radius
     // 90 the floor keeps the old 300-550 band, and on a radius-300 field
     // (FLIGHT.md §6) it opens out so the "distant stars" are not scattered

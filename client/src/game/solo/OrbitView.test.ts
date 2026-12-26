@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { Vector3 } from "@babylonjs/core";
-import { tutorialSchema, type MissionOrbit } from "@space-arena/shared";
+import { ORBIT_WORLD, tutorialSchema, type MissionOrbit, type OrbitSide } from "@space-arena/shared";
 import { describe, expect, it } from "vitest";
 import { BODIES, direction, flicker, orbitPose, SIDES } from "./OrbitView.js";
 
@@ -13,7 +13,7 @@ function root(): string {
   return dir;
 }
 const read = (file: string): string => readFileSync(path.join(root(), file), "utf8");
-const shots = ["solo", "solo-mars"].map((id) => tutorialSchema.parse(JSON.parse(read(`content/tutorials/${id}.json`))).steps.flatMap((step) => step.orbit ?? []));
+const shots = ["solo", "solo-mars", "solo-europa"].map((id) => tutorialSchema.parse(JSON.parse(read(`content/tutorials/${id}.json`))).steps.flatMap((step) => step.orbit ?? []));
 
 describe("OrbitView", () => {
   it("looks where it is told, level with the ground or with the Moon's north", () => {
@@ -47,14 +47,14 @@ describe("OrbitView", () => {
   });
 
   it("agrees with the tools that made the pictures about where they are and how they were lit", () => {
-    for (const [name, file] of [["moon", "bake.py"], ["mars", "mars.py"]] as const) {
+    for (const [name, file] of [["moon", "bake.py"], ["mars", "mars.py"], ["europa", "europa.py"]] as const) {
       const tool = read(`tools/moon-kit/${file}`);
       const { sun, heights } = BODIES[name];
       const pair = (constant: string): number[] => new RegExp(`^${constant} = \\(([-\\d.]+), ([-\\d.]+)\\)`, "m").exec(tool)!.slice(1).map(Number);
       expect(pair("SUN")).toEqual([sun.lon, sun.lat]);
       expect(pair("HEIGHTS")).toEqual([...heights]);
-      for (const [side, { body, lon, lat, cap }] of Object.entries(SIDES)) {
-        if (body !== name) continue;
+      for (const [side, { lon, lat, cap }] of Object.entries(SIDES)) {
+        if (ORBIT_WORLD[side as OrbitSide] !== name) continue;
         const line = tool.split("\n").find((text) => text.includes(`"${side}": dict`))!;
         expect(/centre=\(([-\d.]+), ([-\d.]+)\), cap=([\d.]+)/.exec(line)!.slice(1).map(Number)).toEqual([lon, lat, cap]);
       }
@@ -62,10 +62,10 @@ describe("OrbitView", () => {
   });
 
   it("never sees past the edge of a picture in the shipped shots", () => {
-    expect(shots.map((film) => film.length)).toEqual([3, 3]);
+    expect(shots.map((film) => film.length)).toEqual([3, 3, 3]);
     for (const orbit of shots.flat()) {
-      const { cap, body, ...middle } = SIDES[orbit.side];
-      const { radius } = BODIES[body];
+      const { cap, ...middle } = SIDES[orbit.side];
+      const { radius } = BODIES[ORBIT_WORLD[orbit.side]];
       for (const t of [0, 0.5, 1]) {
         const { eye, forward, right, up, fov } = orbitPose(orbit, t);
         for (const x of [-1, -0.5, 0, 0.5, 1]) for (const y of [-0.78, -0.4, 0, 0.4, 0.78]) {

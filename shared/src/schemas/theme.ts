@@ -456,7 +456,7 @@ export const musicTrackSchema = z.object({
 });
 export type MusicTrackConfig = z.infer<typeof musicTrackSchema>;
 
-export const musicScreenSchema = z.enum(["boot", "menu", "hangar", "shop", "opening", "opening-mars", "match"]);
+export const musicScreenSchema = z.enum(["boot", "menu", "hangar", "shop", "opening", "opening-mars", "opening-europa", "match"]);
 export type MusicScreen = z.infer<typeof musicScreenSchema>;
 
 /** Theme-owned music library and screen routing. Null explicitly means silence. */
@@ -475,6 +475,7 @@ export const musicSchema = z.object({
       /** The film before a mission. It plays once, in step with the picture, so its track should not loop. */
       opening: z.string().min(1).nullable().optional(),
       "opening-mars": z.string().min(1).nullable().optional(),
+      "opening-europa": z.string().min(1).nullable().optional(),
       match: z.string().min(1).nullable().optional(),
     })
     .optional(),

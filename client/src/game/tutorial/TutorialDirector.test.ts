@@ -10,6 +10,7 @@ import type {
 } from "@space-arena/shared";
 import type { GameSession, ScriptedSpawn } from "../GameSession.js";
 import {
+  Route,
   TutorialDirector,
   type TutorialHost,
   type TutorialOutcome,
@@ -415,7 +416,7 @@ describe("TutorialDirector — missions", () => {
   function mission(steps: TutorialStep[]): TutorialConfig {
     return {
       ...tutorial(steps),
-      anchors: ["one", "two"].map((id, i) => ({ id, name: `Anchor ${id}`, position: { x: 100 * i, y: 4, z: 0 }, hull: 300 })),
+      anchors: ["one", "two"].map((id, i) => ({ id, name: `Anchor ${id}`, position: { x: 100 * i, y: 4, z: 0 }, hull: 300, form: "stake" as const })),
       rift: { position: { x: 0, y: 50, z: 0 }, radius: 10, gloom: 0.78 },
       defend: { name: "Plant", position: at, radius: 8, hull: 500, lostTitle: "Lost", lostText: "Gone." },
     };
@@ -634,5 +635,140 @@ describe("TutorialDirector — missions", () => {
     expect(vi.mocked(match.scuttle).mock.calls).toEqual([[9]]);
     for (let t = 0; t < 2000; t += 100) tick(100);
     expect(rec.outcomes).toEqual(["completed"]);
+  });
+});
+
+describe("TutorialDirector — over the ice", () => {
+  const go: TutorialStep = step({ id: "go", condition: { kind: "acknowledged" } });
+  const gaze = { above: 15, graceSec: 4, damage: 22, everySec: 1.6, warning: "Get down!" };
+  const clock = { name: "Ice", unit: "m", from: 1000, perSec: 50, lostTitle: "City lost", lostText: "Gone." };
+
+  /** A director with its match on, and the pilot wherever `at` says. */
+  function over(steps: TutorialStep[], patch: Partial<TutorialConfig> = {}, spawn?: () => number) {
+    const rec = recorder();
+    const match = Object.assign(session(spawn), { strike: vi.fn(), placePlayer: vi.fn(), sim: { hasShip: () => true }, curSnapshot: snapshot([ship()]) }) as unknown as GameSession;
+    const director = new TutorialDirector({ ...tutorial(steps), ...patch }, configs(), rec.host);
+    director.begin();
+    director.attachMatch(match);
+    const fly = (sec: number, at: { x: number; y: number; z: number }, dt = 0.1) => {
+      const snap = snapshot([ship({ pos: at })]);
+      for (let t = 0; t < sec - 1e-6; t += dt) director.update(dt * 1000, snap, snap);
+    };
+    return { rec, match, director, fly };
+  }
+
+  it("moves on once the pilot has been where the step sends them", () => {
+    const { director, fly } = over([step({ id: "there", condition: { kind: "reach", at: { x: 100, y: -20, z: 0 }, radius: 10 } }), go]);
+    fly(1, { x: 100, y: 0, z: 0 });
+    expect(director.currentStep?.id).toBe("there");
+    fly(0.2, { x: 94, y: -16, z: 0 });
+    expect(director.currentStep?.id).toBe("go");
+  });
+
+  it("strikes a pilot who stays in sight, again and again, and forgets one who gets under cover in time", () => {
+    const { director, match, fly } = over([step({ id: "low", watched: true, condition: { kind: "acknowledged" } })], { gaze });
+    fly(3, { x: 0, y: 20, z: 0 });
+    expect(match.strike).not.toHaveBeenCalled();
+    fly(3, { x: 0, y: 10, z: 0 });
+    expect(director.stare).toBe(0);
+    fly(6, { x: 0, y: 20, z: 0 });
+    expect(vi.mocked(match.strike).mock.calls).toEqual([[PLAYER, 22], [PLAYER, 22]]);
+    expect(director.strikes).toBe(2);
+  });
+
+  it("does not look for the pilot during a step that is not watched", () => {
+    const { director, match, fly } = over([go], { gaze });
+    fly(10, { x: 0, y: 60, z: 0 });
+    expect(director.stare).toBe(0);
+    expect(match.strike).not.toHaveBeenCalled();
+  });
+
+  it("runs its clock down more slowly with every anchor that falls, and fails when it is out", () => {
+    const anchors = ["one", "two"].map((id) => ({ id, name: id, position: { x: 0, y: 0, z: 0 }, hull: 100, form: "eye" as const }));
+    const first = step({ id: "one", condition: { kind: "anchors-destroyed", anchors: ["one", "two"], count: 1 } });
+    const { director, rec, match, fly } = over([first, go], { clock, anchors });
+    vi.mocked(match.spawnStructure).mock.results.forEach(({ value }) => expect(value).toBe(PLANT));
+    fly(4, { x: 0, y: 0, z: 0 });
+    expect(director.clockLeft).toBeCloseTo(0.8);
+    director.consumeEvents([{ type: "entityDestroyed", entityId: PLANT, killerId: PLAYER, isAsteroid: false }]);
+    fly(4, { x: 0, y: 0, z: 0 });
+    expect(director.clockLeft).toBeCloseTo(0.7);
+    fly(40, { x: 0, y: 0, z: 0 });
+    expect(rec.outcomes).toEqual(["failed"]);
+    expect(director.loss).toEqual({ title: "City lost", text: "Gone." });
+  });
+
+  describe("chased", () => {
+    const route = [{ x: 0, y: 0, z: 0 }, { x: 300, y: 0, z: 0 }, { x: 300, y: 0, z: 300 }];
+    const run = step({
+      id: "run",
+      chase: { route, speed: 20, headStart: 50, leash: 80, lostTitle: "Caught", lostText: "Too slow." },
+      condition: { kind: "acknowledged" },
+    });
+
+    it("gives the pilot time to find the stick, then comes on at its own speed", () => {
+      const { director, fly } = over([run]);
+      fly(2, { x: 0, y: 0, z: 0 });
+      expect(director.chase!.gap).toBeGreaterThan(38);
+      fly(2, { x: 0, y: 0, z: 0 });
+      const { gap } = director.chase!;
+      fly(0.3, { x: 0, y: 0, z: 0 });
+      expect(gap - director.chase!.gap).toBeCloseTo(6);
+    });
+
+    it("never falls far behind a fast one", () => {
+      const { director, fly } = over([run]);
+      for (let x = 0; x <= 300; x += 5) fly(0.1, { x, y: 0, z: 0 });
+      const { gap } = director.chase!;
+      fly(1, { x: 300, y: 0, z: 0 });
+      expect(gap - director.chase!.gap).toBeCloseTo(50, 0);
+    });
+
+    it("is the end of a pilot it catches", () => {
+      const { director, match, fly } = over([run]);
+      fly(12, { x: 0, y: 0, z: 0 });
+      expect(match.scuttle).toHaveBeenCalledWith(PLAYER);
+      expect(director.loss).toEqual({ title: "Caught", text: "Too slow." });
+    });
+
+    it("follows the bends of its route", () => {
+      const line = new Route(route);
+      expect(line.length).toBe(600);
+      expect(line.project({ x: 290, y: 8, z: 120 })).toBeCloseTo(420);
+      expect(line.point(450)).toEqual({ x: 300, y: 0, z: 150 });
+      expect(line.point(700)).toEqual(route[2]);
+    });
+  });
+
+  it("does not order a wave shot down that the pilot has already shot down on the way", () => {
+    let id = 7;
+    const raider = { role: "raider", ship: "ship.raider", aheadDistance: 48, team: 1, at: { x: 0, y: 0, z: 0 } } as const;
+    const steps = [
+      step({ id: "way", wave: [raider], condition: { kind: "reach", at: { x: 100, y: 0, z: 0 }, radius: 10 } }),
+      step({ id: "fight", condition: { kind: "wave-cleared" } }),
+      go,
+    ];
+    const there = { x: 100, y: 0, z: 0 };
+    const late = over(steps, {}, () => id++);
+    late.fly(0.1, there);
+    expect(late.director.currentStep?.id).toBe("fight");
+    id = 7;
+    const early = over(steps, {}, () => id++);
+    early.director.consumeEvents([{ type: "entityDestroyed", entityId: 7, killerId: PLAYER, isAsteroid: false }]);
+    early.fly(0.1, there);
+    expect(early.director.currentStep?.id).toBe("go");
+  });
+
+  it("puts the pilot where the escape begins and clears the sky, even if that film is skipped", () => {
+    const place = { at: { x: 5, y: -20, z: 5 }, heading: 1 };
+    const at = { x: 0, y: 0, z: 0 };
+    const { director, match } = over([
+      step({ id: "film", shot: { from: at, lookAt: at, fov: 40 }, condition: { kind: "dwell", seconds: 5 } } as never),
+      step({ id: "film-2", place, shot: { from: at, lookAt: at, fov: 40 }, condition: { kind: "dwell", seconds: 5 } } as never),
+      go,
+    ]);
+    director.skipShot();
+    expect(match.placePlayer).toHaveBeenCalledWith(place.at, 1);
+    expect(director.currentStep?.id).toBe("go");
   });
 });

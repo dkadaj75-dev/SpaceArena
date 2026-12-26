@@ -58,21 +58,13 @@ export interface ShieldRippleSettings {
   /** Fraction of `radiusScale` the bubble breathes in and out across a cycle. */
   scaleWobble: number;
   /**
-   * IDLE alpha band — what an untouched shield costs the frame visually. Kept
-   * near-invisible on purpose (owner note 2026-08-14): a shield that is not
-   * being shot at is information nobody needs, and a permanent bubble over
-   * every hull turned the arena into a bag of marbles. The bubble earns its
-   * visibility from {@link impactAlpha} when something actually hits it.
-   *
-   * HALVED again on 2026-08-14 (owner request: "shields more transparent"):
-   * both the idle band and the impact flare are exactly half their previous
-   * values, so the shell reads as glass rather than paint. Halving the WHOLE
-   * scale rather than just the idle band keeps the on-hit beat as many times
-   * brighter than idle as it ever was — the flare is still the thing you see.
+   * How opaque the RIM of an untouched shield is, breathing between the two. The
+   * middle has under a tenth of that (`ShieldBubble`): a shield nobody is shooting
+   * at must not cost the pilot the view of what is behind it.
    */
   minAlpha: number;
   maxAlpha: number;
-  /** Peak alpha at the instant of an absorb — the "I am being shot" read. */
+  /** How opaque the shell gets where a shot has just landed — the "I am being shot" read. */
   impactAlpha: number;
   /** Time an impact flare takes to fall back into the idle band. */
   impactDecayMs: number;
@@ -84,7 +76,7 @@ export interface ShieldRippleSettings {
    * call of its own beyond the first.
    */
   panelCount: number;
-  /** Panel radius as a multiple of the natural spacing; >1 overlaps into a closed shell. */
+  /** Panel radius as a multiple of the natural spacing. Over about 0.9 neighbours overlap and their edges cross. */
   panelOverlap: number;
   /** Assemble sweep duration; the stand-down runs the same sweep backwards. */
   assembleMs: number;
@@ -208,19 +200,12 @@ export const DEFAULT_JUICE_SETTINGS: JuiceSettings = {
     periodMs: 1400,
     radiusScale: 1.5,
     scaleWobble: 0.06,
-    // The near-invisible pre-hex band (0.006/0.016) was tuned for the old flat
-    // sphere, whose whole job was to flare on impact. The hex shell must READ
-    // while it is up (owner 2026-08-23: "the shield does not stay up,
-    // visually"), so the idle band holds a clearly visible bubble — these are
-    // that visible baseline already cut by the 20% extra transparency the same
-    // request asked for (0.10/0.14/0.25 × 0.8). The rim fresnel keeps even
-    // this band from washing out the ship behind it.
-    minAlpha: 0.08,
-    maxAlpha: 0.112,
-    impactAlpha: 0.2,
+    minAlpha: 0.095,
+    maxAlpha: 0.12,
+    impactAlpha: 0.5,
     impactDecayMs: 420,
     panelCount: 122,
-    panelOverlap: 1.18,
+    panelOverlap: 0.86,
     assembleMs: 320,
     assembleStagger: 0.55,
     shatterMs: 620,

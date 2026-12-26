@@ -1,4 +1,4 @@
-import { NullEngine, Scene, TransformNode, type Mesh, type StandardMaterial } from "@babylonjs/core";
+import { FreeCamera, GlowLayer, NullEngine, Scene, TransformNode, Vector3, type Mesh } from "@babylonjs/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_JUICE_SETTINGS } from "./juiceSettings.js";
 import { ShieldBubble } from "./ShieldBubble.js";
@@ -22,6 +22,7 @@ afterEach(() => {
 function makeBubble(over: Partial<typeof settings> = {}, budget = 1): {
   bubble: ShieldBubble;
   scene: Scene;
+  ship: TransformNode;
   mesh: () => Mesh | null;
 } {
   const engine = new NullEngine();
@@ -29,7 +30,7 @@ function makeBubble(over: Partial<typeof settings> = {}, budget = 1): {
   const scene = new Scene(engine);
   const parent = new TransformNode("ship", scene);
   const bubble = new ShieldBubble(scene, parent, 3, { ...settings, ...over }, "test", budget);
-  return { bubble, scene, mesh: () => scene.getMeshByName("shieldbubble.test") as Mesh | null };
+  return { bubble, scene, ship: parent, mesh: () => scene.getMeshByName("shieldbubble.test") as Mesh | null };
 }
 
 describe("ShieldBubble", () => {
@@ -92,29 +93,63 @@ describe("ShieldBubble", () => {
     bubble.dispose();
   });
 
-  it("keeps the theme's transparency and paints the side the ship flies for", () => {
+  it("is drawn wherever its ship is, not only near the middle of the arena", () => {
+    const { bubble, scene, ship, mesh } = makeBubble();
+    const camera = new FreeCamera("chase", new Vector3(0, 0, -20), scene);
+    for (const at of [0, 300]) {
+      ship.position.set(at, 0, 0);
+      camera.position.set(at, 0, -20);
+      bubble.update(true, 16);
+      scene.render();
+      const drawn = scene.getActiveMeshes();
+      expect(drawn.data.slice(0, drawn.length)).toContain(mesh());
+    }
+    bubble.dispose();
+  });
+
+  it("stays up while nobody looks, instead of being raised again in view", () => {
     const { bubble, mesh } = makeBubble();
+    for (let t = 0; t <= settings.assembleMs; t += 16) bubble.update(true, 16, false, false);
+    expect(mesh()).toBeNull();
     bubble.update(true, 16);
-    const material = mesh()!.material as StandardMaterial;
-    // Same near-invisible idle band the sphere shell was tuned to.
-    expect(material.alpha).toBeLessThanOrEqual(settings.impactAlpha);
-    const friendlyBlue = material.emissiveColor.b;
+    expect(bubble.phase).toBe("up");
+    expect(mesh()!.isEnabled()).toBe(true);
+    bubble.update(true, 16, false, false);
+    expect(mesh()!.isEnabled()).toBe(false);
+    expect(bubble.phase).toBe("up");
+    bubble.dispose();
+  });
+
+  it("keeps out of the bloom, which would fill the shell with fog", () => {
+    const { bubble, scene, mesh } = makeBubble();
+    const glow = new GlowLayer("glow", scene);
+    bubble.update(true, 16);
+    expect(glow.hasMesh(mesh()!)).toBe(false);
+    bubble.dispose();
+  });
+
+  it("keeps the theme's transparency and paints the side the ship flies for", () => {
+    const { bubble } = makeBubble();
+    bubble.update(true, 16);
+    expect(bubble.shown.alpha).toBeLessThanOrEqual(settings.maxAlpha);
+    const friendlyBlue = bubble.shown.tint.b;
     bubble.setRelation("hostile");
     expect(bubble.shownRelation).toBe("hostile");
     bubble.update(true, 16);
-    expect(material.emissiveColor.b).toBeLessThan(friendlyBlue);
-    expect(material.emissiveColor.r).toBeGreaterThan(0.5);
+    expect(bubble.shown.tint.b).toBeLessThan(friendlyBlue);
+    expect(bubble.shown.tint.r).toBeGreaterThan(0.5);
     bubble.dispose();
   });
 
   it("flashes brighter the instant an absorb lands", () => {
-    const { bubble, mesh } = makeBubble();
+    const { bubble } = makeBubble();
     for (let t = 0; t <= settings.assembleMs; t += 16) bubble.update(true, 16);
-    const material = mesh()!.material as StandardMaterial;
-    const idle = material.alpha;
+    expect(bubble.shown.flare).toBe(0);
     bubble.impact();
     bubble.update(true, 16);
-    expect(material.alpha).toBeGreaterThan(idle);
+    expect(bubble.shown.flare).toBeGreaterThan(0.8);
+    for (let t = 0; t < settings.impactDecayMs; t += 16) bubble.update(true, 16);
+    expect(bubble.shown.flare).toBe(0);
     bubble.dispose();
   });
 

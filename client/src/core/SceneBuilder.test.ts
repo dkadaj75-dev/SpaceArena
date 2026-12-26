@@ -590,6 +590,56 @@ describe("SceneBuilder static freezing (§10 5.6)", () => {
  * The skybox panoramas have a star painted into them, and `render.skybox.sun`
  * promotes it to the arena's real key light (parallel rays along -dir).
  */
+describe("SceneBuilder authored sky", () => {
+  const skyDisc = { texture: "textures/planet.webp", dir: [0, 0, 2] as const, degrees: 90 };
+  const skyStars = { count: 50, named: [{ name: "Home", dir: [0, 3, 0] as const, color: "#ff0000", size: 9 }] };
+
+  /** The arena's sky with this in it, on a tier that draws invented stars when nothing better is there. */
+  function sky(render: Record<string, unknown>, skyboxEnabled = true) {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    scene.activeCamera = new FreeCamera("camera", Vector3.Zero(), scene);
+    const bus = new EventBus<ConfigEvents>();
+    const configs = new ConfigService(async () => ({}), bus);
+    expect(configs.replace(BOUNDARY_NOTIFICATION).ok).toBe(true);
+    expect(configs.replace({ ...ARENA, render: { ...ARENA.render, ...render } }).ok).toBe(true);
+    const tier = quality();
+    const builder = new SceneBuilder(scene, configs, bus, { ...tier, scene: { ...tier.scene, skyboxEnabled } });
+    builder.buildArena("arena.test");
+    const done = () => [builder, scene, engine].forEach((each) => each.dispose());
+    return { disc: scene.getMeshByName("skyDisc") as Mesh | null, stars: scene.getMeshByName("skyStars") as Mesh | null, scene, done };
+  }
+  const point = (mesh: Mesh, index: number) => Vector3.FromArray(mesh.getVerticesData(VertexBuffer.PositionKind)!, index * 3);
+
+  it("hangs a planet at the edge of the arena, as wide as it says, where it says", () => {
+    const { disc, done } = sky({ skyDisc });
+    const corners = [0, 1, 2, 3].map((index) => point(disc!, index));
+    for (const { x, y, z } of corners) expect([Math.abs(x), Math.abs(y), z].map(Math.round)).toEqual([90, 90, 90]);
+    // The bottom left of the picture is at the bottom left of the view: +x is on the right when looking along +z.
+    expect([Math.sign(corners[0]!.x), Math.sign(corners[0]!.y)]).toEqual([1, -1]);
+    done();
+  });
+
+  it("draws the stars it is told to and as many more, behind the planet, the same every time", () => {
+    const { disc, stars, done } = sky({ skyDisc, skyStars });
+    expect(stars!.getTotalVertices()).toBe(51);
+    const { x, y, z } = point(stars!, 50);
+    expect([x, y, z].map(Math.round)).toEqual([0, 90, 0]);
+    expect(stars!.getVerticesData(VertexBuffer.ColorKind)!.slice(-4)).toEqual(expect.objectContaining({ 0: 1, 1: 0, 2: 0, 3: 9 }));
+    expect(stars!.alphaIndex).toBeLessThan(disc!.alphaIndex);
+    const again = sky({ skyDisc, skyStars });
+    expect(point(again.stars!, 7)).toEqual(point(stars!, 7));
+    again.done();
+    done();
+  });
+
+  it("leaves both out where the tier draws no sky", () => {
+    const { disc, stars, done } = sky({ skyDisc, skyStars }, false);
+    expect([disc, stars]).toEqual([null, null]);
+    done();
+  });
+});
+
 describe("SceneBuilder sun key light", () => {
   let engine: NullEngine;
   let scene: Scene;

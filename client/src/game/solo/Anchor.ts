@@ -33,7 +33,7 @@ const SIDES = 6;
 export const ANCHOR_FALL_SEC = 3.4;
 const BEAM_BREAK_SEC = 0.55;
 
-const NOISE = `
+export const NOISE = `
 float hash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yxz + 33.33);
@@ -87,7 +87,11 @@ void main() {
 }
 `;
 
-const FRAGMENT = `
+/**
+ * The black stuff itself, veined with the light it carries. uv.y counts blades from 0, and is negative on a core;
+ * uv.x runs along a blade. `core` is where the light comes from, in the mesh's own axes.
+ */
+export const bladeFragment = (core: string): string => `
 precision highp float;
 varying vec3 vPos;
 varying vec3 vNormal;
@@ -111,7 +115,9 @@ void main() {
   float r0 = noise(vOwn * 1.7);
   vec3 rough = vec3(noise(vOwn * 1.7 + vec3(0.2, 0, 0)), noise(vOwn * 1.7 + vec3(0, 0.2, 0)), noise(vOwn * 1.7 + vec3(0, 0, 0.2))) - r0;
   vec3 n = normalize(normalize(vNormal) - rough * 0.9);
-  float facing = max(dot(n, v), 0.0);
+  // One that points away from the eye would be all edge, and flat.
+  n -= 2.0 * min(dot(n, v), 0.0) * v;
+  float facing = dot(n, v);
   float edge = pow(1.0 - facing, 4.0);
   // Oil-black, like the rift: what shows is the sky and the ground it mirrors, and the sun along its edges.
   vec3 r = reflect(-v, n);
@@ -128,7 +134,7 @@ void main() {
     float pulse = smoothstep(0.0, 0.75, climb) * smoothstep(1.0, 0.86, climb);
     col += cold * alive * smoothstep(0.955, 1.0, vein) * (0.12 + 2.0 * pulse);
     // Lit by the core from the inside.
-    vec3 toCore = vec3(0.0, ${ANCHOR_CORE.toFixed(1)}, 0.0) - vOwn;
+    vec3 toCore = ${core} - vOwn;
     float near = exp(-dot(toCore, toCore) / 160.0);
     col += cold * alive * near * max(dot(normalize(vNormal), normalize(toCore)), 0.0) * (0.55 + 0.9 * struck);
   } else {
@@ -201,7 +207,7 @@ function registerShaders(): void {
   registered = true;
   const store = Effect.ShadersStore;
   store["riftAnchorVertexShader"] = VERTEX;
-  store["riftAnchorFragmentShader"] = FRAGMENT;
+  store["riftAnchorFragmentShader"] = bladeFragment(`vec3(0.0, ${ANCHOR_CORE.toFixed(1)}, 0.0)`);
   store["riftBeamVertexShader"] = BEAM_VERTEX;
   store["riftBeamFragmentShader"] = BEAM_FRAGMENT;
 }
@@ -242,10 +248,14 @@ export class RiftBeam {
     this.material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
     this.material.backFaceCulling = false;
     this.material.disableDepthWrite = true;
-    this.material.setVector3("from", from);
-    this.material.setVector3("to", to);
+    this.aim(from, to);
     this.material.setFloat("width", width);
     this.mesh.material = this.material;
+  }
+
+  aim(from: Vector3, to: Vector3): void {
+    this.material.setVector3("from", from);
+    this.material.setVector3("to", to);
   }
 
   update(time: number, eye: Vector3, pose: BeamPose): void {
