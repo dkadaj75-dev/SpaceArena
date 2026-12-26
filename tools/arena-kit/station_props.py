@@ -617,7 +617,7 @@ def gate():
         m.solid_box(foot + [-2.4, -2.5, -5.4], foot + [2.4, 1.4, 5.4])
     for (r0, r1, z0, z1, flip) in ((a, a, -1.8, 1.8, 0), (b + 0.2, b + 0.2, 1.8, -1.8, 0), (a, b + 0.2, 1.8, 1.8, 0), (b + 0.2, a, -1.8, -1.8, 0)):
         p, q = ring(r0, z0), ring(r1, z1)
-        m.add_solid(np.concatenate([p, q]), [t for i in range(12) for t in ((i, (i + 1) % 12, 12 + (i + 1) % 12), (i, 12 + (i + 1) % 12, 12 + i))])
+        m.add_solid(np.concatenate([p, q]), [t for i in range(12) for t in ((i, 12 + (i + 1) % 12, (i + 1) % 12), (i, 12 + i, 12 + (i + 1) % 12))])
     return m
 
 

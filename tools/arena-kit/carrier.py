@@ -28,11 +28,15 @@ def ring(x, wide=1.0, tall=1.0, dz=0.0, dy=0.0):
 
 
 def solid_between(m, a, b):
-    """The convex block between two rings."""
+    """The convex block between two rings, every face turned outward whichever way they run."""
     n = len(a)
     tri = [t for i in range(n) for t in ((i, (i + 1) % n, n + (i + 1) % n), (i, n + (i + 1) % n, n + i))]
     tri += [(0, k, k + 1) for k in range(1, n - 1)] + [(n, n + k + 1, n + k) for k in range(1, n - 1)]
-    m.add_solid(np.concatenate([a, b]), tri)
+    p, tri = np.concatenate([a, b]), np.array(tri)
+    u, v, w = (p[tri[:, k]] for k in range(3))
+    inward = np.einsum("ij,ij->i", np.cross(v - u, w - u), u - p.mean(0)) < 0
+    tri[inward] = tri[inward, ::-1]
+    m.add_solid(p, tri)
 
 
 def flat(m, x, y, z, w, h, face, row):

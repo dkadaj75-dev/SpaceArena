@@ -45,7 +45,7 @@ import {
 import { createBoundarySphere, proportionUvs } from "./boundaryShell.js";
 import { DustField, resolveDustParams } from "./dustField.js";
 import { AssetRegistry, type ModelMaster } from "./AssetRegistry.js";
-import { createStarBillboard } from "../game/starBillboard.js";
+import { createSkyStar } from "../game/starBillboard.js";
 
 const log = createLogger("SceneBuilder");
 
@@ -113,6 +113,9 @@ function propTextures(material: Material): BaseTexture[] {
     (texture): texture is BaseTexture => texture !== null,
   );
 }
+
+/** How far out the drawn star hangs, in arena radii: past the far side, seen from anywhere inside. */
+const SKY_STAR_REACH = 2.1;
 
 /** Everything SceneBuilder reads off the active quality tier (§10 5.6). */
 export type SceneQuality = Pick<QualityConfig, "glow" | "scene" | "render">;
@@ -483,35 +486,29 @@ export class SceneBuilder {
    * real geometry in the play space (owner request 2026-08-21, "Parker Point":
    * a sky whose feature is the star rather than a gas giant).
    *
-   * Parked just inside the starfield shell and OUTSIDE the arena bubble, so no
-   * ship can fly through it and the point-cloud stars still read as farther
-   * away. It rides the same `skyboxEnabled` quality gate as the panorama —
-   * a tier that has turned the sky off should not pay for a shader billboard.
+   * It rides the same `skyboxEnabled` quality gate as the panorama — a tier
+   * that has turned the sky off should not pay for its shader.
    */
   private buildStar(arena: ArenaConfig, root: TransformNode): void {
     const authored = arena.render?.star;
     if (!authored || !this.quality.scene.skyboxEnabled) return;
 
-    // Between the bubble the player flies in and the point-cloud star shell
-    // (`Math.max(300, radius * 1.8)` below), so it occludes neither — and
-    // camera-pinned, so that distance is measured from the VIEWER and the sun
-    // neither swells nor slides as a ship crosses the arena.
-    const distance = Math.max(220, boundsRadiusOf(arena) * 1.35);
-    const { mesh, material } = createStarBillboard(this.scene, {
+    // Farther than anything in the bubble can be from anyone in it, so the star
+    // is behind all of it, and nearer than the point-cloud stars, which it hides.
+    const { mesh, material } = createSkyStar(this.scene, {
       name: `arena.${arena.id}`,
       parent: root,
-      distance,
-      infiniteDistance: true,
+      distance: boundsRadiusOf(arena) * SKY_STAR_REACH,
       apparentSize: authored.apparentSize,
       direction: new Vector3(authored.dir[0], authored.dir[1], authored.dir[2]),
       core: colorFromHex(authored.core, Color3.FromHexString("#fff4d2")),
       shell: colorFromHex(authored.shell, Color3.FromHexString("#ff8a1e")),
       corona: colorFromHex(authored.corona, Color3.FromHexString("#ff9433")),
     });
-    // `createStarBillboard` asked for `infiniteDistance`, and it is parented, so
-    // Babylon will not act on it — see {@link pinToCamera}. `mesh.position` is
-    // the offset it wants to hold from the viewer.
-    this.pinToCamera(mesh, mesh.position);
+    // Centred on the viewer like the panorama, see {@link pinToCamera}; the flag
+    // is what keeps {@link freezeStatics} off its world matrix.
+    mesh.infiniteDistance = true;
+    this.pinToCamera(mesh, Vector3.Zero());
     // A tone-mapped emissive body: the bloom layer would double-count it and
     // wash the whole sky, exactly as it does for the panorama.
     this.glowLayer?.addExcludedMesh(mesh);
@@ -637,7 +634,8 @@ export class SceneBuilder {
     // (FLIGHT.md §6) it opens out so the "distant stars" are not scattered
     // through the play space the player is flying in. 1.8× the bubble's radius
     // keeps every star outside it however far a ship climbs.
-    const shellInner = Math.max(300, boundsRadiusOf(arena) * 1.8);
+    // A drawn star hangs in front of them, never among them.
+    const shellInner = Math.max(300, boundsRadiusOf(arena) * (arena.render?.star ? SKY_STAR_REACH * 1.05 : 1.8));
     const shellSpan = shellInner * 0.85;
     const pcs = new PointsCloudSystem("stars", 1, this.scene);
     pcs.addPoints(starCount, (particle: CloudPoint) => {

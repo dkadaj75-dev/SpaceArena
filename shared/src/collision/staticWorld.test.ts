@@ -30,7 +30,7 @@ describe("StaticWorld transforms", () => {
       id: "prop.floor",
       collision: {
         ...plane.collision!,
-        positions: encodeFloat32Array(new Float32Array([-2, 0, -2, 2, 0, 2, 2, 0, -2, -2, 0, 2])),
+        positions: encodeFloat32Array(new Float32Array([-2, 0, -2, 2, 0, -2, 2, 0, 2, -2, 0, 2])),
         bounds: { min: { x: -2, y: 0, z: -2 }, max: { x: 2, y: 0, z: 2 } },
       },
     };
@@ -38,6 +38,7 @@ describe("StaticWorld transforms", () => {
     // This mesh winds its solid side upward; a centre behind it needs radius
     // plus distance to reach the authored surface in one resolution pass.
     expect(world.sphereContact({ x: 0, y: 0.5, z: 0 }, 1)?.depth).toBeCloseTo(1.5);
+    expect(world.sphereContact({ x: 0, y: -0.5, z: 0 }, 1)?.depth).toBeCloseTo(0.5);
     expect(world.heightBelow({ x: 0, y: 5, z: 0 }, 10)?.y).toBeCloseTo(0);
   });
 });

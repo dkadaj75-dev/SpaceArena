@@ -710,24 +710,36 @@ describe("SceneBuilder camera-pinned sky", () => {
     return scene.getMeshByName(name)!.getAbsolutePosition().subtract(camera.globalPosition);
   }
 
-  it("holds the star at one offset from the viewer, wherever the ship flies", () => {
+  it("keeps the star round the viewer and behind everything else, wherever the ship flies", () => {
     const star = scene.getMeshByName("arena.arena.test.star");
     expect(star).not.toBeNull();
 
-    // Parked along `dir`, at the authored parking distance.
-    const origin = offsetFromCamera(star!.name, Vector3.Zero());
-    expect(origin.length()).toBeCloseTo(220, 3);
-    expect(origin.x).toBeCloseTo(220, 3);
+    // Centred on the eye, so it neither slides nor swells on the way across the bubble.
+    for (const at of [Vector3.Zero(), new Vector3(120, 0, 0), new Vector3(-80, 40, 110)]) {
+      expect(offsetFromCamera(star!.name, at).length()).toBeCloseTo(0, 3);
+    }
+    // Every point of it is farther than one end of the arena is from the other,
+    // so no hull or rock is ever behind it, and none of it is behind the panorama.
+    const span = 2 * (STAR_ARENA.bounds as { radius: number }).radius;
+    const corners = star!.getVerticesData("position")!;
+    let toward = 0;
+    for (let i = 0; i < corners.length; i += 3) {
+      const corner = Vector3.TransformNormal(Vector3.FromArray(corners, i), star!.getWorldMatrix());
+      expect(corner.length()).toBeGreaterThan(span);
+      expect(corner.length()).toBeLessThan(1.5 * span);
+      toward = Math.max(toward, corner.x / corner.length());
+      expect(corner.x).toBeGreaterThan(-1e-3);
+    }
+    expect(toward).toBeCloseTo(1, 5);
+  });
 
-    // Straight AT the star, most of the way across the bubble: without the pin
-    // the gap would close to ~100 and the disc would more than double.
-    const approaching = offsetFromCamera(star!.name, new Vector3(120, 0, 0));
-    expect(approaching.x).toBeCloseTo(origin.x, 3);
-    expect(approaching.length()).toBeCloseTo(220, 3);
-
-    // And off-axis, where a world-fixed billboard would also slide across the sky.
-    const offAxis = offsetFromCamera(star!.name, new Vector3(-80, 40, 110));
-    expect(offAxis.subtract(origin).length()).toBeCloseTo(0, 3);
+  it("does not turn the star with the viewer", () => {
+    const star = scene.getMeshByName("arena.arena.test.star")!;
+    scene.render();
+    const before = star.getWorldMatrix().clone();
+    camera.setTarget(new Vector3(-3, 1, 8));
+    scene.render();
+    expect(star.getWorldMatrix().equals(before)).toBe(true);
   });
 
   it("keeps the panorama centred on the viewer", () => {

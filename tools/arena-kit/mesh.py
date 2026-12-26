@@ -35,6 +35,15 @@ def unit(v):
     return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
 
 
+def inside_out(pos, tri):
+    """Whether a closed solid faces its own middle. A ship that touches one is pulled in and kept there."""
+    edges = {(a, b) for t in tri.tolist() for a, b in zip(t, t[1:] + t[:1])}
+    if any((b, a) not in edges for a, b in edges):
+        return False        # a sheet, such as terrain
+    a, b, c = (pos[tri[:, k]] - pos.mean(0) for k in range(3))
+    return np.einsum("ij,ij->", a, np.cross(b, c)) < 0
+
+
 class Mesh:
     """Triangle soup by material, plus the lamps and solid parts that go with it."""
 
@@ -48,7 +57,8 @@ class Mesh:
         self.parts.setdefault(mat, []).append((np.asarray(pos, float), np.asarray(nrm, float), np.asarray(uv, float), np.asarray(tri, int)))
 
     def add_solid(self, pos, tri):
-        self.solid.append((np.asarray(pos, float).reshape(-1, 3), np.asarray(tri, int).reshape(-1, 3)))
+        pos, tri = np.asarray(pos, float).reshape(-1, 3), np.asarray(tri, int).reshape(-1, 3)
+        self.solid.append((pos, tri[:, ::-1] if inside_out(pos, tri) else tri))
 
     def lamp(self, pos, direction, size, colour="white", power=1.0):
         self.lamps.append((np.asarray(pos, float), unit(direction), size, LAMP[colour] if isinstance(colour, str) else colour, power))

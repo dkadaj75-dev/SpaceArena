@@ -5,13 +5,14 @@ import {
   Mesh,
   MeshBuilder,
   ShaderMaterial,
+  Quaternion,
   Vector3,
   type Scene,
   type TransformNode,
 } from "@babylonjs/core";
 
 /**
- * THE STAR — one billboard, two homes.
+ * THE STAR — one body, two homes.
  *
  * This is the main menu's sun (`theme.scene.starfield.star`), lifted out of
  * `MenuDiorama` so an ARENA can hang the same body in its sky
@@ -19,6 +20,12 @@ import {
  * the same as in the main menu"). Both callers share one shader, one blend
  * mode and one disc/quad ratio, so the star cannot drift between the screen a
  * player launches from and the arena they launch into.
+ *
+ * They hang it differently. The menu's camera never turns away from it, so a
+ * plane that faces the camera does. An arena's camera looks everywhere, and for
+ * it the star is painted on a dome round the viewer: a plane that wide swings up
+ * to the camera as the star goes out of view, washes over whatever is nearer
+ * than itself, and is gone the moment it is level with the eye.
  *
  * Nothing here knows about menus or arenas — it takes a direction, an apparent
  * size and three colours, and returns the mesh plus the material whose `time`
@@ -37,6 +44,18 @@ void main() {
 }
 `;
 
+/** The dome's: its pole, local +y, points at the star. */
+const SKY_STAR_VERTEX = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  gl_Position = worldViewProjection * vec4(position, 1.0);
+}
+`;
+
 /**
  * A granulated photosphere with limb darkening, a chromosphere rim and a corona
  * of filaments. It writes ALPHA so the galaxy shows through its corona rather
@@ -47,9 +66,9 @@ void main() {
  * because atan() has a branch cut at ±pi and sampling noise across it draws a
  * seam straight through the corona.
  */
-const STAR_FRAGMENT = `
+const starFragment = (varying: string, offset: string): string => `
 precision highp float;
-varying vec2 vUv;
+${varying}
 uniform float time;
 uniform vec3 coreColor;
 uniform vec3 shellColor;
@@ -71,7 +90,7 @@ float fbm(vec2 p){
 void main() {
   // The quad spans the disc AND its corona, so the disc itself is a fraction
   // of it — see STAR_DISC_FRACTION, which must match this number.
-  vec2 d = (vUv - 0.5) * 2.0;
+  vec2 d = ${offset};
   float dist = max(length(d), 1e-4);
   float r = dist / 0.34;
   vec2 nd = d / dist;
@@ -102,9 +121,12 @@ void main() {
   // limb, because both are brightest exactly where the disc ends.
 
   // Corona filaments, streaming outward and churning.
-  float fil = fbm(nd * 7.0 + vec2(cr * 1.3 - time * 0.15, time * 0.05));
-  fil = pow(max(fil - 0.33, 0.0) * 1.9, 1.5);
   float coronaFall = exp(-cr * 1.7);
+  float fil = 0.0;
+  if (coronaFall > 0.001) {
+    fil = fbm(nd * 7.0 + vec2(cr * 1.3 - time * 0.15, time * 0.05));
+    fil = pow(max(fil - 0.33, 0.0) * 1.9, 1.5);
+  }
   col += coronaColor * fil * coronaFall * 2.2;
   alpha = max(alpha, fil * coronaFall);
 
@@ -132,6 +154,7 @@ export const STAR_DISC_FRACTION = 0.34;
 
 /** Shader-store names. Kept as `menuStar*` so nothing about the menu changes. */
 const STAR_SHADER = "menuStar";
+const SKY_STAR_SHADER = "skyStar";
 
 let starShadersRegistered = false;
 
@@ -139,7 +162,13 @@ let starShadersRegistered = false;
 export function registerStarShaders(): void {
   if (starShadersRegistered) return;
   Effect.ShadersStore[`${STAR_SHADER}VertexShader`] = STAR_VERTEX;
-  Effect.ShadersStore[`${STAR_SHADER}FragmentShader`] = STAR_FRAGMENT;
+  Effect.ShadersStore[`${STAR_SHADER}FragmentShader`] = starFragment("varying vec2 vUv;", "(vUv - 0.5) * 2.0");
+  Effect.ShadersStore[`${SKY_STAR_SHADER}VertexShader`] = SKY_STAR_VERTEX;
+  // Where the plane would be hit, looking this way: head-on the two are one picture.
+  Effect.ShadersStore[`${SKY_STAR_SHADER}FragmentShader`] = starFragment(
+    "varying vec3 vDir;\nuniform float reach;",
+    "vDir.xz / (max(vDir.y, 1e-4) * reach)",
+  );
   starShadersRegistered = true;
 }
 
@@ -160,20 +189,6 @@ export interface StarBillboardOptions {
   shell: Color3;
   corona: Color3;
   parent?: TransformNode | null;
-  /**
-   * Pin the billboard to the CAMERA, like the skybox, so it neither parallaxes
-   * nor changes apparent size as the viewer moves — which is what a body
-   * millions of km away does. An arena wants this (a ship crossing a 126-unit
-   * bubble would otherwise watch the sun swell past 2x on the approach); the
-   * menu diorama, whose camera does not travel, deliberately does not.
-   *
-   * CAVEAT: Babylon applies `mesh.infiniteDistance` only to an UNPARENTED node
-   * (`Meshes/transformNode.ts` guards the camera-relative translation with
-   * `!this.parent`). Pass a `parent` with this and the flag is inert on its own
-   * — the caller has to hold the mesh at `position` relative to the camera
-   * itself, as `SceneBuilder.pinToCamera` does.
-   */
-  infiniteDistance?: boolean;
 }
 
 export interface StarBillboard {
@@ -200,19 +215,47 @@ export function createStarBillboard(scene: Scene, opts: StarBillboardOptions): S
   mesh.position = opts.direction.normalizeToNew().scale(opts.distance);
   mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
   mesh.renderingGroupId = 0;
-  // Rides the camera when asked, so `position` reads as a fixed OFFSET from the
-  // viewer rather than a fixed point in the arena. It still draws over the
-  // panorama without any sort hint: the skybox is opaque and this is
-  // alpha-blended, and Babylon draws every opaque mesh before any transparent one.
-  mesh.infiniteDistance = opts.infiniteDistance ?? false;
+  return { mesh, material: starMaterial(scene, opts, mesh, STAR_SHADER, ["position", "uv"], []) };
+}
 
+/**
+ * The same star on a half dome of `distance` round the origin, for a caller that
+ * keeps the mesh centred on the camera, as `SceneBuilder.pinToCamera` does: it
+ * then neither slides nor changes size as the viewer moves or turns, which is
+ * what a body millions of km away does. Anything nearer than `distance` hides it.
+ *
+ * It draws over the panorama without any sort hint: the skybox is opaque and
+ * this is alpha-blended, and Babylon draws every opaque mesh before any
+ * transparent one.
+ */
+export function createSkyStar(scene: Scene, opts: StarBillboardOptions): StarBillboard {
+  registerStarShaders();
+  const mesh = MeshBuilder.CreateSphere(`${opts.name}.star`, { diameter: opts.distance * 2, segments: 16, slice: 0.5 }, scene);
+  if (opts.parent) mesh.parent = opts.parent;
+  mesh.isPickable = false;
+  mesh.applyFog = false;
+  mesh.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), opts.direction.normalizeToNew(), new Quaternion());
+  mesh.renderingGroupId = 0;
+  const material = starMaterial(scene, opts, mesh, SKY_STAR_SHADER, ["position"], ["reach"]);
+  material.setFloat("reach", opts.apparentSize / (STAR_DISC_FRACTION * 2) / 2);
+  return { mesh, material };
+}
+
+function starMaterial(
+  scene: Scene,
+  opts: StarBillboardOptions,
+  mesh: Mesh,
+  shader: string,
+  attributes: string[],
+  uniforms: string[],
+): ShaderMaterial {
   const material = new ShaderMaterial(
     `${opts.name}.starMat`,
     scene,
-    { vertex: STAR_SHADER, fragment: STAR_SHADER },
+    { vertex: shader, fragment: shader },
     {
-      attributes: ["position", "uv"],
-      uniforms: ["worldViewProjection", "time", "coreColor", "shellColor", "coronaColor"],
+      attributes,
+      uniforms: ["worldViewProjection", "time", "coreColor", "shellColor", "coronaColor", ...uniforms],
       needAlphaBlending: true,
     },
   );
@@ -234,8 +277,7 @@ export function createStarBillboard(scene: Scene, opts: StarBillboardOptions): S
   // galaxy exactly as before. One blend mode, both behaviours, one draw.
   material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
   mesh.material = material;
-
-  return { mesh, material };
+  return material;
 }
 
 /** Azimuth/elevation in degrees → a unit direction in Babylon's Y-up world. */
