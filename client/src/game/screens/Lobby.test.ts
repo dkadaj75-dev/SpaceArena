@@ -191,6 +191,12 @@ describe("Lobby pages", () => {
     lobby.hide();
   });
 
+  it("says which build it is, on every page", () => {
+    mount();
+    const shown = document.querySelector<HTMLElement>(".lobby-overlay > .sa-menu-version")!;
+    expect(shown.textContent).toMatch(/^(dev|v\d+\.\d+\.\d+ · \d{4}-\d\d-\d\d \d\d:\d\d UTC)$/);
+  });
+
   it("shows one answer at a time, and comes back from either", () => {
     const lobby = mount();
     for (const name of ["solo", "multiplayer"] as const) {

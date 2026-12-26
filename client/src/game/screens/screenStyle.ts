@@ -581,6 +581,16 @@ const CSS = `
 /* Nothing else may claim vertical space: the grid is bottom-anchored, and an
    empty status line pushing it up leaves the menu floating mid-screen. */
 .sa-menu[data-diorama="on"] .sa-screen-status:empty { display: none; }
+/* Which build this is. Past the spacer that centres the menu, so it is in the bottom corner while
+   there is room, and under the last button, never over it, once the menu has to scroll. */
+.sa-menu-version {
+  order: 1;
+  align-self: flex-start;
+  font-size: 11px;
+  letter-spacing: .06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sa-menu-muted, var(--sa-n-400));
+}
 .sa-menu[data-diorama="on"] .sa-menu-sections {
   display: flex;
   flex-direction: column;

@@ -35,6 +35,16 @@
         user-select: none;
         -webkit-touch-callout: none;
         -webkit-tap-highlight-color: transparent;
+        /* Safari on iOS ignores user-scalable=no. This it obeys: a finger may
+           scroll whatever scrolls, but no pinch or double tap zooms the page,
+           whatever it lands on. */
+        touch-action: pan-x pan-y;
+      }
+
+      /* Zoomed in all the same (touchGuards.ts): let a pinch zoom out again. */
+      html[data-sa-zoomed],
+      html[data-sa-zoomed] body {
+        touch-action: auto;
       }
 
       /* Game surfaces are controls, not document text. The editor and actual
@@ -110,6 +120,7 @@
          the menu (BootScreen.cover). Same nebula, same wordmark — none of the
          launch-only furniture, which has nothing to report on a return trip. */
       #sa-boot[data-mode="curtain"] .sa-boot-stages,
+      #sa-boot[data-mode="curtain"] .sa-boot-version,
       #sa-boot[data-mode="curtain"] .sa-boot-note {
         display: none;
       }
@@ -305,6 +316,15 @@
         color: rgba(190, 215, 245, 0.75);
         text-wrap: balance;
       }
+      /* In the corner across from the ring, so a screenshot of either says which build it is of. */
+      .sa-boot-version {
+        justify-self: start;
+        align-self: end;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        font-variant-numeric: tabular-nums;
+        color: rgba(190, 215, 245, 0.6);
+      }
       .sa-boot-note[data-tone="warn"] {
         color: #ffb545;
       }
@@ -339,6 +359,7 @@
         <i class="sa-boot-ring" aria-hidden="true"></i>
       </div>
       <div class="sa-boot-note" data-boot-note></div>
+      <div class="sa-boot-version">%APP_VERSION%</div>
     </div>
 
 
