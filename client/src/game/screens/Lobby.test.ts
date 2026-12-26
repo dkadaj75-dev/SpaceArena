@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigService, GamemodeConfig } from "@space-arena/shared";
 import type { AuthService, AuthState } from "../../core/AuthService.js";
 import { ServerHealthState } from "../../core/serverHealth.js";
+import { markMissionCompleted } from "../tutorial/tutorialProgress.js";
 import { Lobby, OFFLINE_HEALTH_REFRESH_MS } from "./Lobby.js";
 
 const authed = {
@@ -163,9 +164,9 @@ describe("Lobby mode grid", () => {
   });
 });
 
-describe("Lobby mode drawer", () => {
-  function mount(onChoose = vi.fn()): Lobby {
-    return new Lobby(document.body, practiceConfigs(), auth(), new ServerHealthState(vi.fn()), {
+describe("Lobby pages", () => {
+  function mount(onChoose = vi.fn(), configs = tutorialConfigs()): Lobby {
+    return new Lobby(document.body, configs, auth(), new ServerHealthState(vi.fn().mockResolvedValue({ online: true, detail: "" })), {
       onChoose,
       onLogout: vi.fn(),
       onAccountRequested: vi.fn(),
@@ -174,107 +175,91 @@ describe("Lobby mode drawer", () => {
       onSettingsRequested: vi.fn(),
     });
   }
-  const categories = (): HTMLButtonElement[] => [
-    ...document.querySelectorAll<HTMLButtonElement>(".sa-menu-category"),
-  ];
-  const shown = (selector: string): boolean =>
-    document.querySelector<HTMLElement>(selector)?.hidden === false;
+  const page = (name: string): HTMLElement => document.querySelector<HTMLElement>(`.sa-menu-page[data-page="${name}"]`)!;
+  const gate = (name: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.sa-menu-gate[data-lobby-action="${name}"]`)!;
 
-  it("opens on one button per authored category, and no mode buttons", () => {
+  it("opens on one question, Solo or Multiplayer, with no mode in sight", () => {
     const lobby = mount();
-    expect(categories().map((b) => b.querySelector(".sa-menu-card-label")?.textContent)).toEqual([
-      "Deathmatch",
-      "Team Deathmatch",
-    ]);
+    const gates = [...document.querySelectorAll<HTMLElement>(".sa-menu-gate .sa-menu-card-label")];
+    expect(gates.map((label) => label.textContent)).toEqual(["Solo", "Multiplayer"]);
     // The modes exist — they are built once and hidden, so the online gate can
-    // still reach them — but no drawer is open.
-    expect(shown('.sa-menu-group[data-group="deathmatch"]')).toBe(false);
-    expect(lobby.openModeGroup).toBeNull();
+    // still reach them — but no page is open.
+    expect(page("root").hidden).toBe(false);
+    expect(page("root").querySelector(".sa-menu-card")).toBeNull();
+    expect(page("solo").hidden && page("multiplayer").hidden).toBe(true);
+    expect(gate("multiplayer").textContent).toContain("Deathmatch, Team Deathmatch");
     lobby.hide();
   });
 
-  it("swaps the whole root menu for that category's modes, and back again", () => {
+  it("shows one answer at a time, and comes back from either", () => {
     const lobby = mount();
-    categories()[1]!.click();
-
-    expect(lobby.openModeGroup).toBe("Team Deathmatch");
-    expect(shown('.sa-menu-group[data-group="team deathmatch"]')).toBe(true);
-    // Everything the root offered is gone: categories AND destinations.
-    expect(shown(".sa-menu-play")).toBe(false);
-    expect(shown(".sa-menu-destinations")).toBe(false);
-    expect(shown('.sa-menu-group[data-group="deathmatch"]')).toBe(false);
-
-    document.querySelector<HTMLButtonElement>(".sa-menu-back")!.click();
-    expect(lobby.openModeGroup).toBeNull();
-    expect(shown(".sa-menu-play")).toBe(true);
-    expect(shown(".sa-menu-destinations")).toBe(true);
+    for (const name of ["solo", "multiplayer"] as const) {
+      gate(name).click();
+      expect(lobby.openPage).toBe(name);
+      for (const each of ["root", "solo", "multiplayer"]) expect(page(each).hidden).toBe(each !== name);
+      page(name).querySelector<HTMLButtonElement>(".sa-menu-back")!.click();
+      expect(lobby.openPage).toBe("root");
+      expect(page("root").hidden).toBe(false);
+    }
     lobby.hide();
   });
 
-  it("launches the mode inside the drawer, not the category button", () => {
+  it("launches the mode on the page, not the button that opened it", () => {
     const onChoose = vi.fn();
     const lobby = mount(onChoose);
-    categories()[0]!.click();
+    gate("multiplayer").click();
     expect(onChoose).not.toHaveBeenCalled();
     document.querySelector<HTMLButtonElement>('[data-gamemode="gamemode.practice-bots-1v1"]')!.click();
     expect(onChoose).toHaveBeenCalledWith({ kind: "online", gamemode: "gamemode.practice-bots-1v1" });
     lobby.hide();
   });
 
+  it("offers no answer the pack cannot keep", () => {
+    const none = { get: () => undefined, getAll: () => [] } as unknown as ConfigService;
+    const lobby = mount(vi.fn(), none);
+    expect(document.querySelectorAll(".sa-menu-gate")).toHaveLength(0);
+    lobby.hide();
+  });
+
   it("comes back to the ROOT menu, whatever was open when the player left", () => {
-    // Arriving from a match or the Hangar and finding a drawer still standing
+    // Arriving from a match or the Hangar and finding a page still standing
     // reads as the game having lost its place.
-    // `show()` re-probes the server, so this one needs a probe that answers.
-    const lobby = new Lobby(
-      document.body,
-      practiceConfigs(),
-      auth(),
-      new ServerHealthState(vi.fn().mockResolvedValue({ online: true, detail: "" })),
-      {
-        onChoose: vi.fn(),
-        onLogout: vi.fn(),
-        onAccountRequested: vi.fn(),
-        onHangarRequested: vi.fn(),
-        onShopRequested: vi.fn(),
-        onSettingsRequested: vi.fn(),
-      },
-    );
-    categories()[0]!.click();
-    expect(lobby.openModeGroup).toBe("Deathmatch");
+    const lobby = mount();
+    gate("multiplayer").click();
     lobby.hide();
     lobby.show();
-    expect(lobby.openModeGroup).toBeNull();
-    expect(shown(".sa-menu-play")).toBe(true);
+    expect(lobby.openPage).toBe("root");
+    expect(page("root").hidden).toBe(false);
     lobby.hide();
   });
 
   it("flashes a pressed button, so a tap that changes the screen still answers", () => {
     const lobby = mount();
-    const category = categories()[0]!;
-    category.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    expect(category.classList.contains("sa-pressed")).toBe(true);
+    const button = gate("solo");
+    button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(button.classList.contains("sa-pressed")).toBe(true);
     // The class is what the animation hangs off; it clears when that ends, or
     // the next press would find it already applied and never restart.
-    category.dispatchEvent(new Event("animationend", { bubbles: true }));
-    expect(category.classList.contains("sa-pressed")).toBe(false);
+    button.dispatchEvent(new Event("animationend", { bubbles: true }));
+    expect(button.classList.contains("sa-pressed")).toBe(false);
     lobby.hide();
   });
 });
 
 /** The practice modes plus the tutorial config the menu button is generated from. */
-function tutorialConfigs(): ConfigService {
+function tutorialConfigs(...tutorials: unknown[]): ConfigService {
   const base = practiceConfigs();
-  const tutorial = { id: "tutorial.basics", type: "tutorial", version: 1 } as unknown as GamemodeConfig;
+  const basics = { id: "tutorial.basics", type: "tutorial", version: 1 };
   return {
     get: () => undefined,
     getAll: (type: string) =>
-      type === "tutorial" ? [tutorial] : (base.getAll as (t: string) => unknown[])(type),
+      type === "tutorial" ? (tutorials.length ? tutorials : [basics]) : (base.getAll as (t: string) => unknown[])(type),
   } as unknown as ConfigService;
 }
 
-describe("Lobby tutorial entry", () => {
+describe("Lobby solo page", () => {
   function mount(configs: ConfigService, onChoose: () => void): Lobby {
-    return new Lobby(document.body, configs, auth(), new ServerHealthState(vi.fn()), {
+    return new Lobby(document.body, configs, auth(), new ServerHealthState(vi.fn().mockResolvedValue({ online: true, detail: "" })), {
       onChoose,
       onLogout: vi.fn(),
       onAccountRequested: vi.fn(),
@@ -289,7 +274,7 @@ describe("Lobby tutorial entry", () => {
     expect(cards().map((c) => c.dataset["gamemode"])).not.toContain(undefined);
     const destinations = [...document.querySelectorAll<HTMLElement>(".sa-menu-destination")];
     expect(destinations.map((d) => d.dataset["lobbyAction"])).toEqual(["hangar", "shop", "tutorial"]);
-    expect(destinations[2]!.querySelector(".sa-menu-card-label")?.textContent).toBe("Tutorial");
+    expect(destinations[2]!.closest<HTMLElement>(".sa-menu-page")!.dataset["page"]).toBe("solo");
     lobby.hide();
   });
 
@@ -303,32 +288,33 @@ describe("Lobby tutorial entry", () => {
     lobby.hide();
   });
 
-  it("puts a tutorial that authors a menu entry with the modes, under its own name", () => {
-    const base = tutorialConfigs();
-    const solo = { id: "tutorial.solo", type: "tutorial", version: 1, menu: { label: "Solo", blurb: "Hold the line" } };
-    const configs = (only: boolean) =>
-      ({
-        get: () => undefined,
-        getAll: (type: string) =>
-          type === "tutorial" ? [...(only ? [] : base.getAll(type)), solo] : (base.getAll as (t: string) => unknown[])(type),
-      }) as unknown as ConfigService;
-
+  it("lists the campaign in its authored order, and says what is won and what is next", () => {
+    localStorage.clear();
+    const mission = (id: string, label: string, order: number) => ({ id, type: "tutorial", version: 1, menu: { label, blurb: `${label} calls`, order } });
+    const pack = tutorialConfigs(mission("tutorial.mars", "Mars", 2), mission("tutorial.moon", "The Moon", 1));
     const onChoose = vi.fn();
-    const lobby = mount(configs(false), onChoose);
-    const button = document.querySelector<HTMLButtonElement>('.sa-menu-play [data-lobby-action="solo"]')!;
-    expect(button.textContent).toContain("Solo");
-    expect(button.textContent).toContain("Hold the line");
-    expect(button.disabled).toBe(false);
-    button.click();
-    expect(onChoose).toHaveBeenCalledWith({ kind: "tutorial", id: "tutorial.solo" });
-    expect(document.querySelector('[data-lobby-action="tutorial"]')).not.toBeNull();
-    lobby.hide();
-    document.body.replaceChildren();
-
+    const lobby = mount(pack, onChoose);
+    const missions = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('[data-page="solo"] .sa-menu-mission')];
+    const read = (selector: string) => missions().map((card) => card.querySelector(selector)!.textContent);
+    expect(read(".sa-menu-card-label")).toEqual(["The Moon", "Mars"]);
+    expect(read(".sa-menu-card-blurb")).toEqual(["The Moon calls", "Mars calls"]);
+    expect(read(".sa-menu-mission-badge")).toEqual(["1", "2"]);
+    expect(read(".sa-menu-mission-note")).toEqual(["Next mission", ""]);
+    // Nothing is locked: the story has an order, the player does not have to.
+    expect(missions().every((card) => !card.disabled)).toBe(true);
+    missions()[1]!.click();
+    expect(onChoose).toHaveBeenCalledWith({ kind: "tutorial", id: "tutorial.mars" });
     // A mission is not flight school: on its own it raises no Tutorial entry.
-    const alone = mount(configs(true), onChoose);
     expect(document.querySelector('[data-lobby-action="tutorial"]')).toBeNull();
-    alone.hide();
+
+    // Won while the menu was away, and shown when it comes back.
+    markMissionCompleted("tutorial.moon");
+    lobby.hide();
+    lobby.show();
+    expect(read(".sa-menu-mission-badge")).toEqual(["✓", "2"]);
+    expect(read(".sa-menu-mission-note")).toEqual(["Completed", "Next mission"]);
+    lobby.hide();
+    localStorage.clear();
   });
 
   it("is absent from a content pack that ships no tutorial", () => {
@@ -513,9 +499,9 @@ describe("Lobby online gate", () => {
   it("makes an unplayable card LOOK unplayable, and says why in the open", () => {
     const lobby = mount({ status: "anonymous" } as AuthState);
     expect(cards().every((c) => c.disabled && c.classList.contains("locked"))).toBe(true);
-    // One line per drawer, so the reason is under whichever group is open.
-    expect(notes()).toHaveLength(2);
-    expect(notes().every((n) => !n.hidden)).toBe(true);
+    // One line for the page, under the cards it explains.
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0]!.hidden).toBe(false);
     expect(notes()[0]!.textContent).toContain("Log in to play online");
     // The tooltip stays for a mouse — it is just no longer the only channel.
     expect(cards()[0]!.title).toContain("Log in to play online");

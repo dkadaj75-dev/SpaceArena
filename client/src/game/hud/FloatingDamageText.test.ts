@@ -4,9 +4,9 @@ import {
   DAMAGE_FULL_VISIBLE_DISTANCE,
   DAMAGE_HIDDEN_DISTANCE,
   FloatingDamageText,
+  arcHeight,
   critPop,
   damageDistanceOpacity,
-  damageTextScale,
   formatDamageAmount,
 } from "./FloatingDamageText.js";
 
@@ -41,14 +41,13 @@ describe("FloatingDamageText", () => {
   // Whole numbers only (2026-08-14): a beam's per-tick fraction used to show as
   // "2.5" and read as noise. Rounding never reaches 0 — `add()` has already
   // rejected a non-positive hit, so anything that gets here landed.
-  it("formats every value as a whole number and scales larger hits without unbounded growth", () => {
+  it("formats every value as a whole number", () => {
     expect(formatDamageAmount(0.04)).toBe("1");
     expect(formatDamageAmount(0.5)).toBe("1");
     expect(formatDamageAmount(2.34)).toBe("2");
     expect(formatDamageAmount(2.5)).toBe("3");
     expect(formatDamageAmount(24.4)).toBe("24");
     expect(formatDamageAmount(24.6)).toBe("25");
-    expect(damageTextScale(1000)).toBe(1.65);
   });
 
   it("fades a value out between the full-visible and hidden distances", () => {
@@ -80,7 +79,7 @@ describe("FloatingDamageText", () => {
     text.consumeEvents([damage(7)]);
     text.update(snapshot(450), snapshot(450), 1, 16);
     const label = root.querySelector<HTMLElement>(".hud-damage-number:not([hidden])")!;
-    // Halfway through the band, times the (still full) lifetime opacity.
+    // Halfway through the band; its age has not begun to count.
     expect(Number(label.style.opacity)).toBeCloseTo(0.5, 2);
     // The same ship drifts past the cutoff: its label goes, slot and all.
     text.update(snapshot(600), snapshot(600), 1, 16);
@@ -210,7 +209,7 @@ describe("FloatingDamageText", () => {
       return true;
     } });
     text.consumeEvents([damage(3)]);
-    text.update(snapshot(), snapshot(), 1, 1001);
+    text.update(snapshot(), snapshot(), 1, 1101);
     expect(root.querySelector(".hud-damage-number:not([hidden])")).toBeNull();
     text.dispose();
   });
@@ -273,23 +272,44 @@ describe("FloatingDamageText", () => {
       expect(shown().map((label) => label.classList.contains("crit"))).toEqual([false, true, true]);
     });
 
-    it("bursts it out big, then lets it hang and outlast the others", () => {
-      expect(critPop(0)).toBeGreaterThan(2);
-      expect(critPop(60)).toBeLessThan(critPop(20));
-      expect(critPop(170)).toBe(1);
+    it("throws an ordinary number up and to one side, and lets it drop back as it fades", () => {
+      text.consumeEvents([damage(9)]);
+      const seen: Array<[x: number, y: number, opacity: number]> = [];
+      for (let step = 0; step < 10; step++) {
+        wait(100);
+        const [, x, y] = /translate\((-?\d+)px, (-?\d+)px\)/.exec(shown()[0]!.style.transform)!;
+        seen.push([Number(x), Number(y), Number(shown()[0]!.style.opacity)]);
+      }
+      const x = seen.map(([at]) => at);
+      expect([...x].sort((one, other) => other - one)).toEqual(x); // ever further to its side
+      const top = Math.min(...seen.map(([, y]) => y));
+      expect(top).toBeLessThan(40 - 19 * 3);
+      expect(seen.at(-1)![1]).toBeGreaterThan(top + 5);
+      expect([seen[3]![2], seen.at(-1)![2]].map((o) => o === 1)).toEqual([true, false]);
+      expect(arcHeight(0)).toBeCloseTo(0, 9);
+    });
+
+    it("tells a laser from a cannon by its colour, and keeps the two apart", () => {
+      text.consumeEvents([damage(9), { ...damage(8), damageType: "energy" } as SimEvent, { ...damage(30), damageType: "hybrid" } as SimEvent]);
+      expect(shown().map((label) => [label.textContent, label.classList.contains("spell")])).toEqual([["9", false], ["38", true]]);
+    });
+
+    it("swells to twice its size in an instant, then hangs over the ship and outlasts the others", () => {
+      expect([critPop(0), critPop(50), critPop(150), critPop(250), critPop(900)]).toEqual([1, 2, 1.5, 1, 1]);
       text.consumeEvents([damage(9), damage(18, true)]);
-      wait(16);
+      wait(45);
       const [plain, crit] = shown();
       expect(plain!.style.transform).not.toContain("scale");
-      expect(crit!.style.transform).toContain("scale");
-      wait(300);
-      const heightOf = (label: HTMLElement): number => Number(/, (-?\d+)px\)/.exec(label.style.transform)![1]);
+      expect(Number(/scale\((.+)\)/.exec(crit!.style.transform)![1])).toBeGreaterThan(1.8);
+      wait(250);
       expect(crit!.style.transform).not.toContain("scale");
-      expect(heightOf(plain!)).toBeLessThan(20);
-      expect(heightOf(crit!)).toBe(2); // where it landed
-      wait(800);
-      expect(said()).toEqual(["18"]);
+      const placed = crit!.style.transform;
+      wait(400);
+      expect(crit!.style.transform).toBe(placed);
       wait(500);
+      expect(said()).toEqual(["18"]);
+      expect(crit!.style.transform).not.toBe(placed);
+      wait(800);
       expect(said()).toEqual([]);
     });
 
@@ -303,14 +323,15 @@ describe("FloatingDamageText", () => {
       for (const side of [at.filter(([x]) => x < 30), at.filter(([x]) => x > 30)]) {
         expect(side).toHaveLength(3);
         const heights = side.map(([, y]) => y); // oldest first, so highest first
-        expect(heights[1]! - heights[0]!).toBeGreaterThanOrEqual(30);
-        expect(heights[2]! - heights[1]!).toBeGreaterThanOrEqual(30);
+        // No closer than the numbers are tall.
+        expect(heights[1]! - heights[0]!).toBeGreaterThanOrEqual(29);
+        expect(heights[2]! - heights[1]!).toBeGreaterThanOrEqual(29);
       }
     });
 
     it("shows a strike that a shield stopped, in the shield's own colour", () => {
       text.consumeEvents([{ type: "shieldAbsorb", targetId: ENEMY, sourceId: PLAYER, hardpointIndex: 0, amount: 30, hullAvoided: 15, damageType: "energy", crit: true }]);
-      expect(shown()[0]!.className).toBe("hud-damage-number shield hostile crit");
+      expect(shown()[0]!.className).toBe("hud-damage-number shield hostile spell crit");
     });
 
     it("still shows the hit that destroyed the ship", () => {

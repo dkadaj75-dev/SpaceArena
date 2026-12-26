@@ -14,9 +14,10 @@ import {
   type ServerHealthState,
 } from "../../core/serverHealth.js";
 import { applyMenuTheme, createMenuBackdrop, injectScreenStyle } from "./screenStyle.js";
-import { GROUP_ICON, iconElement } from "./menuIcons.js";
+import { iconElement } from "./menuIcons.js";
 import { menuGroups } from "./menuModes.js";
 import type { MenuTheme } from "./menuTheme.js";
+import { missionCompleted } from "../tutorial/tutorialProgress.js";
 
 const log = createLogger("Lobby");
 
@@ -52,14 +53,11 @@ export interface LobbyCallbacks {
   onVisibilityChange?: (visible: boolean) => void;
 }
 
-/**
- * The tutorial's own menu entry closes the single Play list; preceding mode
- * rows are online and share one launch path.
- */
-const TUTORIAL_LABEL = "Tutorial";
+/** What the menu shows: the one question it opens with, or what lies behind either answer. */
+export type LobbyPage = "root" | "solo" | "multiplayer";
 
 /**
- * Why a drawer full of mode cards refuses to open a match.
+ * Why a page full of mode cards refuses to open a match.
  *
  * "Skip (offline practice)" against a REACHABLE server leaves you unauthed, so
  * every mode card comes back disabled — and the only explanation used to be a
@@ -68,14 +66,18 @@ const TUTORIAL_LABEL = "Tutorial";
  * account, since the link that got you here promised offline practice.
  */
 const ONLINE_LOCKED_NOTE =
-  "Log in to play online — offline practice is in the Tutorial and the Hangar.";
+  "Log in to play online. Everything under Solo works without an account.";
 
 /**
  * Main menu (ROADMAP §7 2.8 client, restyled by §10 5.8).
  *
- * Structure is deliberately data-first: the layout is fixed but
- * the mode cards in the Play list are generated from the gamemode configs, so
- * a content pack that adds a mode gets a menu entry with no code change. The
+ * It opens on a single question, Solo or Multiplayer (owner 2026-12-26: the
+ * first screen must not overwhelm), and nothing else competes with it. Each
+ * answer is one page of things to start, never a menu of menus.
+ *
+ * Structure is deliberately data-first: the layout is fixed but the mode cards
+ * are generated from the gamemode configs and the missions from the tutorial
+ * configs, so a content pack that adds one gets an entry with no code change. The
  * look — nebula backdrop, cyan/orange accents, title treatment — comes from
  * `theme.menu` through {@link applyMenuTheme}, and hot-reloads with the theme.
  *
@@ -100,16 +102,12 @@ export class Lobby {
   private readonly offlineDetail: HTMLSpanElement;
   private readonly onlineCount: HTMLDivElement;
   private healthRefreshTimer: ReturnType<typeof setInterval> | null = null;
-  /** Root view: the category buttons. */
-  private readonly play: HTMLDivElement;
-  /** Root view: Hangar / Shop / Tutorial. */
-  private readonly destinations: HTMLDivElement;
-  /** One built-and-hidden panel of mode cards per authored group, by title. */
-  private readonly groupPanels = new Map<string, HTMLDivElement>();
-  /** One "log in to play online" line per drawer, raised with the gate itself. */
-  private readonly lockedNotes: HTMLDivElement[] = [];
-  /** Which group's modes are open, or null for the root menu. */
-  private openGroup: string | null = null;
+  /** Every page, built once and hidden: `setBusy` and the online gate walk one fixed list of buttons. */
+  private readonly pages: Record<LobbyPage, HTMLDivElement> = { root: page("root"), solo: page("solo"), multiplayer: page("multiplayer") };
+  /** "Log in to play online", under the modes it explains. */
+  private readonly lockedNote: HTMLDivElement;
+  private readonly missions: { id: string; card: HTMLButtonElement; badge: HTMLElement; note: HTMLElement }[] = [];
+  private current: LobbyPage = "root";
   /**
    * The server's last player count. Held because the line it feeds is gated on
    * BEING able to play online, which changes on auth events the health probe
@@ -174,7 +172,7 @@ export class Lobby {
     titleWrap.append(this.titleEl, this.subtitleEl, rule, this.onlineCount);
     this.root.append(titleWrap);
 
-    // Built before buildSections() so the Online section can adopt it as its
+    // Built before buildSections() so the Multiplayer page can adopt it as its
     // first child; hidden until someone reports the server missing.
     this.offlineBadge = document.createElement("div");
     this.offlineBadge.className = "sa-menu-offline-badge";
@@ -186,8 +184,11 @@ export class Lobby {
     this.sections = document.createElement("div");
     this.sections.className = "sa-menu-sections";
     this.root.append(this.sections);
-    this.play = document.createElement("div");
-    this.destinations = document.createElement("div");
+    this.lockedNote = document.createElement("div");
+    this.lockedNote.className = "sa-menu-locked-note";
+    this.lockedNote.dataset["lobbyLocked"] = "";
+    this.lockedNote.textContent = ONLINE_LOCKED_NOTE;
+    this.lockedNote.hidden = true;
     this.buildSections();
 
     this.status = document.createElement("div");
@@ -217,127 +218,106 @@ export class Lobby {
     this.subtitleEl.textContent = menu.titleSubtitle;
   }
 
-  /**
-   * The Play grid, then the destinations row.
-   *
-   * Modes are grouped by their authored `menu.group` — the sections' SHAPE is
-   * fixed here, their content is not, so a pack that adds a mode still gets a
-   * menu entry with no code change. Destinations (Hangar, Shop, Tutorial) are
-   * deliberately a different shape from modes: they are places you go, not
-   * matches you start, and a player should never have to read a label to tell
-   * the two apart.
-   */
   private buildSections(): void {
-    const gamemodes = this.configs.getAll<GamemodeConfig>("gamemode");
+    this.sections.append(this.pages.root, this.pages.solo, this.pages.multiplayer);
+    const solo = this.buildSolo();
+    const multiplayer = this.buildMultiplayer();
 
-    // The badge is about the SERVER, not about one group, so it sits above the
-    // whole grid rather than inside it — as a child of the wrapping grid it
-    // shared a row with the first group and sat on its heading.
-    this.sections.append(this.offlineBadge);
+    const gates = document.createElement("div");
+    gates.className = "sa-menu-play";
+    if (solo) gates.append(this.button("Solo", solo, "solo", () => this.open("solo"), "sa-menu-gate"));
+    if (multiplayer) gates.append(this.button("Multiplayer", multiplayer, "multiplayer", () => this.open("multiplayer"), "sa-menu-gate"));
 
-    // ROOT: one button per authored group, not one per mode. The groups still
-    // come from `gamemode.menu.group`, so a pack that adds a category gets a
-    // button with no code change — the same property the flat grid had.
-    this.play.className = "sa-menu-play";
-    this.sections.append(this.play);
+    // Places to go, not things to start: smaller, and below the question.
+    const destinations = document.createElement("div");
+    destinations.className = "sa-menu-destinations";
+    destinations.append(
+      this.button("Hangar", "", "hangar", () => this.callbacks.onHangarRequested()),
+      // Offline-capable like the Hangar: the ledger is local without an account,
+      // so a pilot with no login can still buy (contract §3).
+      this.button("Shop", "", "shop", () => this.callbacks.onShopRequested()),
+    );
+    this.pages.root.append(gates, destinations);
+    this.open("root");
+  }
 
-    const drawers = document.createElement("div");
-    drawers.className = "sa-menu-modes";
+  /** The campaign in the order it is authored, then flight school. Returns what its button promises; empty ⇒ no page. */
+  private buildSolo(): string {
+    const tutorials = this.configs.getAll<TutorialConfig>("tutorial");
+    const campaign = tutorials.filter((each) => each.menu).sort((a, b) => a.menu!.order - b.menu!.order);
+    // The tutorial is a content config, so a pack without it has no button.
+    const school = tutorials.some((each) => !each.menu);
+    if (campaign.length === 0 && !school) return "";
+    const cards = document.createElement("div");
+    cards.className = "sa-menu-cards";
+    campaign.forEach(({ id, menu }, i) => {
+      const card = this.button(menu!.label, menu!.blurb, "solo", () => this.choose({ kind: "tutorial", id }), "sa-menu-mission");
+      card.dataset["mission"] = id;
+      const badge = span("sa-menu-mission-badge", String(i + 1));
+      card.querySelector(".sa-menu-icon")!.replaceWith(badge);
+      const note = span("sa-menu-mission-note", "");
+      card.querySelector(".sa-menu-card-text")!.append(note);
+      this.missions.push({ id, card, badge, note });
+      cards.append(card);
+    });
+    if (school) cards.append(this.button("Tutorial", "Learn to fly", "tutorial", () => this.choose({ kind: "tutorial" })));
+    this.pages.solo.append(heading(campaign.length ? "Campaign" : "Solo"), cards, this.backButton());
+    return campaign.length ? "Play the story" : "Learn to fly";
+  }
 
-    for (const group of menuGroups(gamemodes)) {
-      const key = group.title.toLowerCase();
-      this.play.append(
-        this.destination(
-          group.title,
-          modeCountLabel(group.modes.length),
-          GROUP_ICON[key] ?? group.modes[0]?.icon,
-          () => this.openModes(group.title),
-          "sa-menu-category",
-        ),
-      );
+  /** Which missions are behind the player, and which one is next. Read every time the menu appears. */
+  private renderMissions(): void {
+    const next = this.missions.find(({ id }) => !missionCompleted(id));
+    this.missions.forEach((mission, i) => {
+      const done = missionCompleted(mission.id);
+      mission.badge.textContent = done ? "✓" : String(i + 1);
+      mission.note.textContent = done ? "Completed" : mission === next ? "Next mission" : "";
+      mission.card.classList.toggle("done", done);
+      mission.card.classList.toggle("next", mission === next);
+    });
+  }
 
-      // DRAWER: built now and hidden, never on demand — `setBusy` and the
-      // online gate walk one fixed list of buttons, and cards that only existed
-      // while their drawer was open would fall out of it.
+  /**
+   * Every mode at once, under the heading its config authored
+   * (`gamemode.menu.group`): with one of them per heading or two, opening each
+   * group separately was a menu inside a menu.
+   */
+  private buildMultiplayer(): string {
+    const groups = menuGroups(this.configs.getAll<GamemodeConfig>("gamemode"));
+    if (groups.length === 0) return "";
+    const grid = document.createElement("div");
+    grid.className = "sa-menu-play";
+    for (const group of groups) {
       const box = document.createElement("div");
       box.className = "sa-menu-group";
-      box.dataset["group"] = key;
-      box.hidden = true;
-
-      const heading = document.createElement("h2");
-      heading.className = "sa-menu-group-title";
-      heading.textContent = group.title;
-      box.append(heading);
-
+      box.dataset["group"] = group.title.toLowerCase();
       const cards = document.createElement("div");
       cards.className = "sa-menu-cards";
       for (const mode of group.modes) {
         cards.append(this.modeCard(mode.id, mode.label, mode.blurb, mode.icon, mode.teams));
       }
-      box.append(cards);
-
-      // Under the cards it explains, not above them: the reason a card is dead
-      // belongs where the finger already is.
-      const lockedNote = document.createElement("div");
-      lockedNote.className = "sa-menu-locked-note";
-      lockedNote.dataset["lobbyLocked"] = "";
-      lockedNote.textContent = ONLINE_LOCKED_NOTE;
-      lockedNote.hidden = true;
-      box.append(lockedNote);
-      this.lockedNotes.push(lockedNote);
-
-      box.append(
-        this.destination("Back", "", "back", () => this.openModes(null), "sa-menu-back"),
-      );
-
-      this.groupPanels.set(group.title, box);
-      drawers.append(box);
+      box.append(heading(group.title), cards);
+      grid.append(box);
     }
-    // A tutorial that authors its own menu entry is something to play, not a
-    // lesson: it sits with the modes and needs neither an account nor a server.
-    for (const { id, menu } of this.configs.getAll<TutorialConfig>("tutorial")) {
-      if (!menu) continue;
-      const entry = this.destination(menu.label, menu.blurb, "solo", () => this.choose({ kind: "tutorial", id }), "sa-menu-category");
-      this.play.append(entry);
-    }
-    this.sections.append(drawers);
-
-    this.destinations.className = "sa-menu-destinations";
-    this.destinations.append(
-      this.destination("Hangar", "Fit and paint your ship", "hangar", () => this.callbacks.onHangarRequested()),
-      // Offline-capable like the Hangar: the ledger is local without an account,
-      // so a pilot with no login can still buy (contract §3).
-      this.destination("Shop", "Hulls, modules, skins", "shop", () => this.callbacks.onShopRequested()),
-    );
-    // The tutorial is a content config, so a pack without it has no button.
-    if (this.hasTutorial()) {
-      this.destinations.append(
-        this.destination(TUTORIAL_LABEL, "Learn to fly", "tutorial", () => this.choose({ kind: "tutorial" })),
-      );
-    }
-    this.sections.append(this.destinations);
-    this.openModes(null);
+    this.pages.multiplayer.append(this.offlineBadge, grid, this.lockedNote, this.backButton());
+    return groups.map((group) => group.title).join(", ");
   }
 
-  /**
-   * Swap between the root menu and one group's modes. `null` is the root.
-   *
-   * Everything the root offers hides together — categories AND destinations —
-   * so the drawer is the only thing to answer. The header stays: the account
-   * chip and the settings gear are about the player, not about this screen.
-   */
-  private openModes(group: string | null): void {
-    this.openGroup = group !== null && this.groupPanels.has(group) ? group : null;
-    const atRoot = this.openGroup === null;
-    this.play.hidden = !atRoot;
-    this.destinations.hidden = !atRoot;
-    for (const [title, panel] of this.groupPanels) panel.hidden = title !== this.openGroup;
-    this.sections.dataset["view"] = atRoot ? "root" : "modes";
+  private backButton(): HTMLButtonElement {
+    return this.button("Back", "", "back", () => this.open("root"), "sa-menu-back");
   }
 
-  /** Which group's modes are open, or null at the root. Exposed for tests. */
-  get openModeGroup(): string | null {
-    return this.openGroup;
+  /** Swap what the menu shows. The header stays: the account chip and the gear are about the player, not a page. */
+  private open(to: LobbyPage): void {
+    this.current = to;
+    for (const [name, el] of Object.entries(this.pages)) el.hidden = name !== to;
+    this.sections.dataset["view"] = to;
+    this.renderMissions();
+  }
+
+  /** Which page is showing. Exposed for tests. */
+  get openPage(): LobbyPage {
+    return this.current;
   }
 
   /** A match you can start: icon, the short label, and what it actually is. */
@@ -372,21 +352,17 @@ export class Lobby {
     return card;
   }
 
-  /**
-   * A button that is not a match: a place you go, a category to open, or the
-   * way back out of one. `extraClass` styles it as a category card or as the
-   * small Back chip without duplicating the markup three times.
-   */
-  private destination(
+  /** A button that is not a match against others: a place you go, a page to open, a mission, or the way back. */
+  private button(
     label: string,
     blurb: string,
     icon: string | undefined,
     onClick: () => void,
-    extraClass = "",
+    kind = "sa-menu-destination",
   ): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `sa-menu-btn ${extraClass || "sa-menu-destination"}`;
+    button.className = `sa-menu-btn ${kind}`;
     button.dataset["lobbyAction"] = label.toLowerCase();
     button.append(iconElement(icon));
 
@@ -415,7 +391,7 @@ export class Lobby {
    * Wire a click AND the press flash that answers it.
    *
    * The flash is an animation restarted by hand rather than a `:active` rule,
-   * because the tap that opens a drawer hides the button it landed on — a
+   * because the tap that opens a page hides the button it landed on — a
    * `:active` style would be torn off before it painted. Started on
    * `pointerdown` so a touch answers under the finger rather than after the
    * tap resolves; a keyboard activation (`detail === 0`) has no pointer phase,
@@ -436,11 +412,6 @@ export class Lobby {
       if ((event as MouseEvent).detail === 0) flash();
       onClick();
     });
-  }
-
-  /** Whether this pack ships a tutorial for the button to launch. */
-  private hasTutorial(): boolean {
-    return this.configs.getAll<TutorialConfig>("tutorial").some((tutorial) => !tutorial.menu);
   }
 
   private renderHeader(state: AuthState): void {
@@ -562,7 +533,7 @@ export class Lobby {
       el.classList.toggle("locked", locked);
       el.title = !serverUp ? SERVER_OFFLINE_HINT : authed ? "" : ONLINE_LOCKED_NOTE;
     }
-    for (const note of this.lockedNotes) note.hidden = !locked;
+    this.lockedNote.hidden = !locked;
     this.renderOnlineCount();
   }
 
@@ -587,9 +558,9 @@ export class Lobby {
   show(): void {
     this.root.style.display = "flex";
     // The main menu is always the ROOT menu. Arriving from a match, the Hangar
-    // or the Shop and finding the drawer you last opened still standing reads
+    // or the Shop and finding the page you last opened still standing reads
     // as the game having lost its place.
-    this.openModes(null);
+    this.open("root");
     this.setBusy(false, "");
     void this.serverHealth.refresh();
     this.syncHealthRefreshTimer();
@@ -629,9 +600,18 @@ export class Lobby {
   }
 }
 
-/** "3 modes" under a category button — what the drawer holds, before opening it. */
-function modeCountLabel(count: number): string {
-  return count === 1 ? "1 mode" : `${count} modes`;
+function page(name: LobbyPage): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = "sa-menu-page";
+  el.dataset["page"] = name;
+  return el;
+}
+
+function heading(text: string): HTMLHeadingElement {
+  const el = document.createElement("h2");
+  el.className = "sa-menu-group-title";
+  el.textContent = text;
+  return el;
 }
 
 function span(className: string, text: string): HTMLSpanElement {

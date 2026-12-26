@@ -17,6 +17,8 @@ import "@fontsource/rajdhani/600.css";
 import "@fontsource/titillium-web/400.css";
 import "@fontsource/titillium-web/600.css";
 import "@fontsource/titillium-web/700.css";
+// Damage numbers only: the flared, bookish figures role-playing games are read by.
+import "@fontsource/philosopher/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-ext-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
@@ -114,7 +116,7 @@ import { runTeardown } from "./game/matchTeardown.js";
 import { TutorialDirector, type TutorialHost } from "./game/tutorial/TutorialDirector.js";
 import { TutorialOverlay, showTutorialToast } from "./game/tutorial/TutorialOverlay.js";
 import type { MissionStage } from "./game/solo/MissionStage.js";
-import { markTutorialCompleted } from "./game/tutorial/tutorialProgress.js";
+import { markMissionCompleted, markTutorialCompleted } from "./game/tutorial/tutorialProgress.js";
 import { SettingsScreen } from "./game/screens/SettingsScreen.js";
 import { FullscreenPrompt } from "./game/screens/FullscreenPrompt.js";
 import { loadingRoster, MatchLoadingScreen } from "./game/screens/MatchLoadingScreen.js";
@@ -1363,6 +1365,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // A SKIP counts as completion: the player made a decision, and asking
       // again would be the game arguing with them.
       if (!isMission(config)) markTutorialCompleted();
+      else if (outcome === "completed") markMissionCompleted(config.id);
       const score = { kills: tutorial?.kills ?? 0, seconds: tutorial?.flightSec ?? 0 };
       const downed = tutorial?.downed ?? false;
       tutorial = null;

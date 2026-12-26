@@ -36,10 +36,31 @@ export function markTutorialCompleted(): void {
   }
 }
 
+/** The missions this browser has won, for the menu to show. Nothing is locked behind them. */
+const MISSIONS_KEY = "sa.missions.completed";
+
+export function missionCompleted(id: string): boolean {
+  try {
+    return (store()?.getItem(MISSIONS_KEY) ?? "").split(" ").includes(id);
+  } catch {
+    return false;
+  }
+}
+
+export function markMissionCompleted(id: string): void {
+  if (missionCompleted(id)) return;
+  try {
+    store()?.setItem(MISSIONS_KEY, `${store()?.getItem(MISSIONS_KEY) ?? ""} ${id}`.trim());
+  } catch {
+    // As above: the menu shows the mission as not played, and it plays.
+  }
+}
+
 /** Used by tests and by a dev reset; never wired to a shipped control. */
 export function clearTutorialProgress(): void {
   try {
     store()?.removeItem(KEY);
+    store()?.removeItem(MISSIONS_KEY);
   } catch {
     /* nothing to clear */
   }

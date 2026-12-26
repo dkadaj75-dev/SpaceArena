@@ -1133,57 +1133,36 @@ const CSS = `
   0% { opacity: 0.75; }
   100% { opacity: 0; }
 }
-/* RPG-style damage values: the node pool lives above the 3D canvas and each
-   number uses both a dark outline and shadow so it survives lunar terrain. */
-.hud-floating-damage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* Damage numbers in the manner of World of Warcraft: flared figures, flat colour, a heavy black
+   edge, and no glow. The container's font size is one ordinary number (FloatingDamageText). */
+.hud-floating-damage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  font: 700 17px/1 "Philosopher", Georgia, serif;
+}
 .hud-damage-number {
   position: absolute;
   left: 0;
   top: 0;
-  color: var(--hud-hull, var(--sa-white));
-  font-family: var(--hud-font-display, system-ui, sans-serif);
-  /* Legible over the terrain on a phone without crowding the ship it belongs to.
-     The per-label --hud-damage-scale (set from the hit size) rides on top, and
-     --hud-damage-size lets one kind size itself up or down (.shield, .crit). */
-  font-size: calc(var(--hud-damage-size, 13px) * var(--hud-damage-scale, 1));
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: 0.025em;
+  color: #fff;
   white-space: nowrap;
-  text-shadow: -1px -1px 0 rgba(2, 5, 12, .95), 1px -1px 0 rgba(2, 5, 12, .95), -1px 1px 0 rgba(2, 5, 12, .95), 1px 1px 0 rgba(2, 5, 12, .95), 0 0 8px currentColor;
+  -webkit-text-stroke: .2em #000;
+  paint-order: stroke fill;
+  text-shadow: .06em .09em .08em rgba(0, 0, 0, .85);
   will-change: transform, opacity;
 }
-/* Colour reads WHO was hit (design system v1.0): red is threat to my side,
-   white is neutral information about theirs. */
-.hud-damage-number.friendly { color: var(--hud-danger, var(--sa-red-500)); }
-.hud-damage-number.hostile { color: var(--hud-text, var(--sa-white)); }
-/* Shield absorbs are damage AVOIDED, not damage taken, so they are the one
-   value that leaves the red/white axis: the HUD's own blue (--hud-primary, the
-   same token the rims, ticks and armed rings use — no bespoke hex) and 10px
-   against the 13px base, so an absorb reads as a smaller, cooler footnote to
-   the hull number beside it rather than competing with it. Declared AFTER the
-   two relation rules, which it deliberately overrides at equal specificity. */
-.hud-damage-number.shield {
-  --hud-damage-size: 10px;
-  color: var(--hud-primary, var(--sa-blue-500));
-  opacity: .9;
-  font-weight: 700;
-}
-/* Hull GIVEN BACK by a repair field (2026-08-22) leaves the same axis in the
-   other direction: green is the board's one helpful colour and nothing else on
-   the HUD uses it, so a "+40" can never be misread as a hit. Same override
-   position as .shield above, and at the full hull size — a heal is as
-   load-bearing as the damage it undoes. */
-.hud-damage-number.repair {
-  color: var(--hud-repair, var(--sa-green-500));
-  font-weight: 700;
-}
-/* A CRITICAL STRIKE: nearly twice the size and gold, above the ordinary numbers. One that
-   hits my own side keeps the red that says so, and one a shield stopped keeps its blue. */
-.hud-damage-number.crit { --hud-damage-size: 23px; z-index: 1; font-weight: 900; }
-.hud-damage-number.crit.hostile:not(.shield) { color: var(--hud-gold, #FFC83D); }
-.hud-damage-number.crit.shield { --hud-damage-size: 15px; opacity: 1; }
+/* Lasers and warheads are the spells of this game. */
+.hud-damage-number.spell { color: #ffff00; }
+.hud-damage-number.friendly { color: #ff2020; }
+/* What a shield stopped is damage avoided: smaller, and in the blue the HUD gives shields. */
+.hud-damage-number.shield { font-size: .78em; color: var(--hud-primary, var(--sa-blue-500)); }
+/* Hull given back. Nothing else on the HUD is green, so "+40" is never read as a hit. */
+.hud-damage-number.repair { color: var(--hud-repair, var(--sa-green-500)); }
+/* A critical strike is told by its size: 1.83 times, as there. */
+.hud-damage-number.crit { font-size: 1.83em; z-index: 1; -webkit-text-stroke-width: .16em; }
+.hud-damage-number.crit.shield { font-size: 1.43em; }
 
 /* --- Results overlay --- */
 .hud-results {

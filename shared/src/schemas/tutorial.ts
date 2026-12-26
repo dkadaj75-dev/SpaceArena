@@ -287,8 +287,8 @@ export const tutorialSchema = z.object({
   instructor: z.string().default("ARENA COMMAND"),
   /** Toast raised when the last step completes. */
   completeToast: z.string().min(1),
-  /** Its own entry in the menu's Play list. Without one it is reached as the Tutorial. */
-  menu: z.object({ label: z.string().min(1), blurb: z.string().default("") }).optional(),
+  /** Its place in the campaign on the menu's Solo page. Without one it is reached as the Tutorial. */
+  menu: z.object({ label: z.string().min(1), blurb: z.string().default(""), order: z.number().default(0) }).optional(),
   /** MISSION. Where the attackers come from. */
   rift: z.object({ position: vec3, radius: z.number().positive() }).optional(),
   /**

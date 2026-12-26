@@ -8,8 +8,9 @@
   "instructor": "Control",
   "completeToast": "The reactor is still running, and Station 33 is still here.",
   "menu": {
-    "label": "Solo",
-    "blurb": "Defend Station 33"
+    "label": "The Moon",
+    "blurb": "Defend Station 33",
+    "order": 1
   },
   "pilot": {
     "ship": "ship.interceptor",

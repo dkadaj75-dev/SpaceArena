@@ -626,8 +626,9 @@ const CSS = `
 
 /* --- Menu buttons ---
    .sa-menu-btn is the shared plate; the kind class says what it DOES:
-   .sa-menu-card starts a match, .sa-menu-category opens that kind's drawer,
-   .sa-menu-destination goes somewhere, .sa-menu-back comes out. */
+   .sa-menu-gate is one of the two answers the menu opens with, .sa-menu-card
+   starts a match, .sa-menu-mission a mission, .sa-menu-destination goes
+   somewhere, .sa-menu-back comes out. */
 .sa-menu-btn {
   position: relative;
   display: flex;
@@ -644,7 +645,7 @@ const CSS = `
   transition: transform 140ms ease-out, background 140ms ease-out;
   touch-action: manipulation;
 }
-.sa-menu-card, .sa-menu-category { min-width: 152px; }
+.sa-menu-card { min-width: 152px; }
 .sa-menu-btn::before {
   content: "";
   position: absolute;
@@ -707,7 +708,19 @@ const CSS = `
 .sa-menu-btn:hover:not(:disabled) .sa-menu-card-blurb,
 .sa-menu-btn:focus-visible .sa-menu-card-blurb { color: rgba(255, 255, 255, .82); }
 
-/* --- Places you go: wider, quieter, and visibly not a match --- */
+/* --- Solo or Multiplayer: the only question the first screen asks --- */
+.sa-menu-gate {
+  width: min(300px, 100%);
+  min-height: 92px;
+  gap: 16px;
+  padding: 14px 22px 14px 20px;
+}
+.sa-menu-gate .sa-menu-icon svg { width: 42px; height: 42px; }
+.sa-menu-gate .sa-menu-card-text { gap: 4px; }
+.sa-menu-gate .sa-menu-card-label { font-size: 22px; }
+.sa-menu-gate .sa-menu-card-blurb { font-size: 11.5px; }
+
+/* --- Places you go: quieter, and visibly not a match --- */
 .sa-menu-destinations {
   display: flex;
   flex-wrap: wrap;
@@ -715,41 +728,54 @@ const CSS = `
   gap: 9px;
   width: 100%;
   max-width: 1080px;
-  margin-top: 4px;
 }
-.sa-menu-destinations[hidden] { display: none; }
-.sa-menu-destination { min-width: 186px; }
 .sa-menu-destination .sa-menu-icon { color: var(--sa-menu-accent, var(--sa-n-300)); }
+.sa-menu-destinations .sa-menu-destination { min-height: 44px; padding: 7px 18px 7px 13px; gap: 9px; }
+.sa-menu-destinations .sa-menu-icon svg { width: 20px; height: 20px; }
+.sa-menu-destinations .sa-menu-card-label { font-size: 12.5px; }
 
-/* --- Mode drawer: one group's matches, opened from a category button ---
-   Every group's panel is BUILT ONCE and hidden, not created on entry: the
-   online/busy gating walks a fixed list of buttons, and a panel that only
-   exists while it is open would drop out of that list. */
-.sa-menu-modes { display: contents; }
-.sa-menu-play[hidden] { display: none; }
-.sa-menu-group[hidden] { display: none; }
+/* --- Missions --- */
+.sa-menu-mission { min-width: 218px; }
+.sa-menu-mission-badge {
+  /* Above the plate, which is painted by the button's own ::before. */
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: var(--sa-rim) solid currentColor;
+  border-radius: 50%;
+  color: var(--sa-menu-primary, var(--sa-blue-400));
+  font-size: 15px;
+  font-weight: 700;
+}
+.sa-menu-mission-note {
+  min-height: 1.3em;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--sa-menu-accent, var(--sa-white));
+}
+.sa-menu-mission.next { background: var(--sa-menu-accent, var(--sa-white)); }
+.sa-menu-mission.next .sa-menu-mission-badge { color: var(--sa-menu-accent, var(--sa-white)); }
+.sa-menu-mission.done .sa-menu-mission-note { color: var(--sa-menu-muted, var(--sa-n-400)); }
+
+/* --- Pages: the question, and what lies behind each answer ---
+   Every page is BUILT ONCE and hidden, not created on entry: the online/busy
+   gating walks a fixed list of buttons, and a page that only existed while it
+   was open would drop out of that list. */
+.sa-menu-page { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+.sa-menu-page[hidden] { display: none; }
+.sa-menu-page > .sa-menu-cards { justify-content: center; }
 .sa-menu-back {
-  align-self: flex-start;
-  margin-top: 2px;
   min-height: 34px;
   padding: 6px 14px 6px 10px;
   gap: 7px;
 }
 .sa-menu-back .sa-menu-icon svg { width: 17px; height: 17px; }
 .sa-menu-back .sa-menu-card-label { font-size: 11.5px; letter-spacing: .18em; }
-
-/* --- Places you go: wider, quieter, and visibly not a match --- */
-.sa-menu-destinations {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 9px;
-  width: 100%;
-  max-width: 1080px;
-  margin-top: 4px;
-}
-.sa-menu-destination { min-width: 186px; }
-.sa-menu-destination .sa-menu-icon { color: var(--sa-menu-accent, var(--sa-n-300)); }
 
 /* --- Press flash: the only "I heard you" a touch player gets ---
    Driven by an ANIMATION rather than :active, because the tap that opens a
@@ -799,7 +825,7 @@ const CSS = `
 @media (max-width: 720px) {
   .sa-menu-play { gap: 14px 18px; }
   .sa-menu-card { min-width: 128px; flex: 1 1 128px; }
-  .sa-menu-destination { min-width: 0; flex: 1 1 150px; }
+  .sa-menu-mission { flex: 1 1 218px; }
   .sa-menu[data-diorama="on"] .sa-menu-titlewrap { top: calc(env(safe-area-inset-top, 0px) + 12px); left: 16px; }
 }
 
@@ -837,7 +863,7 @@ const CSS = `
 }
 .sa-menu-offline-badge.visible { display: flex; }
 /* Its own line above the grid, and never wider than the grid it explains. */
-.sa-menu-sections > .sa-menu-offline-badge { align-self: center; max-width: min(1080px, 100%); }
+.sa-menu-page > .sa-menu-offline-badge { align-self: center; max-width: min(1080px, 100%); }
 .sa-menu-offline-badge .dot {
   flex: 0 0 auto;
   width: 7px;
