@@ -289,6 +289,14 @@ export const DEFAULT_COMBAT_MULT = 1;
 
 const combatMultiplier = z.number().min(COMBAT_MULT_MIN).max(COMBAT_MULT_MAX);
 
+/** A critical-strike chance is a share of hits: from none of them to every one. */
+export const CRIT_CHANCE_MIN = 0;
+export const CRIT_CHANCE_MAX = 1;
+/** The chance every hull has when neither it nor `tuning.critChance` says otherwise. */
+export const DEFAULT_CRIT_CHANCE = 0.1;
+
+const critChance = z.number().min(CRIT_CHANCE_MIN).max(CRIT_CHANCE_MAX);
+
 /**
  * ROLE PROFILE — the hull-level combat multipliers that let two ships with the
  * same modules fly as a kinetic brawler and an energy sniper (owner request
@@ -333,6 +341,16 @@ export const shipCombat = z.object({
    * shield takes out of a hit belongs to the damage type, not to the hull.
    */
   shieldEfficiency: combatMultiplier.optional(),
+  /**
+   * Share of this hull's hits that are CRITICAL STRIKES, per LEAF damage type, before its
+   * modules add to it. Absent, it is `tuning.critChance`. A `hybrid` weapon has no entry
+   * of its own: its chance is the average of the two, weighted by its mix, and so is what
+   * the strike adds (`tuning.damageTypes[type].critBonus`).
+   */
+  critChance: z.object({
+    kinetic: critChance.optional(),
+    energy: critChance.optional(),
+  }).strict().optional(),
 }).strict();
 export type ShipCombat = z.infer<typeof shipCombat>;
 

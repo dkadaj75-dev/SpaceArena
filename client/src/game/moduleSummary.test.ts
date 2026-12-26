@@ -123,12 +123,25 @@ describe("moduleStats — the numbers each family is judged on", () => {
   it("shows sensor reach and lock time, in the owner's words", () => {
     // "Lock distance" and "Lock time", the two columns of the 2026-08-22 sensor
     // tables — a NEGATIVE lock time is the bonus, so the chip prints a minus.
-    expect(labels("module.sensors-sharpshooter-mk4")).toEqual(["Lock dist", "Lock time"]);
+    expect(labels("module.sensors-sharpshooter-mk4")).toEqual(["Crit", "Lock dist", "Lock time"]);
     expect(valueOf("module.sensors-sharpshooter-mk4", "Lock dist")).toBe("+25%");
     expect(valueOf("module.sensors-sharpshooter-mk4", "Lock time")).toBe("−10%");
     // The Common line only reaches further; it never buys a faster lock.
     expect(labels("module.sensors-common-mk3")).toEqual(["Lock dist"]);
     expect(valueOf("module.sensors-common-mk3", "Lock dist")).toBe("+10%");
+  });
+
+  it("says what a module adds to the damage or to the critical strikes, once for both types", () => {
+    expect(valueOf("module.sensors-sharpshooter-mk4", "Crit")).toBe("+12%");
+    expect(labels("module.utility-weakpoint-scanner")).toEqual(["Crit"]);
+    expect(valueOf("module.utility-weakpoint-scanner", "Crit")).toBe("+10%");
+    expect(labels("module.sensors-firecontrol-mk3")).toEqual(["Damage"]);
+    expect(valueOf("module.sensors-firecontrol-mk3", "Damage")).toBe("+7.5%");
+    // A gun that is only good at its own kind says which.
+    expect(valueOf("module.kinetic-longbarrel", "Kin. crit")).toBe("+6%");
+    expect(valueOf("module.laser-burst", "Enrg. crit")).toBe("+10%");
+    // And the shop's four chips have room for it.
+    expect(labels("module.laser-burst").indexOf("Enrg. crit")).toBeLessThan(4);
   });
 
   it("has something to say about every module that is not a baseline", () => {

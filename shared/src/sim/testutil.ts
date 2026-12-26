@@ -24,9 +24,13 @@ async function fsLoader(relPath: string): Promise<unknown> {
  * that. Zero is a legal authored value, so this is a real content override rather
  * than a back door into the sim. The countdown has its own suite
  * (`countdown.test.ts`), which passes the shipped value explicitly.
+ *
+ * `critChance` defaults to **0** for the same reason: a suite that checks what a hit does
+ * is not testing whether this one happened to be critical. `crit.test.ts` is, and the
+ * golden vectors run with the shipped chance.
  */
 export async function loadTestConfigs(
-  opts: { matchCountdownSec?: number } = {},
+  opts: { matchCountdownSec?: number; critChance?: number } = {},
 ): Promise<ConfigService> {
   const configs = new ConfigService(fsLoader);
   const result = await configs.load("manifest.json");
@@ -34,7 +38,14 @@ export async function loadTestConfigs(
     throw new Error("test content failed to load: " + JSON.stringify(result.errors));
   }
   setTestCountdown(configs, opts.matchCountdownSec ?? 0);
+  setTestCritChance(configs, opts.critChance ?? 0);
   return configs;
+}
+
+/** Rewrite the loaded pack's `tuning.critChance`, the same way. */
+export function setTestCritChance(configs: ConfigService, critChance: number): void {
+  const result = configs.replace({ ...configs.tuning()!, critChance });
+  if (!result.ok) throw new Error("failed to set test crit chance: " + JSON.stringify(result.errors));
 }
 
 /**

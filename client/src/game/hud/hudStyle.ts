@@ -687,6 +687,30 @@ const CSS = `
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 55%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 55%, transparent);
 }
+/* Where to put the cross so that cannon rounds meet a moving target: a small open
+   diamond, filled once the cross is there and the rounds will land. */
+.hud-lead {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+}
+.hud-lead::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  box-sizing: border-box;
+  border: 2px solid var(--hud-gold, #FFC83D);
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 55%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--hud-bg, var(--sa-n-900)) 55%, transparent);
+}
+.hud-lead.on::before {
+  background: color-mix(in srgb, var(--hud-gold, #FFC83D) 45%, transparent);
+  box-shadow: 0 0 10px var(--hud-gold, #FFC83D);
+}
 .hud-invite {
   position: absolute;
   left: 50%;
@@ -1118,11 +1142,10 @@ const CSS = `
   top: 0;
   color: var(--hud-hull, var(--sa-white));
   font-family: var(--hud-font-display, system-ui, sans-serif);
-  /* 11px is ~60% of the original 18px base: the value stays legible over the
-     terrain but no longer crowds the ship it belongs to. The per-label
-     --hud-damage-scale (set from the hit size) still rides on top unchanged,
-     and --hud-damage-size lets one layer size itself down (see .shield). */
-  font-size: calc(var(--hud-damage-size, 11px) * var(--hud-damage-scale, 1));
+  /* Legible over the terrain on a phone without crowding the ship it belongs to.
+     The per-label --hud-damage-scale (set from the hit size) rides on top, and
+     --hud-damage-size lets one kind size itself up or down (.shield, .crit). */
+  font-size: calc(var(--hud-damage-size, 13px) * var(--hud-damage-scale, 1));
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -1137,12 +1160,12 @@ const CSS = `
 .hud-damage-number.hostile { color: var(--hud-text, var(--sa-white)); }
 /* Shield absorbs are damage AVOIDED, not damage taken, so they are the one
    value that leaves the red/white axis: the HUD's own blue (--hud-primary, the
-   same token the rims, ticks and armed rings use — no bespoke hex) and 8px
-   against the 11px base, so an absorb reads as a smaller, cooler footnote to
+   same token the rims, ticks and armed rings use — no bespoke hex) and 10px
+   against the 13px base, so an absorb reads as a smaller, cooler footnote to
    the hull number beside it rather than competing with it. Declared AFTER the
    two relation rules, which it deliberately overrides at equal specificity. */
 .hud-damage-number.shield {
-  --hud-damage-size: 8px;
+  --hud-damage-size: 10px;
   color: var(--hud-primary, var(--sa-blue-500));
   opacity: .9;
   font-weight: 700;
@@ -1156,6 +1179,11 @@ const CSS = `
   color: var(--hud-repair, var(--sa-green-500));
   font-weight: 700;
 }
+/* A CRITICAL STRIKE: nearly twice the size and gold, above the ordinary numbers. One that
+   hits my own side keeps the red that says so, and one a shield stopped keeps its blue. */
+.hud-damage-number.crit { --hud-damage-size: 23px; z-index: 1; font-weight: 900; }
+.hud-damage-number.crit.hostile:not(.shield) { color: var(--hud-gold, #FFC83D); }
+.hud-damage-number.crit.shield { --hud-damage-size: 15px; opacity: 1; }
 
 /* --- Results overlay --- */
 .hud-results {

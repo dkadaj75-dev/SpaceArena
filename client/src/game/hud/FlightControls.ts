@@ -1,7 +1,9 @@
 import {
+  aimsAhead,
   createLogger,
   facingVec,
   interpolateFrame,
+  leadDirection,
   resolveShipStats,
   tankReady,
   type ConfigService,
@@ -57,6 +59,9 @@ const DEFAULT_MAX_ORDERS_PER_SEC = 20;
  * range she fights at, so a shot lands where the cross is.
  */
 const MARK_DISTANCE = 120;
+
+/** Cosine between the nose and the marker from which even an unlocked cannon, firing straight ahead, hits (3°). */
+const ON_LEAD = 0.9986;
 
 /** Turned back by the edge of the arena, she flies on the way it sent her for at least this long. */
 const BOUNCE_MS = 400;
@@ -222,6 +227,11 @@ export class FlightControls {
   private readonly projected: ProjectedPoint = { x: 0, y: 0, behind: false };
   private readonly frame: FrameAttitude = { heading: 0, pitch: 0, up: { x: 0, y: 1, z: 0 } };
   private readonly nose: Direction = { x: 1, y: 0, z: 0 };
+  private readonly at: Direction = { x: 0, y: 0, z: 0 };
+  private readonly targetAt: Direction = { x: 0, y: 0, z: 0 };
+  private readonly lead: Direction = { x: 1, y: 0, z: 0 };
+  private readonly meeting = { pos: { x: 0, y: 0, z: 0 } };
+  private readonly gun = { range: 0, speed: 0, lifetime: 0 };
 
   // Reticle geometry is recomputed only when one of its inputs moves (see
   // `updateZone`). Compared field by field rather than through a composite key:
@@ -400,6 +410,7 @@ export class FlightControls {
     this.enemyArrows.clear();
     this.marks.nose(null);
     this.marks.aim(null);
+    this.marks.lead(null, false);
   }
 
   /** Where the pilot wants to go this frame, from whichever control they are using. */
@@ -431,20 +442,58 @@ export class FlightControls {
     this.input.aim = aiming ? this.mouse.aim : null;
     this.input.turn = byKeys ? turn : this.stick.turn;
     this.input.pitchStick = byKeys ? pitch : this.stick.pitch;
+    between(was, ship, alpha, this.at);
+    const target = ship.targetId === null ? undefined : findShip(cur, ship.targetId);
+    const leading = target !== undefined && this.leadOn(target, findShip(prev, target.id) ?? target, alpha, ship);
     if (!aiming && this.settings.aimHelp) {
-      const target = ship.targetId === null ? undefined : findShip(cur, ship.targetId);
-      this.aimHelp.steer(this.input, ship, target, (this.resolveCone(ship) * Math.PI) / 360, dtMs);
+      // Once she is locked, the place to hold a cannon on is the marker.
+      this.aimHelp.steer(this.input, ship, leading && ship.locked ? this.meeting : target, (this.resolveCone(ship) * Math.PI) / 360, dtMs);
     }
 
-    const x = was.pos.x + (ship.pos.x - was.pos.x) * alpha;
-    const y = was.pos.y + (ship.pos.y - was.pos.y) * alpha;
-    const z = was.pos.z + (ship.pos.z - was.pos.z) * alpha;
+    const { x, y, z } = this.at;
     const at = (to: Direction): ProjectedPoint | null =>
       this.binding.project(x + to.x * MARK_DISTANCE, y + to.y * MARK_DISTANCE, z + to.z * MARK_DISTANCE, this.projected)
         ? this.projected
         : null;
+    const on = leading && (dot(this.nose, this.lead) > ON_LEAD || (ship.locked && aimsAhead(this.nose, this.at, this.targetAt, this.lead)));
+    this.marks.lead(leading ? at(this.lead) : null, on);
     this.marks.nose(at(this.nose));
     this.marks.aim(aiming ? at(this.mouse.aim) : null);
+  }
+
+  /**
+   * Work out where a cannon has to point to hit `target` as it flies on: {@link lead} is the
+   * way there and {@link meeting} the place. False without a cannon, or out of its reach.
+   *
+   * Drawn on every kind of control: the marker says where to point, however one points.
+   */
+  private leadOn(target: ShipSnapshot, was: ShipSnapshot, alpha: number, ship: ShipSnapshot): boolean {
+    const gun = this.cannon(ship);
+    if (!gun || !target.velocity) return false;
+    between(was, target, alpha, this.targetAt);
+    const { at, targetAt, lead, meeting } = this;
+    if (Math.hypot(targetAt.x - at.x, targetAt.y - at.y, targetAt.z - at.z) > gun.range) return false;
+    const seconds = leadDirection(at, targetAt, target.velocity, gun.speed, gun.lifetime, lead);
+    if (seconds === null) return false;
+    const far = gun.speed * seconds;
+    meeting.pos.x = at.x + lead.x * far;
+    meeting.pos.y = at.y + lead.y * far;
+    meeting.pos.z = at.z + lead.z * far;
+    return true;
+  }
+
+  /** The first gun she has up whose rounds fly straight and take their time, or null. */
+  private cannon(ship: ShipSnapshot): { range: number; speed: number; lifetime: number } | null {
+    for (const module of ship.modules) {
+      if (module.state === "retracted" || module.state === "retracting") continue;
+      const fire = this.configs.get<ModuleConfig>("module", module.moduleId)?.fire;
+      if (!fire?.projectile || fire.projectile.turnRate !== undefined) continue;
+      this.gun.range = fire.range;
+      this.gun.speed = fire.projectile.speed;
+      this.gun.lifetime = fire.projectile.lifetime;
+      return this.gun;
+    }
+    return null;
   }
 
   /**
@@ -755,6 +804,13 @@ export class FlightControls {
     this.container.remove();
     delete this.root.dataset["input"];
   }
+}
+
+/** Where a ship is drawn, `alpha` of the way from one snapshot to the next. */
+function between(was: ShipSnapshot, now: ShipSnapshot, alpha: number, out: Direction): void {
+  out.x = was.pos.x + (now.pos.x - was.pos.x) * alpha;
+  out.y = was.pos.y + (now.pos.y - was.pos.y) * alpha;
+  out.z = was.pos.z + (now.pos.z - was.pos.z) * alpha;
 }
 
 function isTriggerKey(code: string): boolean {

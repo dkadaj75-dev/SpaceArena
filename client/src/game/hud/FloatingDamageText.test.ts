@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SimEvent, Snapshot } from "@space-arena/shared";
 import {
   DAMAGE_FULL_VISIBLE_DISTANCE,
   DAMAGE_HIDDEN_DISTANCE,
   FloatingDamageText,
+  critPop,
   damageDistanceOpacity,
   damageTextScale,
   formatDamageAmount,
@@ -32,8 +33,8 @@ function fixedProject(_x: number, _y: number, _z: number, out: { x: number; y: n
   return true;
 }
 
-function damage(amount: number): SimEvent {
-  return { type: "damage", targetId: ENEMY, sourceId: PLAYER, amount, damageType: "kinetic", isAsteroid: false };
+function damage(amount: number, crit?: true): SimEvent {
+  return { type: "damage", targetId: ENEMY, sourceId: PLAYER, amount, damageType: "kinetic", isAsteroid: false, ...(crit && { crit }) };
 }
 
 describe("FloatingDamageText", () => {
@@ -218,13 +219,105 @@ describe("FloatingDamageText", () => {
     const root = document.createElement("div");
     const text = new FloatingDamageText(root, PLAYER, null);
     const events: SimEvent[] = [];
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 40; i++) {
       // The player's own hits: only damage they dealt or took reaches the pool.
       events.push({ type: "damage", targetId: 100 + i, sourceId: PLAYER, amount: 1, damageType: "kinetic", isAsteroid: false });
     }
     text.consumeEvents(events);
-    expect(root.querySelectorAll(".hud-damage-number")).toHaveLength(24);
-    expect(root.querySelectorAll(".hud-damage-number:not([hidden])")).toHaveLength(24);
+    expect(root.querySelectorAll(".hud-damage-number")).toHaveLength(32);
+    expect(root.querySelectorAll(".hud-damage-number:not([hidden])")).toHaveLength(32);
     text.dispose();
+  });
+
+  describe("one number for every hit, and a big one for a critical strike", () => {
+    let root: HTMLDivElement;
+    let text: FloatingDamageText;
+    const shown = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".hud-damage-number:not([hidden])")];
+    const said = (): string[] => shown().map((label) => label.textContent ?? "");
+    /** `ms` of frames, 60 a second, with the enemy in view or gone. */
+    const wait = (ms: number, now = snapshot()): void => {
+      for (let t = 0; t < ms; t += 1000 / 60) text.update(now, now, 1, 1000 / 60);
+    };
+
+    beforeEach(() => {
+      root = document.createElement("div");
+      text = new FloatingDamageText(root, PLAYER, { project: fixedProject });
+      wait(20);
+    });
+    afterEach(() => text.dispose());
+
+    it("gives a held trigger a number per shot, not one that grows", () => {
+      for (let shot = 0; shot < 4; shot++) {
+        text.consumeEvents([damage(9)]);
+        wait(150);
+      }
+      expect(said()).toEqual(["9", "9", "9", "9"]);
+      // Side by side: no two in a row on the same side of the ship.
+      const x = shown().map((label) => Number(/translate\((-?\d+)px/.exec(label.style.transform)![1]) - 30);
+      expect(x.map(Math.sign)).toEqual([-1, 1, -1, 1]);
+    });
+
+    it("adds up what lands together, which even the fastest cannon does by twos", () => {
+      text.consumeEvents([damage(9), damage(5)]);
+      expect(said()).toEqual(["14"]);
+      for (let shot = 0; shot < 6; shot++) {
+        text.consumeEvents([damage(9)]);
+        wait(66);
+      }
+      expect(said().length).toBeGreaterThan(2);
+    });
+
+    it("keeps a critical strike apart from everything else, another one included", () => {
+      text.consumeEvents([damage(9), damage(18, true), damage(9), damage(20, true)]);
+      expect(said()).toEqual(["18", "18", "20"]);
+      expect(shown().map((label) => label.classList.contains("crit"))).toEqual([false, true, true]);
+    });
+
+    it("bursts it out big, then lets it hang and outlast the others", () => {
+      expect(critPop(0)).toBeGreaterThan(2);
+      expect(critPop(60)).toBeLessThan(critPop(20));
+      expect(critPop(170)).toBe(1);
+      text.consumeEvents([damage(9), damage(18, true)]);
+      wait(16);
+      const [plain, crit] = shown();
+      expect(plain!.style.transform).not.toContain("scale");
+      expect(crit!.style.transform).toContain("scale");
+      wait(300);
+      const heightOf = (label: HTMLElement): number => Number(/, (-?\d+)px\)/.exec(label.style.transform)![1]);
+      expect(crit!.style.transform).not.toContain("scale");
+      expect(heightOf(plain!)).toBeLessThan(20);
+      expect(heightOf(crit!)).toBe(2); // where it landed
+      wait(800);
+      expect(said()).toEqual(["18"]);
+      wait(500);
+      expect(said()).toEqual([]);
+    });
+
+    it("pushes the older ones up when critical strikes come in a row", () => {
+      for (let shot = 0; shot < 6; shot++) {
+        text.consumeEvents([damage(18, true)]);
+        wait(120);
+      }
+      const at = shown().map((label) => /translate\((-?\d+)px, (-?\d+)px\)/.exec(label.style.transform)!.slice(1).map(Number) as [number, number]);
+      expect(at).toHaveLength(6);
+      for (const side of [at.filter(([x]) => x < 30), at.filter(([x]) => x > 30)]) {
+        expect(side).toHaveLength(3);
+        const heights = side.map(([, y]) => y); // oldest first, so highest first
+        expect(heights[1]! - heights[0]!).toBeGreaterThanOrEqual(30);
+        expect(heights[2]! - heights[1]!).toBeGreaterThanOrEqual(30);
+      }
+    });
+
+    it("shows a strike that a shield stopped, in the shield's own colour", () => {
+      text.consumeEvents([{ type: "shieldAbsorb", targetId: ENEMY, sourceId: PLAYER, hardpointIndex: 0, amount: 30, hullAvoided: 15, damageType: "energy", crit: true }]);
+      expect(shown()[0]!.className).toBe("hud-damage-number shield hostile crit");
+    });
+
+    it("still shows the hit that destroyed the ship", () => {
+      const gone = { ships: snapshot().ships.filter((ship) => ship.id !== ENEMY) } as unknown as Snapshot;
+      text.consumeEvents([damage(40, true)]);
+      wait(100, gone);
+      expect(said()).toEqual(["40"]);
+    });
   });
 });

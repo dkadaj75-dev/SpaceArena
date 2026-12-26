@@ -167,7 +167,7 @@ const HANGAR_CSS = `
 .hangar-chip em { font-style: normal; color: var(--hg-muted); }
 .hangar-chip b { font-weight: 500; }
 .hangar-over { padding: 3px 8px; color: #2a1200; background: var(--hg-warn); font-weight: 700; font-size: 12px; }
-.hangar-specs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.hangar-specs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .hangar-spec { padding: 7px 10px 8px; background: rgba(8, 15, 28, .84); border: 1px solid var(--hg-line); }
 .hangar-spec-label { font-size: 11px; font-weight: 600; letter-spacing: .1em; color: var(--hg-muted); }
 .hangar-spec-read { display: flex; flex-wrap: wrap; gap: 0 7px; font-family: var(--hg-mono); font-size: 16px; font-weight: 500; }
@@ -201,6 +201,9 @@ const HANGAR_CSS = `
 .small .hangar-spec-label { font-size: 10px; line-height: 1.1; }
 .small .hangar-spec-read { font-size: 12px; gap: 0 4px; }
 .small .hangar-spec-bar { height: 3px; margin-top: 4px; }
+/* Upright on a phone the six share its width, and power reads out two numbers. */
+.stacked .hangar-specs { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 4px; }
+.stacked .hangar-spec { padding: 4px 5px 6px; }
 
 .hangar-preview-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-family: var(--hg-mono); font-size: 12px; letter-spacing: .14em; color: var(--hg-soft); }
 .hangar-preview-loading::before, .hangar-loading-panel i { content: ""; width: 22px; height: 22px; border: 2px solid var(--hg-accent); border-right-color: transparent; border-radius: 50%; animation: hangar-spin .8s linear infinite; }

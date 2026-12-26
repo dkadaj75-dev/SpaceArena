@@ -12,11 +12,13 @@
   "damageTypes": {
     "energy": {
       "shieldAbsorb": 0.8,
-      "hullMult": 0.5
+      "hullMult": 0.5,
+      "critBonus": 0.5
     },
     "kinetic": {
       "shieldAbsorb": 0.2,
-      "hullMult": 1.0
+      "hullMult": 1.0,
+      "critBonus": 1.0
     },
     "hybrid": {
       "mix": {
@@ -25,6 +27,7 @@
       }
     }
   },
+  "critChance": 0.1,
   "dragCoefficient": 0.02,
   "spatialCellSize": 16,
   "impactSpeedThreshold": 6,

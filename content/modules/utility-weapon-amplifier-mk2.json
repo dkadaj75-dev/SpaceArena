@@ -1,0 +1,31 @@
+{
+  "id": "module.utility-weapon-amplifier-mk2",
+  "type": "module",
+  "version": 1,
+  "family": "utility",
+  "level": 3,
+  "name": "Weapon Amplifier Mk II",
+  "activation": {
+    "deployTime": 0,
+    "retractTime": 0
+  },
+  "passives": [
+    {
+      "target": "combat.damageOutput.kinetic",
+      "op": "mul",
+      "value": 1.12
+    },
+    {
+      "target": "combat.damageOutput.energy",
+      "op": "mul",
+      "value": 1.12
+    }
+  ],
+  "ui": {
+    "icon": "[ICON: generator]",
+    "shortName": "Amplifier",
+    "label": "Amplifier"
+  },
+  "price": 1500,
+  "requiresLevel": 5
+}

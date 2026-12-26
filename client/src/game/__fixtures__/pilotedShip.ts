@@ -2,8 +2,8 @@ import type { ConfigService, ModuleConfig, ModuleSnapshot, ShipConfig, ShipSnaps
 
 /** One module of every kind the flight controls tell apart. */
 const MODULES: Record<string, object> = {
-  "module.cannon": { name: "Autocannon Mk I", family: "kinetic", fire: { cycleTime: 0.2, clip: { size: 24, reloadSec: 2 } } },
-  "module.laser": { name: "Pulse Laser Mk I", family: "laser", fire: { cycleTime: 0.5 } },
+  "module.cannon": { name: "Autocannon Mk I", family: "kinetic", fire: { cycleTime: 0.2, range: 90, clip: { size: 24, reloadSec: 2 }, projectile: { speed: 60, lifetime: 1.5 } } },
+  "module.laser": { name: "Pulse Laser Mk I", family: "laser", fire: { cycleTime: 0.5, range: 90, projectile: null } },
   "module.rack": {
     name: "Missile Rack Mk I",
     family: "missile",

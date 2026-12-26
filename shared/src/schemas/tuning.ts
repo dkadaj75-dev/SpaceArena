@@ -33,6 +33,12 @@ export const damageTypeProfileSchema = z.object({
    */
   hullMult: z.number().nonnegative().optional(),
   /**
+   * What a CRITICAL STRIKE adds, as a share of the nominal damage: energy half as much
+   * again (0.5), kinetic as much again (1.0). A composite type authors none: each of its
+   * shares adds its own leaf's, so an even warhead gains 0.75.
+   */
+  critBonus: z.number().nonnegative().optional(),
+  /**
    * Makes this type COMPOSITE: instead of soaking and landing on its own
    * `shieldAbsorb`/`hullMult`, a hit is split by these WEIGHTS and each share is
    * dealt as the named leaf type, through that leaf's own profile and the hull's
@@ -110,6 +116,12 @@ export const tuningSchema = z.object({
    * nominal.
    */
   damageTypes: z.partialRecord(damageType, damageTypeProfileSchema).optional(),
+  /**
+   * Share of its hits that are critical strikes on a ship with nothing fitted for it, for
+   * every hull that does not author its own (`core.combat.critChance`). Read when a ship
+   * is built, so an edit reaches ships as they spawn. Default 0.1.
+   */
+  critChance: z.number().min(0).max(1).optional(),
   /** Planar linear drag coefficient. */
   dragCoefficient: z.number().nonnegative().optional(),
   /** CollisionSystem: spatial-hash cell size (world units). */

@@ -234,10 +234,18 @@ the mouse button, Space and FIRE. Guns that were switched on go quiet when the s
 when the pilot or the window lets go of the controls, and when a scene plays. Missiles are
 few, so those are always held.
 
+**The aim marker** (`FlightMarks.lead`, on touch and mouse alike) is a gold diamond where
+the cross has to be for cannon rounds to meet the target as it flies on (`leadDirection`,
+shared with the sim). It shows while a straight-flying round could reach her. A locked
+cannon sends its rounds to where she is, which misses a ship that crosses, until the nose is
+nearer the marker than her (`aimsAhead`): from then on they go to the marker, and it fills
+in. Lasers land at once and missiles turn, so neither needs it.
+
 **Aim help** (`AimHelp`) is for whoever steers by pushing, with a thumb or the arrow keys.
 A ship turns up to 180° in the time a beginner needs to see it and let go, so they swing
 past every target and never hold a lock. Near the ship the sensors are working on, the
-push counts for less and the nose leans toward it. It works only while the pilot is
+push counts for less and the nose leans toward it, or toward the aim marker once she is
+locked and a cannon is fitted. It works only while the pilot is
 pushing, and lets go of one who pushes away, or elsewhere for 0.3 s. Share of the time
 with a lock, and kills a minute, of a simulated pilot who stays at 75% speed, against two
 Solo raiders (6 fights of 45 s each; the beginner reacts in 0.28 s and pushes all the way at

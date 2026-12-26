@@ -150,6 +150,8 @@ export type SimEventMessage =
       amount: number;
       damageType: string;
       isAsteroid: boolean;
+      /** A critical strike: its number is drawn big. */
+      crit?: boolean;
       /**
        * How the hit ARRIVED, and where — see `SimEvent`'s `HitWeapon`. Both are
        * presentation-only and both are optional: they travel so a client can
@@ -184,6 +186,7 @@ export type SimEventMessage =
        */
       hullAvoided: number;
       damageType: string;
+      crit?: boolean;
       /** How the hit arrived, and where — as on `damage` above. */
       weapon?: HitWeapon;
       pos?: { x: number; y: number; z: number };

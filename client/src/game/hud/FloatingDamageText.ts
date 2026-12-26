@@ -3,9 +3,29 @@ import type { FlightHudBinding } from "./FlightControls.js";
 import { findShip } from "../snapshotLookup.js";
 import type { ProjectedPoint } from "./flightHudLayout.js";
 
-const MAX_LABELS = 24;
+const MAX_LABELS = 32;
 const LIFETIME_MS = 1000;
-const MERGE_WINDOW_MS = 220;
+/** A critical strike stays longer: it hangs where it landed for a while before it rises. */
+const CRIT_LIFETIME_MS = 1500;
+const CRIT_HANG_MS = 450;
+/** It bursts out this much bigger than it settles, and takes this long to. */
+const CRIT_BURST = 1.2;
+const CRIT_BURST_MS = 170;
+/**
+ * Hits this close together, counted from the first of them, share one number: a volley
+ * reads as one, and a fast cannon stays readable. Longer, and a held trigger would roll
+ * everything it lands into a single number that only ever grows.
+ */
+const MERGE_WINDOW_MS = 130;
+/** How far to either side of the ship the numbers fan out (px): ordinary ones, and critical strikes. */
+const FAN_PX = 72;
+const CRIT_FAN_PX = 52;
+/** Room a critical strike needs: a new one pushes those on its side of the ship up by as much. */
+const CRIT_ROW_PX = 34;
+/** Where a number starts above the middle of the ship, and how much higher it ends. */
+const START_PX = 20;
+const CRIT_START_PX = 38;
+const RISE_PX = 46;
 const SELF_X_FRACTION = 0.58;
 const SELF_Y_FRACTION = 0.68;
 
@@ -46,13 +66,35 @@ interface LabelSlot {
   targetId: EntityId;
   layer: DamageLayer;
   relation: DamageRelation;
+  crit: boolean;
   amount: number;
   ageMs: number;
-  mergedAtMs: number;
+  bornAtMs: number;
   lateralPx: number;
+  liftPx: number;
+  /** Where the ship was when last seen: the number of the shot that destroyed it still has a place. */
+  seen: boolean;
+  x: number;
+  y: number;
+  z: number;
   lastX: number;
   lastY: number;
   lastOpacity: number;
+  lastPop: number;
+}
+
+const lifetimeOf = (slot: LabelSlot): number => (slot.crit ? CRIT_LIFETIME_MS : LIFETIME_MS);
+
+/** How far a number is on its way up, 0..1. */
+function riseOf(slot: LabelSlot): number {
+  const hang = slot.crit ? CRIT_HANG_MS : 0;
+  return Math.max(0, slot.ageMs - hang) / (lifetimeOf(slot) - hang);
+}
+
+/** How much bigger than its settled size a critical strike's number is, `ageMs` after it lands. */
+export function critPop(ageMs: number): number {
+  const left = Math.max(0, 1 - ageMs / CRIT_BURST_MS);
+  return 1 + CRIT_BURST * left * left;
 }
 
 /**
@@ -96,7 +138,9 @@ export function damageDistanceOpacity(distance: number): number {
 }
 
 /**
- * Fixed DOM pool for RPG-style floating combat values. Events may allocate no
+ * Fixed DOM pool for RPG-style floating combat values: every hit throws its own number,
+ * which rises and fades, and a CRITICAL STRIKE throws a big gold one that bursts out,
+ * hangs there and never mixes with the others. Events may allocate no
  * labels after construction: a new hit takes a dormant slot, or the oldest live
  * one when saturated. During an ordinary quiet render frame it performs no DOM
  * writes at all.
@@ -107,6 +151,10 @@ export class FloatingDamageText {
   private readonly projected: ProjectedPoint = { x: 0, y: 0, behind: false };
   private clockMs = 0;
   private randomState = 0x9e3779b9;
+  private side = 1;
+  private critSide = -1;
+  /** The player asked their device for less movement: critical strikes are big, but do not burst. */
+  private readonly still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   /** Latest snapshot's ships, borrowed (never copied) for team lookups. */
   private ships: Snapshot["ships"] | null = null;
   /**
@@ -141,13 +189,20 @@ export class FloatingDamageText {
         targetId: 0,
         layer: "hull",
         relation: "hostile",
+        crit: false,
         amount: 0,
         ageMs: 0,
-        mergedAtMs: -Infinity,
+        bornAtMs: -Infinity,
         lateralPx: 0,
+        liftPx: 0,
+        seen: false,
+        x: 0,
+        y: 0,
+        z: 0,
         lastX: Number.NaN,
         lastY: Number.NaN,
         lastOpacity: Number.NaN,
+        lastPop: 1,
       });
     }
   }
@@ -168,7 +223,7 @@ export class FloatingDamageText {
       const event = events[i]!;
       if (event.type === "damage" && !event.isAsteroid) {
         if (!this.isMine(event.sourceId, event.targetId)) continue;
-        this.add(event.targetId, event.amount, "hull");
+        this.add(event.targetId, event.amount, "hull", event.crit);
       } else if (event.type === "hullRepaired") {
         // Same "my fight only" rule as the two above: the pulse I cast, or the
         // one that healed me. A medic on the far side of the arena topping up
@@ -181,7 +236,7 @@ export class FloatingDamageText {
         // bubble AVOIDED, which is the number a pilot can weigh against the
         // white/red one beside it. `amount` is the shield's own charge ledger and
         // runs up to 2x higher for the same hit (see the sim's shieldAbsorb doc).
-        this.add(event.targetId, event.hullAvoided, "shield");
+        this.add(event.targetId, event.hullAvoided, "shield", event.crit);
       }
     }
   }
@@ -202,7 +257,7 @@ export class FloatingDamageText {
       const slot = this.slots[i]!;
       if (!slot.active) continue;
       slot.ageMs += dtMs;
-      if (slot.ageMs >= LIFETIME_MS) {
+      if (slot.ageMs >= lifetimeOf(slot)) {
         this.hide(slot);
         continue;
       }
@@ -216,36 +271,41 @@ export class FloatingDamageText {
         y = height * SELF_Y_FRACTION;
       } else {
         const ship = findShip(cur, slot.targetId);
-        if (!ship || !this.binding) {
+        if (ship) {
+          const before = findShip(prev, slot.targetId) ?? ship;
+          slot.seen = true;
+          slot.x = before.pos.x + (ship.pos.x - before.pos.x) * alpha;
+          slot.y = before.pos.y + (ship.pos.y - before.pos.y) * alpha;
+          slot.z = before.pos.z + (ship.pos.z - before.pos.z) * alpha;
+        }
+        if (!slot.seen || !this.binding) {
           this.hide(slot);
           continue;
         }
-        const before = findShip(prev, slot.targetId) ?? ship;
-        const sx = before.pos.x + (ship.pos.x - before.pos.x) * alpha;
-        const sy = before.pos.y + (ship.pos.y - before.pos.y) * alpha;
-        const sz = before.pos.z + (ship.pos.z - before.pos.z) * alpha;
         // A label whose ship has drifted out of range is retired outright rather
         // than drawn at zero alpha — that returns the slot to the pool.
-        distanceOpacity = damageDistanceOpacity(this.distanceToViewer(sx, sy, sz));
+        distanceOpacity = damageDistanceOpacity(this.distanceToViewer(slot.x, slot.y, slot.z));
         if (distanceOpacity <= 0) {
           this.hide(slot);
           continue;
         }
-        if (!this.binding.project(sx, sy, sz, this.projected) || this.projected.behind) {
+        if (!this.binding.project(slot.x, slot.y, slot.z, this.projected) || this.projected.behind) {
           this.hide(slot);
           continue;
         }
         x = this.projected.x;
         y = this.projected.y;
       }
-      const progress = slot.ageMs / LIFETIME_MS;
-      const px = Math.round(x + slot.lateralPx * (1 - progress));
-      const py = Math.round(y - 20 - progress * 46);
+      const progress = riseOf(slot);
+      const pop = slot.crit && !this.still ? Math.round(critPop(slot.ageMs) * 100) / 100 : 1;
+      const px = Math.round(x + slot.lateralPx * (0.55 + 0.45 * progress));
+      const py = Math.round(y - slot.liftPx - progress * RISE_PX);
       const opacity = Math.round((1 - progress * progress) * distanceOpacity * 100) / 100;
-      if (px !== slot.lastX || py !== slot.lastY) {
+      if (px !== slot.lastX || py !== slot.lastY || pop !== slot.lastPop) {
         slot.lastX = px;
         slot.lastY = py;
-        slot.el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+        slot.lastPop = pop;
+        slot.el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)${pop === 1 ? "" : ` scale(${pop})`}`;
       }
       if (opacity !== slot.lastOpacity) {
         slot.lastOpacity = opacity;
@@ -258,36 +318,64 @@ export class FloatingDamageText {
     this.container.remove();
   }
 
-  private add(targetId: EntityId, amount: number, layer: DamageLayer): void {
+  private add(targetId: EntityId, amount: number, layer: DamageLayer, crit = false): void {
     if (!(amount > 0)) return;
     // Cheapest possible cull: a hit landing beyond the fade window never claims
     // a slot, so a firefight on the far side of the map costs no DOM at all.
     if (this.isOutOfRange(targetId)) return;
     const relation: DamageRelation = this.isFriendly(targetId) ? "friendly" : "hostile";
-    const slot = this.findMerge(targetId, layer, relation) ?? this.claimSlot();
-    if (slot.active) {
+    // Each critical strike is its own event; only ordinary hits are added up.
+    const merged = crit ? null : this.findMerge(targetId, layer, relation);
+    if (merged) {
+      const slot = merged;
       slot.amount += amount;
-      slot.ageMs = Math.min(slot.ageMs, 180);
-      slot.mergedAtMs = this.clockMs;
       slot.el.textContent = labelTextFor(layer, slot.amount);
       slot.el.style.setProperty("--hud-damage-scale", String(damageTextScale(slot.amount)));
       return;
     }
+    const slot = this.claimSlot();
     slot.active = true;
     slot.targetId = targetId;
     slot.layer = layer;
     slot.relation = relation;
+    slot.crit = crit;
     slot.amount = amount;
     slot.ageMs = 0;
-    slot.mergedAtMs = this.clockMs;
-    slot.lateralPx = this.nextLateralOffset();
+    slot.bornAtMs = this.clockMs;
+    slot.lateralPx = this.nextLateralOffset(crit);
+    slot.liftPx = crit ? CRIT_START_PX : START_PX;
+    if (crit) this.pushUp(slot);
+    this.place(slot);
     slot.lastX = Number.NaN;
     slot.lastY = Number.NaN;
     slot.lastOpacity = Number.NaN;
-    slot.el.className = `hud-damage-number ${layer} ${relation}`;
+    slot.el.className = `hud-damage-number ${layer} ${relation}${crit ? " crit" : ""}`;
     slot.el.textContent = labelTextFor(layer, amount);
     slot.el.style.setProperty("--hud-damage-scale", String(damageTextScale(amount)));
     slot.el.hidden = false;
+  }
+
+  /** Make room for a new critical strike: the ones above it move up, newest first. */
+  private pushUp(slot: LabelSlot): void {
+    let floor = slot.liftPx + CRIT_ROW_PX;
+    const above = this.slots
+      .filter((s) => s !== slot && s.active && s.crit && s.targetId === slot.targetId && s.lateralPx > 0 === slot.lateralPx > 0)
+      .sort((one, other) => other.bornAtMs - one.bornAtMs);
+    for (const other of above) {
+      const rise = riseOf(other) * RISE_PX;
+      other.liftPx = Math.max(other.liftPx, floor - rise);
+      floor = other.liftPx + rise + CRIT_ROW_PX;
+    }
+  }
+
+  /** Start from where the ship was last seen, in case it is gone by the next frame. */
+  private place(slot: LabelSlot): void {
+    const ship = this.ships?.find((s) => s.id === slot.targetId);
+    slot.seen = ship !== undefined;
+    if (!ship) return;
+    slot.x = ship.pos.x;
+    slot.y = ship.pos.y;
+    slot.z = ship.pos.z;
   }
 
   /**
@@ -344,8 +432,8 @@ export class FloatingDamageText {
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i]!;
       if (
-        slot.active && slot.targetId === targetId && slot.layer === layer && slot.relation === relation &&
-        this.clockMs - slot.mergedAtMs <= MERGE_WINDOW_MS
+        slot.active && !slot.crit && slot.targetId === targetId && slot.layer === layer && slot.relation === relation &&
+        this.clockMs - slot.bornAtMs <= MERGE_WINDOW_MS
       ) return slot;
     }
     return null;
@@ -367,8 +455,10 @@ export class FloatingDamageText {
     slot.el.hidden = true;
   }
 
-  private nextLateralOffset(): number {
+  /** To one side, then to the other: numbers close in time never land on top of each other. */
+  private nextLateralOffset(crit: boolean): number {
     this.randomState = (this.randomState * 1664525 + 1013904223) >>> 0;
-    return ((this.randomState >>> 16) / 65535 - 0.5) * 32;
+    const side = crit ? (this.critSide = -this.critSide) : (this.side = -this.side);
+    return side * (crit ? CRIT_FAN_PX : FAN_PX) * (0.65 + 0.35 * ((this.randomState >>> 16) / 65535));
   }
 }

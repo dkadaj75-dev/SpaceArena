@@ -92,6 +92,8 @@ export type SimEvent =
       amount: number;
       damageType: DamageType;
       isAsteroid: boolean;
+      /** A critical strike. Absent for an ordinary hit. */
+      crit?: boolean;
       /** What landed the hit ({@link HitWeapon}), when the producer knew. */
       weapon?: HitWeapon;
       /**
@@ -122,6 +124,8 @@ export type SimEvent =
        */
       hullAvoided: number;
       damageType: DamageType;
+      /** A critical strike, stopped. Absent for an ordinary hit. */
+      crit?: boolean;
     }
   | {
       type: "entityDestroyed";

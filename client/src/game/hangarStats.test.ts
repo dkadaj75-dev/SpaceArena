@@ -73,6 +73,20 @@ describe("computeStatPanel (Hangar stat panel)", () => {
     );
   });
 
+  it("quotes the guns' critical strikes apart from their damage", () => {
+    const quote = (...fittedModuleIds: string[]) => computeStatPanel(interceptor, configs, { fittedModuleIds });
+    expect(quote().crit).toBeCloseTo(0.1, 9);
+    expect(quote("module.laser-mk1", "module.sensors-sharpshooter-mk4").crit).toBeCloseTo(0.22, 9);
+    expect(quote("module.laser-mk1", "module.sensors-sharpshooter-mk4").dps).toBeCloseTo(quote("module.laser-mk1").dps, 9);
+    // Nominal damage is the other way to go.
+    expect(quote("module.laser-mk1", "module.sensors-firecontrol-mk4").dps).toBeCloseTo(quote("module.laser-mk1").dps * 1.1, 9);
+    // What only helps cannons does nothing for a laser, and half of it for a warhead.
+    expect(quote("module.kinetic-longbarrel").crit).toBeCloseTo(0.16, 9);
+    const mixed = quote("module.kinetic-longbarrel", "module.laser-mk1").crit;
+    expect(mixed).toBeGreaterThan(0.1);
+    expect(mixed).toBeLessThan(0.16);
+  });
+
   it("quotes a gun at its rate while it fires, reloads aside", () => {
     const gun = configs.get<ModuleConfig>("module", "module.kinetic-mk1")!;
     const panel = computeStatPanel(interceptor, configs, { fittedModuleIds: [gun.id] });

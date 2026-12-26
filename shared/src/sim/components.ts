@@ -135,12 +135,15 @@ export interface ShipCore {
    *  - `rateOfFire` divides the cycle time of a weapon of that authored
    *    `fire.damageType`, or scales a channel's DPS (`CombatSystem`);
    *  - `shieldEfficiency` scales every fitted shield's reserve — tank size at
-   *    spawn and refill rate in `EnergySystem`.
+   *    spawn and refill rate in `EnergySystem`;
+   *  - `critChance` is the share of its hits that are critical strikes, per LEAF type
+   *    (`damage.ts` rolls them).
    */
   combat: {
     damageOutput: { kinetic: number; energy: number };
     rateOfFire: { kinetic: number; energy: number; hybrid: number };
     shieldEfficiency: number;
+    critChance: { kinetic: number; energy: number };
   };
 }
 
@@ -185,6 +188,8 @@ export interface ChannelRuntime {
   avoided: Map<number, number>;
   /** Seconds since the last flush. */
   eventTimer: number;
+  /** Whether what it deals until the next cadence flush is a critical strike. */
+  crit: boolean;
 }
 
 /** Per-fitted-module runtime state (the generic §2.3 state machine). */
