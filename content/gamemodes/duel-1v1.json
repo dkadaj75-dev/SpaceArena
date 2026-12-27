@@ -25,13 +25,15 @@
   ],
   "winCondition": {
     "type": "fragLimit",
-    "count": 5
+    "count": 3
   },
-  "eliminationEndsMatch": true,
+  "eliminationEndsMatch": false,
   "respawn": {
-    "enabled": false,
+    "enabled": true,
     "delay": 4
   },
+  "timeLimitCapSec": 600,
+  "introSec": 4.5,
   "boundaryRule": {
     "type": "damageAndBounce",
     "damagePerSec": 8,
@@ -45,7 +47,7 @@
   "menu": {
     "group": "Deathmatch",
     "label": "Duel",
-    "blurb": "One on one, no respawns",
+    "blurb": "One on one, first to three",
     "order": 1,
     "icon": "duel"
   }

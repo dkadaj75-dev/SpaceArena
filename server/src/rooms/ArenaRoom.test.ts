@@ -6,7 +6,9 @@ import { boot, ColyseusTestServer } from "@colyseus/testing";
 import {
   type ArenaSimulation,
   FlagTrailAccumulator,
+  MAPS_FROM_ROOM,
   SIM_TICK_RATE,
+  arenaChoicesOf,
   decodeCenti,
   decodeDecoys,
   decodeFlags,
@@ -17,6 +19,7 @@ import {
   type ArenaConfig,
   type BotprofileConfig,
   type ConfigService,
+  type GamemodeConfig,
   type ShipConfig,
   type TuningConfig,
 } from "@space-arena/shared";
@@ -33,12 +36,16 @@ import {
   usersRepo,
 } from "../db/repos.js";
 import { signAccessToken } from "../auth/tokens.js";
-import { ArenaRoom, internalArenaCreateOptions } from "./ArenaRoom.js";
+import { defineArenaRoom } from "./defineArenaRoom.js";
+import { internalArenaCreateOptions } from "./ArenaRoom.js";
 import type { ArenaState } from "./state/ArenaState.js";
 import { MatchmakingQueue } from "../matchmaking/MatchmakingQueue.js";
 import { reserveArenaPair } from "../matchmaking/roomReservations.js";
 
 setGlobalLogLevel("error");
+
+/** The shipped duel, over with the first kill. */
+const SUDDEN_DEATH = "gamemode.sudden-death";
 
 let colyseus: ColyseusTestServer;
 let configs: ConfigService;
@@ -72,10 +79,15 @@ beforeAll(async () => {
     const replaced = configs.replace({ ...tuning, matchCountdownSec: 0 });
     if (!replaced.ok) throw new Error("failed to zero matchCountdownSec for tests");
   }
+  {
+    const duel = configs.get<GamemodeConfig>("gamemode", "gamemode.duel-1v1")!;
+    const sudden = configs.replace({ ...duel, id: SUDDEN_DEATH, winCondition: { type: "fragLimit", count: 1 }, eliminationEndsMatch: true, respawn: { enabled: false, delay: 0 } });
+    if (!sudden.ok) throw new Error("failed to add the one-point duel");
+  }
   setConfigService(configs);
   setDb(openDatabase(":memory:"));
   const server = new Server({ transport: new WebSocketTransport() });
-  server.define("arena", ArenaRoom).filterBy(["gamemode"]);
+  defineArenaRoom(server);
   colyseus = await boot(server);
   // Direct room construction in this suite is an internal server operation.
   // Route its compact timing/seed knobs through the unforgeable internal seam;
@@ -97,6 +109,42 @@ afterEach(async () => {
 });
 
 describe("ArenaRoom", () => {
+  describe("which map it plays on", () => {
+    type Seat = { room: { roomId: string; metadata?: { arenaId?: string } } };
+    const reserve = async (gamemode: string, options: Record<string, unknown> = {}): Promise<Seat> => {
+      const { data } = await colyseus.sdk.http.post<Seat>("matchmake/joinOrCreate/arena", {
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ gamemode, ...options }),
+      });
+      return data;
+    };
+    const playedOn = ({ room }: Seat): string =>
+      (colyseus.getRoomById(room.roomId) as unknown as { sim: { world: { arena: { id: string } } } }).sim.world.arena.id;
+
+    it("picks one of the mode's maps for clients that ask it, and tells each of them which", async () => {
+      const choices = arenaChoicesOf(configs.get<GamemodeConfig>("gamemode", "gamemode.practice-ctf-5v5"));
+      const seen = new Set<string>();
+      for (let i = 0; i < 40 && seen.size < choices.length; i++) {
+        const seat = await reserve("gamemode.practice-ctf-5v5", { maps: MAPS_FROM_ROOM });
+        expect(playedOn(seat)).toBe(seat.room.metadata?.arenaId);
+        seen.add(playedOn(seat));
+        if (i === 0) {
+          const next = await reserve("gamemode.practice-ctf-5v5", { maps: MAPS_FROM_ROOM });
+          expect([next.room.roomId, next.room.metadata]).toEqual([seat.room.roomId, seat.room.metadata]);
+        }
+        await colyseus.getRoomById(seat.room.roomId).disconnect();
+      }
+      expect([...seen].sort()).toEqual([...choices].sort());
+    });
+
+    it("stays on the mode's own map for a client that does not, and keeps the two apart", async () => {
+      const asks = await reserve("gamemode.practice-ctf-5v5", { maps: MAPS_FROM_ROOM });
+      const assumes = await reserve("gamemode.practice-ctf-5v5");
+      expect(playedOn(assumes)).toBe("arena.lunar-rift");
+      expect(assumes.room.roomId).not.toBe(asks.room.roomId);
+    });
+  });
+
   it("lands two queued identities in the same reserved duel room", async () => {
     for (const [id, token, name] of [
       ["queue-user-a", "queue-token-a", "Crimson Vector"],
@@ -251,7 +299,7 @@ describe("ArenaRoom", () => {
   });
 
   it("broadcasts a beam fireEvent and ends the match on elimination", async () => {
-    const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1", minPlayers: 1 });
+    const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: SUDDEN_DEATH, minPlayers: 1 });
     const c1 = await colyseus.connectTo(room);
     await advance(room, 1);
     expect(room.state.matchPhase).toBe("live");
@@ -714,6 +762,8 @@ describe("ArenaRoom", () => {
    */
   describe("match-start countdown", () => {
     const COUNTDOWN = 3;
+    /** With the duel's opening film (`introSec`) ahead of it. */
+    const LEAD_IN = COUNTDOWN + 4.5;
 
     /** Swap the pinned pack's countdown for the duration of one test. */
     async function withCountdown(seconds: number, body: () => Promise<void>): Promise<void> {
@@ -738,7 +788,7 @@ describe("ArenaRoom", () => {
         // The room is live (its lifecycle), while the SIM is counting down.
         expect(room.state.matchPhase).toBe("live");
         expect(room.state.countdownRemaining).toBeGreaterThan(0);
-        expect(room.state.countdownRemaining).toBeLessThanOrEqual(COUNTDOWN);
+        expect(room.state.countdownRemaining).toBeLessThanOrEqual(LEAD_IN);
 
         const p1 = room.state.players.get(c1.sessionId)!;
         const startX = p1.x;
@@ -761,7 +811,7 @@ describe("ArenaRoom", () => {
         // Run the clock out: the held throttle bites immediately at GO. Budget
         // derived from the tick rate: the countdown is COUNTDOWN seconds of
         // sim time, plus one spare second.
-        for (let i = 0; i < (COUNTDOWN + 1) * SIM_TICK_RATE && room.state.countdownRemaining > 0; i++) await advance(room, 1);
+        for (let i = 0; i < (LEAD_IN + 1) * SIM_TICK_RATE && room.state.countdownRemaining > 0; i++) await advance(room, 1);
         expect(room.state.countdownRemaining).toBe(0);
         await advance(room, 10);
         expect(p1.x === startX && p1.z === startZ).toBe(false);
@@ -793,7 +843,7 @@ describe("ArenaRoom", () => {
           });
         }
 
-        for (let i = 0; i < (COUNTDOWN + 2) * SIM_TICK_RATE && room.state.countdownRemaining > 0; i++) await advance(room, 1);
+        for (let i = 0; i < (LEAD_IN + 2) * SIM_TICK_RATE && room.state.countdownRemaining > 0; i++) await advance(room, 1);
         await new Promise((r) => setTimeout(r, 250)); // let the broadcasts flush
 
         expect(beats1).toEqual([3, 2, 1]);
@@ -908,7 +958,7 @@ describe("ArenaRoom", () => {
 
     // No minPlayers override → rewardsEligible room. Two real
     // clients: c1 (authed, team 0) vs c2 (anon, team 1).
-    const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: "gamemode.duel-1v1" });
+    const room = await colyseus.createRoom<ArenaState>("arena", { gamemode: SUDDEN_DEATH });
     const c1 = await colyseus.connectTo(room, { token });
     const c2 = await colyseus.connectTo(room);
     await advance(room, 1);
@@ -1793,7 +1843,7 @@ describe("ArenaRoom", () => {
 
     // One human + one backfilled bot: player_count 1, bot_count 1.
     const room = await colyseus.createRoom<ArenaState>("arena", {
-      gamemode: "gamemode.duel-1v1",
+      gamemode: SUDDEN_DEATH,
       botBackfillMs: 0,
     });
     const c1 = await colyseus.connectTo(room);
@@ -1819,7 +1869,7 @@ describe("ArenaRoom", () => {
       .all() as Array<{ mode: string; room_id: string | null; player_count: number; bot_count: number; duration_s: number }>;
     expect((db.prepare("SELECT COUNT(*) AS n FROM match_results").get() as { n: number }).n).toBe(before + 1);
     const row = rows[0]!;
-    expect(row.mode).toBe("gamemode.duel-1v1");
+    expect(row.mode).toBe(SUDDEN_DEATH);
     expect(row.room_id).toBe(room.roomId);
     expect(row.player_count).toBe(1);
     expect(row.bot_count).toBe(1);

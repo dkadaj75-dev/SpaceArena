@@ -6,7 +6,7 @@ computed in Blender and stored in the models, so the game pays for none of it at
 
 ```
 python tools/arena-kit/textures.py                                   # panel, rock and ground textures (rarely)
-blender -b --python tools/arena-kit/build.py -- rift station valles conamara hangar carrier  # everything, or name one
+blender -b --python tools/arena-kit/build.py -- rift station valles conamara hangar carrier platforms battles  # everything, or name one
 npm run validate:terrain                                             # holes, walk-through walls, invisible walls
 ```
 
@@ -26,7 +26,7 @@ bake on that many processor threads instead.
 | `valles_props.py` | The town, its air plant and machines on Mars |
 | `conamara.py` | The Europa map: the ice and its ridges, the crack, the pit, the pad, and the pictures painted on it |
 | `conamara_props.py` | The gate over the shaft, the amber lights and the machines on the ice |
-| `layout.py` | Where everything stands, spawn points and bot routes; writes `content/arenas/lunar-rift.json`, `station-33.json`, `valles-marineris.json` and `conamara.json` |
+| `layout.py` | Where everything stands, spawn points and bot routes; writes `content/arenas/lunar-rift.json`, `station-33.json`, `valles-marineris.json` and `conamara.json`, and, for the `battles` target, the team maps over Mars and Europa: `*-bastion.json` (Capture the Flag, on the `platforms` target's launch platforms and flag towers) and `*-skies.json` (Team Deathmatch, with the carriers) |
 | `hangar.py` | The menu's hangar with its lift, and the reflection cube shot from inside it |
 | `carrier.py` | A team's carrier: hull, engines and the hangar its pilots launch from |
 | `bake.py` | Lighting |

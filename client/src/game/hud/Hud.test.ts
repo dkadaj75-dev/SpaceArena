@@ -27,7 +27,7 @@ describe("Hud shared root lifecycle", () => {
       {
         arenaId: "arena.test",
         order: vi.fn(),
-        sim: { world: { gamemode: {} } },
+        sim: { world: { gamemode: {}, tuning: {} } },
       } as unknown as GameSession,
       1,
       { onPlayAgain: vi.fn(), onHangar: vi.fn(), onMenu: vi.fn() },

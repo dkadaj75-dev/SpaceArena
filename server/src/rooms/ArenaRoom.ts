@@ -2,6 +2,9 @@ import { Room, type Client } from "@colyseus/core";
 import { randomInt, randomUUID } from "node:crypto";
 import {
   ArenaSimulation,
+  MAPS_FROM_ROOM,
+  arenaChoicesOf,
+  pickArena,
   BotDriver,
   createBotDriver,
   deriveRng,
@@ -113,10 +116,14 @@ interface InternalCreateOverrides {
 interface CreateOptions {
   gamemode: string;
   arena?: string;
+  /** `MAPS_FROM_ROOM`: this client reads the map off its seat reservation, so the room may pick one. */
+  maps?: number;
   __internalArenaToken?: string;
   __internal?: InternalCreateOverrides;
 }
 
+/** Its own stream of the room's seed: which map it is says nothing about the bots on it. */
+const MAP_SALT = 0x6d61;
 const INTERNAL_ARENA_TOKEN = randomUUID();
 
 /** Process-local server seam; browser lookalikes cannot forge the random token. */
@@ -251,7 +258,10 @@ export class ArenaRoom extends Room<ArenaState> {
     if (!gamemode) throw new Error(`unknown gamemode: ${options.gamemode}`);
     this.gamemode = gamemode;
 
-    const arenaId = options.arena ?? gamemode.defaultArena ?? this.pickDefaultArena(configs);
+    const internal = options.__internalArenaToken === INTERNAL_ARENA_TOKEN ? options.__internal : undefined;
+    this.seed = internal?.seed ?? randomInt(1, 0x7fffffff);
+    const rotated = options.maps === MAPS_FROM_ROOM ? pickArena(arenaChoicesOf(gamemode), deriveRng(this.seed, MAP_SALT)()) : undefined;
+    const arenaId = options.arena ?? rotated ?? gamemode.defaultArena ?? this.pickDefaultArena(configs);
     const arena = configs.get<ArenaConfig>("arena", arenaId);
     if (!arena) throw new Error(`unknown arena: ${arenaId}`);
     this.arena = arena;
@@ -260,12 +270,13 @@ export class ArenaRoom extends Room<ArenaState> {
     this.maxOrdersPerSec = tuning?.maxOrdersPerSec ?? DEFAULT_MAX_ORDERS_PER_SEC;
 
     this.maxClients = teamSizeOf(gamemode) * 2;
-    const internal = options.__internalArenaToken === INTERNAL_ARENA_TOKEN ? options.__internal : undefined;
     this.humanStartThreshold = Math.min(this.maxClients, Math.max(1, internal?.minPlayers ?? this.maxClients));
 
-    this.seed = internal?.seed ?? randomInt(1, 0x7fffffff);
     this.sim = new ArenaSimulation(configs, arenaId, options.gamemode, this.seed);
     this.matchStats = new MatchStatsAccumulator((id) => this.sim.teamOf(id));
+
+    // What a seat reservation carries to the client, before it builds the map.
+    void this.setMetadata({ arenaId });
 
     const state = new ArenaState();
     state.matchPhase = "waiting";

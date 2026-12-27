@@ -7,7 +7,7 @@ import type { Order } from "./orders.js";
 import { carrierArena } from "./carriers.js";
 import { clamp, wrapAngle } from "./math.js";
 import { deriveRng } from "./rng.js";
-import { matchCountdownSecOf } from "./tuningDefaults.js";
+import { matchCountdownSecOf, matchLeadInSecOf } from "./tuningDefaults.js";
 import { reresolveShipsUsingConfig } from "./reresolveShip.js";
 import { spawnAsteroid, spawnShipFromConfig } from "./spawn.js";
 import { abilitySystem } from "./systems/AbilitySystem.js";
@@ -383,6 +383,8 @@ export class ArenaSimulation {
   private tickNo = 0;
   private phase: MatchPhase;
   private countdownRemaining: number;
+  /** How much of it is counted aloud; the opening film comes before that. */
+  private readonly countdownBeats: number;
   /** Whole-second value last announced by a `countdownTick` event (-1 = none yet). */
   private lastCountdownAnnounced = -1;
   private winnerTeam: number | null = null;
@@ -451,7 +453,8 @@ export class ArenaSimulation {
     // Resolved once at construction, NOT per tick: a tuning hot-reload halfway
     // through a countdown must not lengthen the lead-in one client is already
     // counting down (the offline World re-resolves tuning by id every access).
-    this.countdownRemaining = matchCountdownSecOf(tuning);
+    this.countdownRemaining = matchLeadInSecOf(tuning, gamemode);
+    this.countdownBeats = matchCountdownSecOf(tuning);
     this.phase = this.countdownRemaining > 0 ? "countdown" : "live";
 
     arena.asteroidPlacements.forEach((p, index) => {
@@ -1060,7 +1063,7 @@ export class ArenaSimulation {
       return;
     }
     const shown = Math.ceil(this.countdownRemaining);
-    if (shown !== this.lastCountdownAnnounced) {
+    if (shown !== this.lastCountdownAnnounced && this.countdownRemaining <= this.countdownBeats) {
       this.lastCountdownAnnounced = shown;
       this.world.emit({ type: "countdownTick", remaining: shown });
     }

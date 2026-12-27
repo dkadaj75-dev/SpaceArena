@@ -178,20 +178,23 @@ export const gamemodeSchema = z.object({
   defaultArena: z.string().optional(),
   /**
    * MAP ROTATION (owner request 2026-08-21): arenas this mode may be played on,
-   * one picked at random per match. Deathmatch and Team Deathmatch rotate
-   * between `arena.ring-nebula` and `arena.parker-point`; CTF, pinned to the
-   * rift, simply authors none.
+   * one picked at random per match. Offline the client picks, online the room
+   * does — see {@link import("./gamemodeArena.js").arenaChoicesOf}.
    *
-   * `defaultArena` stays REQUIRED alongside it and stays the authority wherever
-   * the arena must be agreed without a channel to agree it over — see
-   * {@link import("./gamemodeArena.js").arenaChoicesOf}, which documents exactly
-   * which paths rotate and why the online room does not.
+   * `defaultArena` stays REQUIRED alongside it: it is the first member of the
+   * pool, and what a client that cannot ask the room for its map falls back to.
    */
   arenaPool: z.array(z.string().min(1)).min(1).optional(),
   winCondition,
   /** Capture-the-flag rules; omitted ⇒ no flags, no bases, no captures. */
   ctf: gamemodeCtf.optional(),
   carriers: gamemodeCarriers.optional(),
+  /**
+   * Seconds of film before the 3-2-1 (client `matchFilm.ts`): both carriers over
+   * their map, or the two ships of a duel. Part of the countdown, so everyone in
+   * the room sees it together; a pack without a countdown has no film either.
+   */
+  introSec: z.number().nonnegative().max(15).optional(),
   /**
    * Optional HARD time cap (seconds of live match time) layered on top of any
    * `winCondition`: when it elapses the match ends immediately with the

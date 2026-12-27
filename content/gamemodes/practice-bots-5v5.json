@@ -8,8 +8,11 @@
   "defaultArena": "arena.ring-nebula",
   "arenaPool": [
     "arena.ring-nebula",
-    "arena.parker-point"
+    "arena.parker-point",
+    "arena.valles-skies",
+    "arena.conamara-skies"
   ],
+  "introSec": 6,
   "winCondition": {
     "type": "fragLimit",
     "count": 25

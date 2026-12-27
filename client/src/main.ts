@@ -101,7 +101,8 @@ import { TelemetryClient } from "./core/TelemetryClient.js";
 import { TacticalCamera } from "./game/TacticalCamera.js";
 import { KillCam } from "./game/killCam.js";
 import { LaunchCinematic } from "./game/launchCinematic.js";
-import { GameSession } from "./game/GameSession.js";
+import { MatchFilm } from "./game/matchFilm.js";
+import { GameSession, resolvePlayerShipId } from "./game/GameSession.js";
 import { findShip } from "./game/snapshotLookup.js";
 import { ViewManager } from "./game/EntityView.js";
 import { Hud } from "./game/hud/Hud.js";
@@ -128,6 +129,7 @@ import {
   UserSettingsStore,
   type UserSettings,
 } from "./core/userSettings.js";
+import { NetClient } from "./net/NetClient.js";
 import { CONNECTION_LOST_MESSAGE, NetGameSession } from "./net/NetGameSession.js";
 import { orderRejectionText } from "./net/orderRejection.js";
 import { waitForMatchStart } from "./net/matchStart.js";
@@ -192,6 +194,7 @@ interface MatchRuntime {
   /** Hangar spawn establishing shot, while the sim is flying the local hull. */
   launchCinematic: LaunchCinematic;
   killCam: KillCam;
+  matchFilm: MatchFilm;
   netOverlay: NetDebugOverlay | null;
   botOverlay: BotDebugOverlay | null;
   dispose(): void;
@@ -619,7 +622,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     // point once it doesn't (death, respawn gap), facing where the camera does.
     // The kill cam hears what it sees.
     const listenerPosition = (): { x: number; y: number; z: number } =>
-      findShip(session.curSnapshot, session.playerId)?.pos
+      (runtime?.matchFilm.filming ? tacticalCamera.camera.globalPosition : findShip(session.curSnapshot, session.playerId)?.pos)
       ?? (runtime?.killCam.filming ? tacticalCamera.camera.globalPosition : playerFollow.position);
     const listenerRight = (): Vector3 | null => scene.activeCamera?.getDirection(Vector3.RightReadOnly) ?? null;
     const viewManager = new ViewManager(
@@ -638,7 +641,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         },
         playerId: session.playerId,
         isStructure: (id) => session.structures.has(id),
-        carriers: session.sim.world.gamemode.carriers,
+        carriers: session.sim.world.carrierRules,
       },
     );
     const offline = !(session instanceof NetGameSession);
@@ -763,6 +766,31 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       },
     });
 
+    const { arena: played, gamemode: rules, tuning: matchTuning, staticWorld } = session.sim.world;
+    const { winCondition: goal } = rules;
+    const matchFilm = new MatchFilm({
+      camera: tacticalCamera,
+      tuning: matchTuning,
+      playerId: session.playerId,
+      playerTeam: () => session.playerTeam,
+      walls: staticWorld,
+      sun: played.render?.skybox.sun?.dir,
+      deckOf: (team) => viewManager.carriers?.deckOf(team) ?? null,
+      hullOf: (id) => viewManager.hullOf(id),
+      map: { name: played.name ?? "", goal: goal.type === "fragLimit" ? `${rules.name} — first to ${goal.count}` : (rules.name ?? "") },
+      describe: (ship) => {
+        const hull = shipOf(ship.id)?.name ?? "";
+        const name = session.displayNameFor(ship.id) ?? hull;
+        return { name, ship: hull === name ? "" : hull };
+      },
+      caption: (caption) => hud.showKillCam(caption),
+      blast: { begin: (team, blastSec) => viewManager.blowUpCarrier(team, blastSec) },
+      onEnding: () => {
+        killCam.stop();
+        launchCinematic.stop();
+      },
+    });
+
     let disposed = false;
     return {
       session,
@@ -772,6 +800,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       screenShake,
       launchCinematic,
       killCam,
+      matchFilm,
       netOverlay,
       botOverlay,
       dispose(): void {
@@ -788,6 +817,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
           { label: "screenShake", run: () => screenShake.dispose() },
           { label: "launchCinematic", run: () => launchCinematic.stop() },
           { label: "killCam", run: () => killCam.stop() },
+          { label: "matchFilm", run: () => matchFilm.stop() },
           { label: "netOverlay", run: () => netOverlay?.dispose() },
           { label: "botOverlay", run: () => botOverlay?.dispose() },
           { label: "hud", run: () => hud.dispose() },
@@ -1409,10 +1439,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   }
 
   /**
-   * The tutorial's own offline match. Deliberately NOT `startMatch`: it flies an
-   * authored loadout rather than the Hangar's (the lessons name a specific
-   * cooldown ring and a specific energy ring), and its gamemode carries no rewards, no
-   * clock and no roster — every ship in it is spawned by a step.
+   * The tutorial's own offline match. Deliberately NOT `startMatch`: its gamemode
+   * carries no rewards, no clock and no roster — every ship in it is spawned by a
+   * step. A mission is flown in the Hangar's ship, like any other match. Flight
+   * school keeps its authored one: the lessons name a specific cooldown ring and
+   * a specific energy ring.
    */
   async function startTutorialMatch(): Promise<void> {
     const config = tutorial?.config;
@@ -1431,14 +1462,19 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
             OrbitView.load(scene, [...new Set(orbits)], qualityTierRank(quality.currentTier) >= qualityTierRank("high")))
         : null;
       const authState = authService.getState();
+      const own = isMission(config) ? loadHangarSelection() : null;
+      const ship = resolvePlayerShipId(configService, own?.shipId ?? config.pilot.ship);
+      // A ship that was never fitted out flies what the mission gives its own.
+      const fitting = own?.moduleIds ?? (ship === config.pilot.ship ? config.pilot.fitting : null);
       const session = new GameSession(
         configService,
         config.arena ?? gamemodeArena(config.gamemode) ?? FALLBACK_ARENA_ID,
         config.gamemode,
         1,
         {
-          playerShipId: config.pilot.ship,
-          playerFitting: config.pilot.fitting,
+          playerShipId: ship,
+          playerFitting: fitting,
+          playerCosmeticId: own ? ownership.selectedCosmetic(ship) : null,
           playerSpawnPoint: config.pilot.spawnPoint,
           playerDisplayName: authState.status === "authed" ? authState.profile.displayName : "Cadet",
         },
@@ -1446,7 +1482,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // Nobody joins a scripted match, so the ships its steps name are all there will ever be.
       const cast = config.steps.flatMap((step) => [step.spawn?.ship, ...(step.wave ?? []).map((ship) => ship.ship), step.arrivals?.ship]);
       AssetRegistry.forgetFailedModels(scene);
-      await prepareSessionArena(session, undefined, new Set([config.pilot.ship, ...cast.filter((id) => id !== undefined)]));
+      await prepareSessionArena(session, undefined, new Set([ship, ...cast.filter((id) => id !== undefined)]));
       const { MissionStage } = (await stageModule) ?? {};
       const globe = await globeLoading;
       // Worth a moment's wait, not a long one: the film works without its music.
@@ -1461,7 +1497,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       if (MissionStage) {
         const campaign = campaignOf(configService.getAll<TutorialConfig>("tutorial"));
         const next = campaign[campaign.findIndex(({ id }) => id === config.id) + 1];
-        mission = new MissionStage(config, {
+        mission = new MissionStage({ ...config, pilot: { ...config.pilot, ship } }, {
           scene,
           configs: configService,
           camera: tacticalCamera,
@@ -1673,23 +1709,16 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
   }
 
   /**
-   * The mode's PINNED arena. Used wherever the arena has to be agreed with
-   * something this process does not control — an online room (which resolves
-   * its own from the same field) and the tutorial (whose scripted steps assume
-   * one map).
+   * The mode's PINNED arena: for the tutorial, whose scripted steps assume one
+   * map, and for a room that does not say which it is on.
    */
   function gamemodeArena(gamemodeId: string): string | undefined {
     return configService.get<GamemodeConfig>("gamemode", gamemodeId)?.defaultArena;
   }
 
   /**
-   * MAP ROTATION for a match this client SIMULATES (owner request 2026-08-21):
-   * Deathmatch and Team Deathmatch roll between Ring Nebula and Parker Point.
-   *
-   * Only for the local-bots path. An online room cannot use this — the client
-   * fixes its arena before it connects and the id crosses no wire — so
-   * `startOnlineMatch` deliberately keeps calling {@link gamemodeArena}. See
-   * `arenaChoicesOf` in shared for the whole rule.
+   * MAP ROTATION for a match this client SIMULATES (owner request 2026-08-21).
+   * Online the room picks; see `arenaChoicesOf` in shared for the whole rule.
    */
   function rotatedArena(gamemodeId: string): string | undefined {
     const choices = arenaChoicesOf(configService.get<GamemodeConfig>("gamemode", gamemodeId));
@@ -1729,7 +1758,6 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     lobby.hide();
     closeHangar();
     music.setScreen("match");
-    const arenaId = gamemodeArena(choice.gamemode) ?? FALLBACK_ARENA_ID;
     let cancelled = false;
     let noteCancelled: () => void = () => {};
     const cancelSignal = new Promise<void>((resolve) => {
@@ -1737,30 +1765,32 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
     });
     matchLoading.showSearching({
       teamSize: gamemodeTeamSize(choice.gamemode),
-      title: configService.get<ArenaConfig>("arena", arenaId)?.name ?? arenaId,
-      art: arenaArt(arenaId),
+      title: configService.get<GamemodeConfig>("gamemode", choice.gamemode)?.name ?? "",
       onCancel: () => {
         cancelled = true;
         noteCancelled();
         returnToLobby(abandonLaunch);
       },
     });
-    // Kicked off BEFORE the join: the map is what makes a match start slow, and
-    // the queue wait is free time to spend on it.
-    const assets = beginMatchAssets(arenaId, choice.gamemode);
-    void assets.preload.all.catch(() => {
-      /* Surfaced by the awaited copy below; this only marks it handled. */
-    });
     let session: NetGameSession | null = null;
     try {
-      session = await NetGameSession.join(
-        configService,
-        {
-          gamemode: choice.gamemode,
-          ...hangarJoinOptions(),
-          token: authService.getAccessToken() ?? undefined,
-        },
-      );
+      const joinOptions = {
+        gamemode: choice.gamemode,
+        ...hangarJoinOptions(),
+        token: authService.getAccessToken() ?? undefined,
+      };
+      // The room picks the map, so a seat in one comes before anything is built.
+      const seat = await NetClient.reserve(joinOptions);
+      if (cancelled) return;
+      const arenaId = configService.get("arena", seat.arenaId ?? "") ? seat.arenaId! : (gamemodeArena(choice.gamemode) ?? FALLBACK_ARENA_ID);
+      matchLoading.showMap(configService.get<ArenaConfig>("arena", arenaId)?.name ?? arenaId, arenaArt(arenaId));
+      // Kicked off BEFORE going in: the map is what makes a match start slow, and
+      // the queue wait is free time to spend on it.
+      const assets = beginMatchAssets(arenaId, choice.gamemode);
+      void assets.preload.all.catch(() => {
+        /* Surfaced by the awaited copy below; this only marks it handled. */
+      });
+      session = await NetGameSession.join(configService, { ...joinOptions, arena: arenaId }, seat.reservation);
       if (cancelled) {
         session.dispose();
         return;
@@ -1920,7 +1950,7 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
    * Resolve and fully preload an arena before any synchronous entity view can
    * choose (and retain) a procedural fallback master for its asteroid. Adopts an
    * in-flight preload when it covers the arena the session actually resolved
-   * (the normal case — the client and the room read the same gamemode default).
+   * (the normal case — the room said which it is on).
    *
    * A matchmade launch — the only path that hands over a `pending` handle — has
    * its FINAL roster by now, so it blocks on the hulls that roster seats and lets
@@ -2038,9 +2068,11 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
       // fed through the whole sequence so the cut back at control-return is
       // already pointing the right way. Runs on a null `pc` too — a dead player
       // has no sequence, and that is how the shot gets torn down.
-      const { killCam } = runtime;
-      if (!simPaused) killCam.update(prev, cur, alpha, dtMs, engine.getAspectRatio(tacticalCamera.camera));
-      if (!mission?.filming) runtime.launchCinematic.update(pc, playerFollow.position, dtMs, pc && runtime.viewManager.carriers?.deckOf(pc.team));
+      const { killCam, matchFilm } = runtime;
+      // One film at a time: the opening and the end of a match go before the others.
+      const filmed = !simPaused && matchFilm.update(cur, Math.min(dtMs, 100), engine.getAspectRatio(tacticalCamera.camera));
+      if (!simPaused && !filmed) killCam.update(prev, cur, alpha, dtMs, engine.getAspectRatio(tacticalCamera.camera));
+      if (!mission?.filming && !filmed) runtime.launchCinematic.update(pc, playerFollow.position, dtMs, pc && runtime.viewManager.carriers?.deckOf(pc.team));
       const respawn = runtime.session.sim.world.gamemode.respawn;
       const waiting = killCam.deadSec !== null && respawn.enabled && cur.phase === "live";
       runtime.hud.setRespawnWait(waiting ? respawn.delay - killCam.deadSec! : null);
@@ -2061,7 +2093,8 @@ async function bootstrap(boot: BootScreen | null): Promise<void> {
         void telemetry.endMatch({ qualityTier: quality.currentTier, deviceProbe: quality.deviceProbe });
       }
       killCam.consumeEvents(events);
-      runtime.hud.holdOutcome(killCam.playing);
+      matchFilm.consumeEvents(events);
+      runtime.hud.holdOutcome(killCam.playing || matchFilm.ending);
       runtime.viewManager.setFilmed(killCam.subject);
       runtime.viewManager.consumeEvents(events, cur);
       runtime.hud.consumeEvents(events);

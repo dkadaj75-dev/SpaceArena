@@ -31,6 +31,10 @@ const MAPS = {
   // Full of cables, masts and struts too thin to be worth stopping a ship.
   "station-33": { rim: 200, wander: 110, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
   "conamara": { rim: 170, wander: 90, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
+  "conamara-bastion": { rim: 170, wander: 90, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
+  "conamara-skies": { rim: 170, wander: 90, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
+  "valles-bastion": { rim: 200, wander: 110, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
+  "valles-skies": { rim: 200, wander: 110, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
   "valles-marineris": { rim: 200, wander: 110, open: true, limits: { hole: 0.001, through: 0.006, phantom: 0.02 } },
 };
 const name = process.argv.slice(2).find((arg) => arg in MAPS) as keyof typeof MAPS | undefined;

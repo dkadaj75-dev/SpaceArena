@@ -9,7 +9,7 @@ import { describeEnv, envWarnings, getEnv } from "./env.js";
 import { createHttpApp } from "./httpApp.js";
 import { createMetricsRouter } from "./api/metrics.js";
 import { TelemetrySampler } from "./telemetry/sampler.js";
-import { ArenaRoom } from "./rooms/ArenaRoom.js";
+import { defineArenaRoom } from "./rooms/defineArenaRoom.js";
 import { MatchmakingQueue } from "./matchmaking/MatchmakingQueue.js";
 import { reserveArenaPair } from "./matchmaking/roomReservations.js";
 
@@ -43,7 +43,7 @@ async function main(): Promise<void> {
     transport: new WebSocketTransport({ server: httpServer }),
   });
 
-  gameServer.define("arena", ArenaRoom).filterBy(["gamemode"]);
+  defineArenaRoom(gameServer);
 
   if (env.devTools) {
     app.use("/monitor", monitor());

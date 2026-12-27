@@ -356,6 +356,13 @@ export const arenaSchema = z
     spawnLaunch: z.boolean().optional(),
     /** Per-team flag bases; required only by capture-the-flag gamemodes. */
     flagBases: z.array(flagBase).optional(),
+    /**
+     * Where the carriers of a carrier mode sail over this map, where the mode's
+     * own circle would run them into the ground.
+     */
+    carriers: z
+      .object({ orbitRadius: z.number().positive().optional(), y: z.number().optional(), startAngle: z.number().optional() })
+      .optional(),
     /** Rings that mend the ships flying through them, in any gamemode. */
     repairGates: z.array(repairGate).optional(),
     lighting: z

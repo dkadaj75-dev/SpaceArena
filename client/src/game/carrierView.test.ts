@@ -28,7 +28,7 @@ describe("CarrierViews", () => {
       },
     })),
   } as unknown as Pick<AssetRegistry, "ensureModel">;
-  const make = (enabled = true) => new CarrierViews(scene, assets, configs, RULES, parent, { enabled, budgetMultiplier: 1 });
+  const make = (enabled = true) => new CarrierViews(scene, assets, configs, RULES, parent, { enabled, budgetMultiplier: 1, maxEmitterCapacity: 200 });
   const node = (team: number) => scene.getTransformNodeByName(`carrier.${team}`)!;
   let views: CarrierViews | null = null;
   afterEach(() => {
@@ -78,5 +78,25 @@ describe("CarrierViews", () => {
     await Promise.resolve();
     expect(scene.transformNodes.filter((n) => n.name.startsWith("carrier"))).toHaveLength(0);
     expect(scene.meshes).toHaveLength(0);
+  });
+
+  it("blows up the one it is told to, once", async () => {
+    const views = make();
+    await vi.waitFor(() => expect(scene.meshes.filter((mesh) => mesh.name === "ARENA_KIT").length).toBeGreaterThan(1));
+    const onBlast = vi.fn();
+    await import("./juice/CarrierBlast.js");
+    await new Promise((resolve) => setTimeout(resolve));
+    views.sync(1);
+    views.blowUp(1, 0.2, onBlast);
+    views.blowUp(0, 0.2, onBlast);
+    await vi.waitFor(() => {
+      views.sync(1, 50);
+      expect(onBlast).toHaveBeenCalledWith(expect.anything(), 1);
+    });
+    const [at] = onBlast.mock.calls.find(([, size]) => size === 1)!;
+    const deck = deckPose(RULES, 1, 1, newDeckPose());
+    expect(Math.hypot(at.x - deck.x, at.z - deck.z)).toBeLessThan(0.01);
+    views.dispose();
+    expect(scene.getMeshByName("fx.carrier.ring")).toBeNull();
   });
 });

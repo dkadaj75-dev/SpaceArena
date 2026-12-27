@@ -1,7 +1,7 @@
 """Build Lunar Rift, Station 33, Valles Marineris, Conamara, the menu hangar and the carriers: models, baked light,
 collision and the arena files.
 
-    blender -b --python tools/arena-kit/build.py -- [rift] [station] [valles] [conamara] [hangar] [carrier]
+    blender -b --python tools/arena-kit/build.py -- [rift] [station] [valles] [conamara] [platforms] [battles] [hangar] [carrier]
 
 No names means all of them. A whole map is lit as one scene, so everything shades and bounces onto
 everything else, and is then written out as terrain chunks and props. Run
@@ -84,6 +84,13 @@ def build_rift():
         write_prop(slug, label, "structure", m, bake.bake(m), impact=10)
     layout.write()
     clock("arena")
+
+
+def build_platforms():
+    """What the bases of the battle maps of Mars and Europa stand on. They serve under either sun, so they take baked shade only."""
+    for slug, fn, label in (("launch-platform", props.launch_platform, "Launch Platform"), ("flag-tower", props.flag_tower, "Flag Tower")):
+        m = fn()
+        write_prop(slug, label, "structure", m, carrier.light(m), impact=10)
 
 
 def station_scene():
@@ -181,8 +188,8 @@ if __name__ == "__main__":
                **{site: lambda site=site: build_country(site) for site in COUNTRIES},
                **{f"{site}-models": lambda *only, site=site: build_country(site, pictures=False, only=only) for site in COUNTRIES},
                **{f"{site}-pictures": lambda *only, site=site: build_country(site, models=False, only=only) for site in COUNTRIES},
-               "hangar": hangar.build, "carrier": lambda *teams: [carrier.write(team) for team in teams or TEAMS]}
+               "platforms": build_platforms, "battles": layout.write_battles, "hangar": hangar.build, "carrier": lambda *teams: [carrier.write(team) for team in teams or TEAMS]}
     wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for target in wanted or ("rift", "station", *COUNTRIES, "hangar", "carrier"):
+    for target in wanted or ("rift", "station", *COUNTRIES, "platforms", "battles", "hangar", "carrier"):
         name, _, some = target.partition("=")
         targets[name](*some.split(",") if some else ())

@@ -196,3 +196,91 @@ def write_conamara():
         "lighting": CONAMARA_LIGHT, "render": {**CONAMARA_RENDER, "boundaryShield": shield},
     })
     print(f"ARENA conamara: {len(placed)} placements")
+
+
+# ---- The battle maps of Mars and Europa ------------------------------------------------------------
+# The same country as in the missions, for two teams: Capture the Flag from end to end of it, and Team
+# Deathmatch round the carriers over its middle.
+BATTLE_DECK, BATTLE_X = 24.0, 418.0
+
+
+def _base(at, team, x, z, flag):
+    """A launch platform with its hall and five bays, looking down the map, and the team's flag on a tower."""
+    side = 1 if team == "blue" else -1
+    yaw = side * np.pi / 2
+    turned = lambda lx, lz: (x + lz * side, z - lx * side)
+    r = {"y": round(yaw, 6)}
+    placed = [{"propId": "prop.launch-platform", "position": at(x, BATTLE_DECK, z), "rotation": r},
+              {"propId": f"prop.launch-hall-{team}", "position": at(x, BATTLE_DECK, z), "rotation": r}]
+    placed += [{"propId": f"prop.launch-bay-{team}", "position": at(turned(b, 0)[0], BATTLE_DECK, turned(b, 0)[1]), "rotation": r} for b in BAY_X]
+    fx, fy, fz = flag
+    placed += [{"propId": "prop.flag-tower", "position": at(fx, fy, fz)}, {"propId": f"prop.flag-dais-{team}", "position": at(fx, fy + 0.1, fz)}]
+    number = 0 if team == "blue" else 1
+    spawns = [{"id": f"sp-{team}-{k + 1}", "team": number, "position": at(turned(b, 0)[0], BATTLE_DECK + 2.8, turned(b, 0)[1]), "heading": 0 if side > 0 else 3.141593}
+              for k, b in enumerate((0, -26, 26, -52, 52))]
+    return placed, spawns, {"id": f"flag-base-{team}", "team": number, "position": at(fx, fy + 4.6, fz), "radius": 16}
+
+
+def _battle(slug, name, site, light, render, nodes, links, **rest):
+    at, shield, placed, repair, _ = _country(*site)
+    for gate in repair:
+        del gate["team"]                      # they mend whoever comes
+    props_ = rest.pop("props", [])
+    save(os.path.join(ARENAS, f"{slug}.json"), {
+        "id": f"arena.{slug}", "type": "arena", "version": 1, "name": name,
+        "asteroidPlacements": [], "propPlacements": placed + props_, "navGraph": {"nodes": nodes, "links": links},
+        "repairGates": repair, "lighting": light, "render": {**render, "boundaryShield": shield}, **rest,
+    })
+    print(f"ARENA {slug}: {len(placed) + len(props_)} placements")
+
+
+def _ctf(slug, name, site, light, render, land, z, flags, nodes, links):
+    at = _country(*site)[0]
+    west, east = (_base(at, team, side * BATTLE_X, z, flag) for team, side, flag in (("blue", -1, flags[0]), ("red", 1, flags[1])))
+    for team, side, (fx, fy, fz) in (("blue", -1, flags[0]), ("red", 1, flags[1])):
+        nodes.append({"id": f"nav-flag-{team}", "position": at(fx, fy + 4.6, fz), "hub": True})
+        nodes.append({"id": f"nav-door-{team}", "position": at(side * 366, BATTLE_DECK + 10, z)})
+        links.append([f"nav-flag-{team}", f"nav-door-{team}"])
+    _battle(slug, name, site, light, render, nodes, links, props=west[0] + east[0],
+            bounds={"shape": "box", "width": 2 * land.HALF_X, "height": 2 * land.HALF_Z, "floorY": land.FLOOR if hasattr(land, "FLOOR") else -40, "ceilingY": land.CEILING},
+            spawnPoints=west[1] + east[1], spawnLaunch=True, flagBases=[west[2], east[2]])
+
+
+def _tdm(slug, name, site, light, render, land, orbit, nodes, links):
+    """Only the middle of the country: as far as the carriers need, and no farther. The spawn points serve modes without carriers."""
+    at = _country(*site)[0]
+    _battle(slug, name, site, light, render, nodes, links, carriers=orbit,
+            bounds={"shape": "box", "width": 2 * orbit["orbitRadius"] + 200, "height": 2 * land.HALF_Z, "floorY": land.FLOOR if hasattr(land, "FLOOR") else -40, "ceilingY": land.CEILING},
+            spawnPoints=[{"id": f"sp-{team}-{k + 1}", "team": t, "position": at(s * 190, orbit["y"] + 6, dz), "heading": h}
+                         for t, team, s, h in ((0, "blue", -1, 0), (1, "red", 1, 3.141593)) for k, dz in enumerate((0, -16, 16, -32, 32))])
+
+
+def write_battles():
+    site = ("valles", valles, valles_props, valles_gates())
+    at, *_, clear = _country(*site)
+    xs = np.linspace(-300, 300, 7)
+    nodes = [{"id": f"nav-{side}-{k}", "position": clear(x, z, 26)} for side, z in (("north", 40), ("south", -104)) for k, x in enumerate(xs)]
+    nodes += [{"id": "nav-high", "position": at(60, 84, -20), "hub": True}]
+    links = [[f"nav-{side}-{k}", f"nav-{side}-{k + 1}"] for side in ("north", "south") for k in range(6)] + [[f"nav-north-{k}", f"nav-south-{k}"] for k in (1, 2, 3, 4, 5)]
+    links += [[f"nav-{side}-{k}", "nav-high"] for side in ("north", "south") for k in (2, 3, 4)]
+    links += [[f"nav-{side}-{k}", f"nav-{what}-{team}"] for side in ("north", "south") for k, team in ((0, "blue"), (6, "red")) for what in ("door", "flag")]
+    _ctf("valles-bastion", "Valles Bastion", site, VALLES_LIGHT, VALLES_RENDER, valles, -34.0, ((-322, 27, -34), (322, 14, -34)), nodes, links)
+
+    grid = [(f"nav-{i}-{k}", x, z) for i, x in enumerate((-190, -95, 0, 95, 190)) for k, z in enumerate((-110, 0, 100))]
+    def field(clear):
+        nodes = [{"id": n, "position": clear(x, z, 24)} for n, x, z in grid]
+        links = [[f"nav-{i}-{k}", f"nav-{i + 1}-{k}"] for i in range(4) for k in range(3)] + [[f"nav-{i}-{k}", f"nav-{i}-{k + 1}"] for i in range(5) for k in range(2)]
+        return nodes, links
+    _tdm("valles-skies", "Valles Skies", site, VALLES_LIGHT, VALLES_RENDER, valles, {"orbitRadius": 132, "y": 64}, *field(clear))
+
+    site = ("conamara", conamara, conamara_props, conamara_gates())
+    at, *_, clear = _country(*site)
+    _tdm("conamara-skies", "Conamara Skies", site, CONAMARA_LIGHT, CONAMARA_RENDER, conamara, {"orbitRadius": 150, "y": 46}, *field(clear))
+    down = np.linspace(20, conamara.ALONG[-1] - 60, 11)
+    middle = [(np.interp(s, conamara.ALONG, conamara.CRACK[:, 0]), np.interp(s, conamara.ALONG, conamara.CRACK[:, 1])) for s in down]
+    nodes = [{"id": f"nav-crack-{k}", "position": at(x, float(conamara.height(x, z)) + 20, z)} for k, (x, z) in enumerate(middle)]
+    nodes += [{"id": f"nav-ice-{k}", "position": clear(x, z, 24)} for k, (x, z) in enumerate((x, z) for z in (118, -128) for x in (-250, -125, 0, 125, 250))]
+    links = [[f"nav-crack-{k}", f"nav-crack-{k + 1}"] for k in range(10)] + [[f"nav-ice-{k}", f"nav-ice-{k + 1}"] for k in (0, 1, 2, 3, 5, 6, 7, 8)]
+    links += [[f"nav-ice-{k}", f"nav-{what}-{team}"] for k, team in ((0, "blue"), (5, "blue"), (4, "red"), (9, "red")) for what in ("door", "flag")]
+    links += [["nav-crack-0", "nav-flag-blue"], ["nav-crack-10", "nav-flag-red"], ["nav-ice-2", "nav-crack-5"], ["nav-ice-7", "nav-crack-5"]]
+    _ctf("conamara-bastion", "Conamara Bastion", site, CONAMARA_LIGHT, CONAMARA_RENDER, conamara, -14.0, ((-262, 27, 34), (262, 8, 8)), nodes, links)

@@ -358,6 +358,8 @@ export class ViewManager {
    */
   private readonly cosmeticSeen = new Map<EntityId, string | null>();
   private readonly asteroids = new Map<EntityId, AsteroidView>();
+  /** Rocks already seen to pieces. The event can outrun the snapshot that says so. */
+  private readonly shattered = new Set<EntityId>();
   /** Visible burning countermeasure pods. The sim already replicates their full lifetime. */
   /**
    * Capture-the-flag flags, their wakes and their base beacons — a self-
@@ -1247,6 +1249,9 @@ export class ViewManager {
       const a = cur.asteroids[i]!;
       let view = this.asteroids.get(a.id);
       if (!view) {
+        // A shattered rock stays in the snapshot for the rest of the match. Standing
+        // it up again only to shrink it again had it blink at full size for ever.
+        if (a.state === "destroyed" || this.shattered.has(a.id)) continue;
         view = this.createAsteroidView(a);
         if (!view) continue;
         this.asteroids.set(a.id, view);
@@ -1276,6 +1281,7 @@ export class ViewManager {
       if (view.dyingMs <= 0) {
         view.instance.dispose();
         this.asteroids.delete(id);
+        this.shattered.add(id);
       }
     }
   }
@@ -1333,6 +1339,15 @@ export class ViewManager {
   drawn(id: EntityId): { node: TransformNode; hull: Mesh } | null {
     const view = this.ships.get(id);
     return view ? { node: view.node, hull: view.master } : null;
+  }
+
+  /** The end of a team's carrier, `blastSec` from now, bangs and all. */
+  blowUpCarrier(team: number, blastSec: number): void {
+    const effect = this.configs.get<EffectConfig>("effect", "fx.explosion-heavy");
+    const soundId = effect && resolveSoundId(effect.sound);
+    this.carriers?.blowUp(team, blastSec, (at, size) => {
+      if (soundId) this.playSound?.(soundId, Math.min(1, 0.35 + size), at);
+    });
   }
 
   /** Half the length of a ship as it was last drawn, and where its middle is from its position. */
@@ -1907,6 +1922,7 @@ export class ViewManager {
     this.paint.dispose();
     for (const v of this.asteroids.values()) v.instance.dispose();
     this.asteroids.clear();
+    this.shattered.clear();
     this.gone = true;
     this.flares?.dispose();
     this.flags.dispose();

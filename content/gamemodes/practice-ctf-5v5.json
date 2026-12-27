@@ -6,6 +6,11 @@
   "launch": "online",
   "teams": "5v5",
   "defaultArena": "arena.lunar-rift",
+  "arenaPool": [
+    "arena.lunar-rift",
+    "arena.valles-bastion",
+    "arena.conamara-bastion"
+  ],
   "winCondition": {
     "type": "captureLimit",
     "count": 3

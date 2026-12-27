@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Client } from "colyseus.js";
 import { NetClient, type ConnectionState } from "./NetClient.js";
 
 /**
@@ -215,5 +216,27 @@ describe("NetClient reconnection", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(back.leaveCalls).toBe(1);
     expect(net.room).toBeNull();
+  });
+});
+
+describe("NetClient.reserve", () => {
+  const post = vi.spyOn(Object.getPrototypeOf(new Client("ws://game.test").http) as { post(path: string, options: unknown): Promise<unknown> }, "post");
+  const answer = (data: unknown) => post.mockResolvedValueOnce({ data } as never);
+  afterEach(() => post.mockReset());
+
+  it("takes a seat and learns the room's map, without going in", async () => {
+    answer({ sessionId: "s", room: { roomId: "r", metadata: { arenaId: "arena.valles-skies" } } });
+    const seat = await NetClient.reserve({ gamemode: "gamemode.practice-bots" }, "ws://game.test");
+    expect([seat.arenaId, seat.reservation.sessionId]).toEqual(["arena.valles-skies", "s"]);
+    const [path, options] = post.mock.calls[0]!;
+    expect(path).toBe("matchmake/joinOrCreate/arena");
+    expect(JSON.parse(String((options as { body: string }).body))).toMatchObject({ gamemode: "gamemode.practice-bots", maps: 1 });
+  });
+
+  it("knows no map where the room names none, and passes on a refusal", async () => {
+    answer({ sessionId: "s", room: { roomId: "r" } });
+    expect((await NetClient.reserve({ gamemode: "gamemode.duel-1v1" }, "ws://game.test")).arenaId).toBeUndefined();
+    answer({ error: "no seats" });
+    await expect(NetClient.reserve({ gamemode: "gamemode.duel-1v1" }, "ws://game.test")).rejects.toThrow("no seats");
   });
 });

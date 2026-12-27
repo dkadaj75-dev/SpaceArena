@@ -1,5 +1,5 @@
 import { damageType as damageTypeEnum, type DamageType } from "../schemas/common.js";
-import type { TuningConfig } from "../schemas/index.js";
+import type { GamemodeConfig, TuningConfig } from "../schemas/index.js";
 
 /** Fallback for `tuning.pitchRateMult` (BUBBLE.md §A). */
 export const DEFAULT_PITCH_RATE_MULT = 0.8;
@@ -24,6 +24,12 @@ export function matchCountdownSecOf(tuning: TuningConfig): number {
     return authored === undefined ? DEFAULT_MATCH_COUNTDOWN_SEC : 0;
   }
   return authored;
+}
+
+/** The whole wait before a match goes live: the mode's opening film, then the 3-2-1. */
+export function matchLeadInSecOf(tuning: TuningConfig, gamemode: Pick<GamemodeConfig, "introSec">): number {
+  const beats = matchCountdownSecOf(tuning);
+  return beats > 0 ? beats + (gamemode.introSec ?? 0) : 0;
 }
 
 /**

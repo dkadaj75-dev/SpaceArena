@@ -61,27 +61,28 @@ describe("pickArena", () => {
 });
 
 describe("shipped map rotation (owner 2026-08-21)", () => {
-  it("rotates deathmatch between the two nebula arenas and leaves CTF pinned", async () => {
-    const dm = ["duel-1v1", "practice-bots-1v1", "practice-bots-5v5", "practice-bots", "practice-duel-titans-1v1"];
+  it("puts each mode on the maps made for it", async () => {
+    const dm = ["duel-1v1", "practice-bots-1v1", "practice-duel-titans-1v1"];
     for (const name of dm) {
       const mode = gamemodeSchema.parse(await json(`gamemodes/${name}.json`));
       expect(arenaChoicesOf(mode), name).toEqual(["arena.ring-nebula", "arena.parker-point"]);
     }
-    // CTF lives on the rift and must not roll onto an arena with no flag bases.
+    for (const name of ["practice-bots-5v5", "practice-bots"]) {
+      const mode = gamemodeSchema.parse(await json(`gamemodes/${name}.json`));
+      expect(arenaChoicesOf(mode), name).toEqual(["arena.ring-nebula", "arena.parker-point", "arena.valles-skies", "arena.conamara-skies"]);
+    }
     const ctf = gamemodeSchema.parse(await json("gamemodes/practice-ctf-5v5.json"));
-    expect(arenaChoicesOf(ctf)).toEqual(["arena.lunar-rift"]);
+    expect(arenaChoicesOf(ctf)).toEqual(["arena.lunar-rift", "arena.valles-bastion", "arena.conamara-bastion"]);
     // The tutorial's scripted steps assume one map.
     const tutorial = gamemodeSchema.parse(await json("gamemodes/tutorial.json"));
     expect(arenaChoicesOf(tutorial)).toEqual(["arena.practice-range"]);
   });
 
-  it("gives every rotating arena the flag bases CTF would need if it ever joined them", async () => {
-    // Not a CTF requirement today — a guard for the day someone adds the pool
-    // to a capture mode: both nebula arenas already author bases, so the
-    // rotation cannot strand a flag mode on a map with nowhere to score.
-    for (const file of ["arenas/ring-nebula.json", "arenas/parker-point.json"]) {
-      const arena = arenaSchema.parse(await json(file));
-      expect(arena.flagBases?.length ?? 0, file).toBeGreaterThanOrEqual(2);
+  it("never sends Capture the Flag to a map without a base for each team", async () => {
+    const ctf = gamemodeSchema.parse(await json("gamemodes/practice-ctf-5v5.json"));
+    for (const id of arenaChoicesOf(ctf)) {
+      const arena = arenaSchema.parse(await json(`arenas/${id.replace("arena.", "")}.json`));
+      expect(new Set(arena.flagBases?.map(({ team }) => team)), id).toEqual(new Set([0, 1]));
     }
   });
 });

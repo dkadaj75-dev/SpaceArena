@@ -4,6 +4,7 @@ import {
   MSG_ORDER_ACK,
   MSG_SIM_EVENT,
   MSG_MATCH_STATS,
+  MAPS_FROM_ROOM,
   createLogger,
   type FireEventMessage,
   type OrderAckMessage,
@@ -17,6 +18,8 @@ const log = createLogger("NetClient");
 export interface ArenaJoinOptions {
   gamemode: string;
   arena?: string;
+  /** {@link MAPS_FROM_ROOM}: set by {@link NetClient.reserve}, never by a caller. */
+  maps?: number;
   shipId?: string;
   /**
    * Saved fitting id (`/api/fittings`) to spawn with. `ArenaRoom.resolveFitting`
@@ -59,6 +62,12 @@ const RECONNECT_BACKOFF_MS = [250, 1000, 2000, 4000] as const;
 /** Just inside the server's own 30 s hold (`ArenaRoom` RECONNECT_WINDOW_S). */
 const RECONNECT_WINDOW_MS = 28_000;
 
+/** A seat in a room, and the map that room plays on where it says so. */
+export interface ReservedSeat {
+  reservation: SeatReservation;
+  arenaId: string | undefined;
+}
+
 /** Thin Colyseus lifecycle wrapper; state decoding belongs to NetGameSession. */
 export class NetClient {
   room: Room | null = null;
@@ -84,6 +93,20 @@ export class NetClient {
 
   private client: Client | null = null;
   private disposed = false;
+
+  /**
+   * Find a room and hold a seat in it, without going in yet: the first half of
+   * `joinOrCreate`, stopped where the room's map is known and nothing is built.
+   */
+  static async reserve(options: ArenaJoinOptions, url = wsServerUrl()): Promise<ReservedSeat> {
+    const { data } = await new Client(url).http.post<SeatReservation & { error?: string }>("matchmake/joinOrCreate/arena", {
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ ...options, maps: MAPS_FROM_ROOM }),
+    });
+    if (data.error) throw new Error(data.error);
+    const arenaId = (data.room as { metadata?: { arenaId?: unknown } } | undefined)?.metadata?.arenaId;
+    return { reservation: data, arenaId: typeof arenaId === "string" ? arenaId : undefined };
+  }
 
   async connect(options: ArenaJoinOptions, url = wsServerUrl(), reservation?: SeatReservation): Promise<Room> {
     const client = new Client(url);
