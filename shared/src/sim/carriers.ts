@@ -38,6 +38,11 @@ const OUTSKIRTS_SCALE = 1.4;
 /** The hangar round its pads: how far it reaches up or down, back, and past the outermost one. */
 const HANGAR = { tall: 6, back: 11, side: 7 };
 
+/** A mode's carriers as they sail over this arena, which may have a circle of its own for them. */
+export function carrierRulesOf(gamemode: Pick<GamemodeConfig, "carriers">, arena: Pick<ArenaConfig, "carriers">): GamemodeCarriers | undefined {
+  return gamemode.carriers && { ...gamemode.carriers, ...arena.carriers };
+}
+
 export function newDeckPose(): DeckPose {
   return { angle: 0, x: 0, y: 0, z: 0, heading: 0 };
 }
@@ -129,7 +134,7 @@ function widened(arena: ArenaConfig, radius: number): ArenaConfig {
  * above or below it.
  */
 export function carrierArena(configs: ConfigService, authored: ArenaConfig, gamemode: GamemodeConfig): ArenaConfig {
-  const rules = gamemode.carriers;
+  const rules = carrierRulesOf(gamemode, authored);
   if (!rules) return authored;
   const arena = widened(authored, rules.arenaRadius ?? 0);
   const lane = { inner: Infinity, outer: 0, low: Infinity, high: -Infinity };

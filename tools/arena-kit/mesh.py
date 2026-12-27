@@ -331,6 +331,9 @@ MATERIALS = {
     # The kit sheet through a coloured filter: solar cells, and the foil on things that fly.
     "CELL": {"set": "kit", "glow": False, "metallic": 1.0, "normal": 0.5, "tint": (0.10, 0.17, 0.42)},
     "FOIL": {"set": "kit", "glow": False, "metallic": 1.0, "normal": 1.0, "tint": (1.0, 0.62, 0.20)},
+    # The kit sheet in a team's paint, for the plates of its carrier.
+    "LIVERY_BLUE": {"set": "kit", "glow": True, "metallic": 1.0, "normal": 1.0, "tint": (0.22, 0.42, 0.95)},
+    "LIVERY_RED": {"set": "kit", "glow": True, "metallic": 1.0, "normal": 1.0, "tint": (0.95, 0.22, 0.17)},
     # Ground with a picture of its own (station.paint): light and tracks are in it, so it takes no
     # vertex light. The second UV set carries the fine detail every ground shares.
     "YARD": {"set": "ground", "own": "station/yard", "glow": True, "metallic": 0.0, "normal": 1.0},

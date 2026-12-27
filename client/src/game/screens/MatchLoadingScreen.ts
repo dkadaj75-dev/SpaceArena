@@ -259,6 +259,12 @@ export class MatchLoadingScreen {
     this.root.style.display = "flex";
   }
 
+  /** The room said where the match is flown. */
+  showMap(title: string, art: string | null): void {
+    this.title.textContent = title;
+    if (art) this.root.style.setProperty("--sa-loading-art", art);
+  }
+
   /** Replace the roster columns (cheap no-op when nothing actually changed). */
   setRoster(roster: readonly LoadingRosterEntry[], teamSize = this.teamSize): void {
     this.teamSize = Math.max(0, teamSize);

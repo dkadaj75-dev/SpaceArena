@@ -1092,7 +1092,7 @@ export class NetGameSession extends GameSession {
       frame.projectiles = frame.projectiles.slice();
       this.kineticTracers.sample(now, frame.projectiles);
     }
-    const { carriers } = this.sim.world.gamemode;
+    const carriers = this.sim.world.carrierRules;
     if (carriers) for (const ship of frame.ships) if (onPad(ship)) seatOnPad(carriers, ship.team, frame.elapsed, ship.pos);
     this.current = frame;
     this.trackServerVelocity(a, z);

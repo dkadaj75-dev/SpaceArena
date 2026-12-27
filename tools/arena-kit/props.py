@@ -248,6 +248,64 @@ def pylon(team):
     return m
 
 
+PLATFORM = {"half": 70.0, "back": -46.0, "front": 29.0, "top": -0.12, "under": -6.5, "foot": -44.0}
+
+
+def launch_platform():
+    """Holds a whole base, bays and hall, over ground that is not level: a slab on legs. Origin as the middle bay's."""
+    m = Mesh()
+    P = PLATFORM
+    x, z0, z1, top, under = P["half"], P["back"], P["front"], P["top"], P["under"]
+    m.block((-x, under + 2, z0), (x, top, z1), side="hull", top="deck", bottom="dark", bevel=0.5, tile=2.2, seg=7)
+    m.box((-x + 4, under, z0 + 4), (x - 4, under + 2, z1 - 4), side="tech", top=None, bottom="dark", bevel=0, seg=9, skip="Y")
+    m.solid_box((-x + 4, under, z0 + 4), (x - 4, under + 2, z1 - 4))
+    # The edge the ships leave over: striped, lit, and lit from below.
+    m.floor(-x + 1, x - 1, z1 - 1.9, z1 - 0.7, y=top + 0.03, row="hazard", seg=9)
+    for y, row in ((top - 1.3, "white"), (under + 2.6, "amber")):
+        m.box((-x + 2, y - 0.16, z1), (x - 2, y + 0.16, z1 + 0.12), side=row, top=row, bottom=row, bevel=0, seg=30, skip="z")
+    for k in range(6):
+        m.lamp((-x + 12 + k * 23.2, top - 1.4, z1 + 1.2), (0, -0.7, 1), (18, 0.5), "white", 130)
+    for s in (-1, 1):
+        a, b = sorted((s * x, s * (x + 0.12)))
+        m.box((a, top - 1.46, z0 + 3), (b, top - 1.14, z1 - 3), side="white", top="white", bottom="white", bevel=0, seg=30)
+    for x_ in np.arange(-60, 61, 15.0):                    # beams across the underside
+        m.box((x_ - 0.8, under - 1.3, z0 + 6), (x_ + 0.8, under, z1 - 6), side="paint", top=None, bottom="steel", bevel=0, seg=12, skip="Y")
+    # Legs, each in its collar, with a brace to the slab.
+    for lx in (-56.0, -19.0, 19.0, 56.0):
+        for lz in (-34.0, 14.0):
+            m.tube((lx, under + 0.2, lz), (lx, P["foot"], lz), 2.6, 3.0, n=14, row="hull", tile=7, seg=7)
+            for y in (under - 2.2, under - 13, under - 24):
+                m.tube((lx, y, lz), (lx, y - 0.9, lz), 3.2, n=14, row="steel" if y < under - 3 else "accent", caps=("steel", "steel"))
+            m.solid_tube((lx, under, lz), (lx, P["foot"], lz), 2.7, 3.1)
+            for s in (-1, 1):
+                m.tube((lx, under - 9, lz), (lx + s * 9, under - 0.4, lz), 0.65, n=8, row="steel", seg=9)
+            m.lamp((lx, under - 4, lz + 3.6), (0, -1, 0.2), 1.5, "amber", 90)
+    return m
+
+
+def flag_tower():
+    """A drum on a mast for a flag dais to stand on, clear of whatever is below. Origin at its top."""
+    m = Mesh()
+    ring = lambda r, y, n=24: np.array([(np.cos(a) * r, y, np.sin(a) * r) for a in np.linspace(0, 2 * np.pi, n, endpoint=False)])
+    m.loft([ring(12.6, 0), ring(13.4, -0.5), ring(13.4, -2.0), ring(12.4, -2.6)], "steel", about=(0, -1.2, 0))
+    m.loft([ring(12.4, -2.6), ring(5.2, -9.5), ring(3.4, -13)], "hull", seg=6)
+    m.poly(ring(12.6, 0), "deck", vec(0, 1, 0))
+    m.loft([ring(13.46, -1.1), ring(13.46, -1.45)], "white", about=(0, -1.2, 0), seg=30)
+    for k in range(8):
+        a = k * np.pi / 4
+        c, s = np.cos(a), np.sin(a)
+        m.lamp((c * 14.4, -1.3, s * 14.4), (c, -0.6, s), (6, 0.5), "white", 70)
+        m.tube((c * 11.8, -2.6, s * 11.8), (c * 3.6, -14, s * 3.6), 0.32, n=6, row="steel", seg=9)
+    m.tube((0, -13, 0), (0, -66, 0), 3.4, 4.2, n=16, row="tech", tile=6.6, seg=7)
+    for y in (-19, -31, -43, -55):
+        m.tube((0, y, 0), (0, y - 1.1, 0), 4.3, n=16, row="accent" if y == -19 else "steel", caps=("steel", "steel"))
+        m.loft([ring(4.34, y - 0.45, 16), ring(4.34, y - 0.65, 16)], "amber", about=(0, y - 0.5, 0), seg=30)
+    m.solid_tube((0, 0, 0), (0, -2.4, 0), 12.6, 12.6, n=16)
+    m.solid_tube((0, -2.4, 0), (0, -13, 0), 12.4, 3.6, n=16)
+    m.solid_tube((0, -13, 0), (0, -66, 0), 3.5, 4.3, n=8)
+    return m
+
+
 def launch_hall(team):
     """The block the five bays are docked to, back into the crater wall. Origin as the middle bay's."""
     m = Mesh()

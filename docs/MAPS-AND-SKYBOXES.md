@@ -142,6 +142,14 @@ configs too, and register them in `content/manifest.json`.
   that circle the middle on opposite sides, close to the boundary. To keep them apart the mode widens a round map to
   `carriers.arenaRadius` (200): the map stands in the middle as authored, its outer rocks are repeated larger beyond its
   edge, and any in the carriers' lane move above or below it. That lane is 131 to 193 from the middle, 18 below to 32 above.
+  A map with ground under it says where they fly itself: `"carriers": { "orbitRadius": 132, "y": 64 }` in the arena, as
+  `valles-skies` and `conamara-skies` do. `shared/src/bots/battlefields.test.ts` checks that they clear the ground.
+
+### Which map a match is on
+
+A mode's `arenaPool` lists the maps it may be played on besides its `defaultArena`. Offline the client rolls; online the
+room does, and its seat reservation tells the client which before anything is built (`NetClient.reserve`,
+`server/src/rooms/defineArenaRoom.ts`). Every map in a Capture the Flag pool needs a flag base for each team.
 
 ---
 

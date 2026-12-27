@@ -68,7 +68,7 @@ interface PumpResult {
 
 // Two real-time matches under software rendering: give the journey headroom
 // beyond the config's default 120s.
-test.setTimeout(480_000);
+test.setTimeout(660_000);
 // Every pixel is drawn on the CPU here, so draw fewer than the default 1280x720.
 test.use({ viewport: { width: 960, height: 540 } });
 
@@ -247,12 +247,10 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   expect(await moduleButtons.count()).toBeLessThan(hangarWeaponSlots);
   await expect(page.locator(".hud-fps")).toHaveCount(0);
 
-  // The selected mode resolves its authored default arena, rather
-  // than the generic fallback (regression: startMatch once resolved the arena
-  // before its gamemode).
-  expect(
+  // The room picks one of the mode's maps and the client builds that one.
+  expect(["arena.ring-nebula", "arena.parker-point", "arena.valles-skies", "arena.conamara-skies"]).toContain(
     await page.evaluate(() => (window as unknown as { __debug: { session: { arenaId: string } } }).__debug.session.arenaId),
-  ).toBe("arena.ring-nebula");
+  );
 
   // ----------------------------------------------------- 6. work the controls
   // Weapons spawn ONLINE (2026-07-31) and the support modules spawn retracted,
@@ -380,8 +378,8 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
   await expect(lobby).toBeVisible();
 
   // ------------------------------------------- 7. see a match through to its end
-  // A duel has no respawns, so it is over as soon as either ship is. This one
-  // sits still and lets the bot win: what is under test is the ending.
+  // A duel is the first to three. This pilot sits still every time and lets the
+  // bot win: what is under test is the ending.
   await play("gamemode.duel-1v1");
   const pump = await page.evaluate<PumpResult, number>(async (budgetMs) => {
     const { __debug: debug } = window as unknown as { __debug: DebugApi };
@@ -403,7 +401,7 @@ test("guest can log in, fit a ship, play two matches and return to the lobby", a
       phase: done?.phase ?? "unknown",
       simSeconds: done?.elapsed ?? 0,
     };
-  }, 180_000);
+  }, 360_000);
 
   expect(
     pump.ok,

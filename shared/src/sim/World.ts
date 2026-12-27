@@ -1,5 +1,5 @@
 import type { ConfigService } from "../core/ConfigService.js";
-import type { ArenaConfig, GamemodeConfig, TuningConfig } from "../schemas/index.js";
+import type { ArenaConfig, GamemodeCarriers, GamemodeConfig, TuningConfig } from "../schemas/index.js";
 import type {
   AsteroidTag,
   ColliderComp,
@@ -20,7 +20,7 @@ import type {
 } from "./components.js";
 import type { SimEvent } from "./events.js";
 import type { Order, QueuedOrder } from "./orders.js";
-import { Carriers } from "./carriers.js";
+import { Carriers, carrierRulesOf } from "./carriers.js";
 import { Rng } from "./rng.js";
 import { SpatialHash } from "./spatialHash.js";
 import { StaticWorld } from "../collision/staticWorld.js";
@@ -111,6 +111,8 @@ export class World {
    * hand in a test leaves it at 0 and every rock sits in its rest pose.
    */
   matchElapsed = 0;
+  /** The mode's carriers over this arena; undefined in a mode without any. */
+  readonly carrierRules: GamemodeCarriers | undefined;
 
   constructor(
     readonly configs: ConfigService,
@@ -123,9 +125,10 @@ export class World {
     this.rng = new Rng(seed);
     this.spatial = new SpatialHash(tuning.spatialCellSize ?? 16);
     const props = arena.propPlacements ?? [];
-    const moored = (gamemode.carriers?.props ?? []).map((propId) => ({ propId, position: { x: 0, z: 0 } }));
+    this.carrierRules = carrierRulesOf(gamemode, arena);
+    const moored = (this.carrierRules?.props ?? []).map((propId) => ({ propId, position: { x: 0, z: 0 } }));
     this.staticWorld = new StaticWorld([...props, ...moored], (id) => configs.get<PropConfig>("prop", id));
-    this.carriers = gamemode.carriers ? new Carriers(gamemode.carriers, this.staticWorld, props.length) : null;
+    this.carriers = this.carrierRules ? new Carriers(this.carrierRules, this.staticWorld, props.length) : null;
     this.navRoute = new NavRoute(arena.navGraph);
     this.repairGates = (arena.repairGates ?? []).map((config) => ({
       config,

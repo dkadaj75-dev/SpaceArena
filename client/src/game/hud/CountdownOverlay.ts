@@ -54,7 +54,9 @@ export class CountdownOverlay {
    */
   private hangar = false;
 
-  constructor(root: HTMLElement, private readonly playSound: ((id: string) => void) | null = null) {
+  constructor(root: HTMLElement, private readonly playSound: ((id: string) => void) | null = null,
+    /** Seconds of the lead-in that are counted out loud; whatever comes before them is the opening film's. */
+    private readonly beats = Infinity) {
     this.el = document.createElement("div");
     this.el.className = "hud-countdown";
     // Announced politely rather than assertively: it is a rhythmic three-beat
@@ -70,6 +72,10 @@ export class CountdownOverlay {
       : findShip(cur, ownShipId)?.launchHold ?? 0;
     const matchCountdown = cur.phase === "countdown" && cur.countdownRemaining > 0;
     const remaining = matchCountdown ? cur.countdownRemaining : ownHold;
+    if (matchCountdown && remaining > this.beats) {
+      this.show(null);
+      return;
+    }
     if (remaining > 0) {
       // Whole seconds remaining. Re-arm the GO flash on every countdown frame so
       // a rematch (or a fresh room) plays it again without any explicit reset.

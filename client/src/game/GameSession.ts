@@ -35,7 +35,7 @@ const log = createLogger("GameSession");
 const DEFAULT_PLAYER_SHIP = "ship.interceptor";
 
 /** The requested hull if this pack actually has it, else the stock one. */
-function resolvePlayerShipId(configs: ConfigService, requested: string | null | undefined): string {
+export function resolvePlayerShipId(configs: ConfigService, requested: string | null | undefined): string {
   if (requested && playerShip(configs, requested)) return requested;
   if (requested) log.warn(`unknown ship ${requested}; flying ${DEFAULT_PLAYER_SHIP}`);
   return DEFAULT_PLAYER_SHIP;

@@ -7,7 +7,7 @@ import type {
   SimEvent,
   ThemeConfig,
 } from "@space-arena/shared";
-import { createLogger } from "@space-arena/shared";
+import { createLogger, matchCountdownSecOf } from "@space-arena/shared";
 import type { GameSession } from "../GameSession.js";
 import { VitalArcs } from "./VitalArcs.js";
 import { Minimap } from "./Minimap.js";
@@ -164,7 +164,7 @@ export class Hud {
     this.damageFx = new DamageFeedback(this.root, playerId, () => this.flight?.hit());
     this.floatingDamage = new FloatingDamageText(this.root, playerId, options.flight ?? null);
     this.matchStatus = new MatchStatus(this.root, session);
-    this.countdown = new CountdownOverlay(this.root, options.playSound ?? null);
+    this.countdown = new CountdownOverlay(this.root, options.playSound ?? null, matchCountdownSecOf(session.sim.world.tuning));
     this.lobbyWaiting = new LobbyWaitingOverlay(this.root, configs);
     this.connectionNotice = document.createElement("div");
     this.connectionNotice.className = "hud-connection hud-frame";

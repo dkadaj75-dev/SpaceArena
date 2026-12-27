@@ -3,13 +3,15 @@ import { SIM_TICK_RATE } from "../constants.js";
 import type { ConfigService } from "../core/ConfigService.js";
 import type { TuningConfig } from "../schemas/index.js";
 import { ArenaSimulation } from "./ArenaSimulation.js";
-import { DEFAULT_MATCH_COUNTDOWN_SEC, matchCountdownSecOf } from "./tuningDefaults.js";
+import { DEFAULT_MATCH_COUNTDOWN_SEC, matchCountdownSecOf, matchLeadInSecOf } from "./tuningDefaults.js";
 import { INTERCEPTOR_FITTING, loadTestConfigs, setTestCountdown } from "./testutil.js";
 
 const DT = 1 / SIM_TICK_RATE;
 /** The shipped `tuning.matchCountdownSec`. */
 const COUNTDOWN = 3;
-const TICKS = Math.round(COUNTDOWN / DT);
+/** `gamemode.duel-1v1`'s opening film (`introSec`), which runs ahead of the 3-2-1. */
+const INTRO = 4.5;
+const TICKS = Math.round((INTRO + COUNTDOWN) / DT);
 
 let configs: ConfigService;
 beforeAll(async () => {
@@ -26,12 +28,12 @@ function newSim(seed = 1): ArenaSimulation {
 }
 
 describe("match-start countdown — phase transitions", () => {
-  it("opens in countdown with the authored seconds on the clock", () => {
+  it("opens in countdown with the film and the authored seconds on the clock", () => {
     const sim = newSim();
     expect(sim.matchPhase).toBe("countdown");
     const snap = sim.snapshot();
     expect(snap.phase).toBe("countdown");
-    expect(snap.countdownRemaining).toBeCloseTo(COUNTDOWN, 6);
+    expect(snap.countdownRemaining).toBeCloseTo(INTRO + COUNTDOWN, 6);
     expect(snap.elapsed).toBe(0);
   });
 
@@ -83,8 +85,15 @@ describe("match-start countdown — phase transitions", () => {
         if (ev.type === "matchStarted") started++;
       }
     }
-    expect(beats).toEqual([3, 2, 1]);
+    expect(beats).toEqual([3, 2, 1]); // none for the film's seconds
     expect(started).toBe(1);
+  });
+
+  it("only leads in with a film where the mode has one, and there is a countdown to lead into", () => {
+    const tuning = { matchCountdownSec: 3 } as TuningConfig;
+    expect(matchLeadInSecOf(tuning, {})).toBe(3);
+    expect(matchLeadInSecOf(tuning, { introSec: 6 })).toBe(9);
+    expect(matchLeadInSecOf({ matchCountdownSec: 0 } as TuningConfig, { introSec: 6 })).toBe(0);
   });
 
   it("defaults to 3 s and degrades a nonsense authored value to no countdown", () => {

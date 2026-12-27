@@ -52,6 +52,14 @@ function mount(playSound?: (id: string) => void): {
 }
 
 describe("CountdownOverlay (match start)", () => {
+  it("leaves the seconds before the 3-2-1 to the opening film", () => {
+    const overlay = new CountdownOverlay(document.createElement("div"), null, 3);
+    const shown = [9, 3.1, 3, 0.4].map((left) => (overlay.update(snapshot("countdown", left), 16), overlay.currentText));
+    expect(shown).toEqual([null, null, "3", "1"]);
+    overlay.update(snapshot("live", 0), 16);
+    expect(overlay.currentText).toBe("GO");
+  });
+
   it("is hidden in a live match and never blocks pointer input", () => {
     const { overlay, el } = mount();
     overlay.update(snapshot("live", 0), 16);

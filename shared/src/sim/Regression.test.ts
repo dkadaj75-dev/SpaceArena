@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ConfigService } from "../core/ConfigService.js";
+import type { GamemodeConfig } from "../schemas/index.js";
 import { ArenaSimulation } from "./ArenaSimulation.js";
 import { applyDamageToShip } from "./damage.js";
 import { dist } from "./math.js";
@@ -80,8 +81,13 @@ describe("Bug 1 — collision grind death", () => {
 });
 
 describe("Bug 2 — defeat state", () => {
+  beforeAll(() => {
+    const duel = configs.get<GamemodeConfig>("gamemode", "gamemode.duel-1v1")!;
+    configs.replace({ ...duel, id: "gamemode.no-respawn", eliminationEndsMatch: true, respawn: { enabled: false, delay: 0 } });
+  });
+
   it("player death ends a no-respawn practice match as a defeat", () => {
-    const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.duel-1v1");
+    const sim = new ArenaSimulation(configs, "arena.ring-nebula", "gamemode.no-respawn");
     const player = sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 0, { x: 0, z: 0 });
     sim.spawnPlayerAt("ship.interceptor", INTERCEPTOR_FITTING, 1, { x: 40, z: 0 });
 

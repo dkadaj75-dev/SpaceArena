@@ -1,5 +1,7 @@
-/** Who shot the pilot down, as the kill cam's caption says it. */
+/** What a film's caption says; the kill cam's says who shot the pilot down. */
 export interface KillCamCaption {
+  /** The small line over the name. */
+  heading?: string;
   name: string;
   /** What they fly. */
   ship: string;
@@ -14,6 +16,7 @@ export interface KillCamCaption {
 export class KillCamOverlay {
   private readonly el: HTMLDivElement;
   private readonly who: HTMLDivElement;
+  private readonly heading: HTMLElement;
   private readonly name: HTMLDivElement;
   private readonly ship: HTMLDivElement;
   private readonly wait: HTMLDivElement;
@@ -27,6 +30,7 @@ export class KillCamOverlay {
       <div class="hud-killcam-who" aria-live="polite"><small>Shot down by</small><div class="hud-killcam-name"></div><div class="hud-killcam-ship"></div></div>
       <div class="hud-killcam-wait"></div>`;
     this.who = this.el.querySelector(".hud-killcam-who")!;
+    this.heading = this.who.querySelector("small")!;
     this.name = this.el.querySelector(".hud-killcam-name")!;
     this.ship = this.el.querySelector(".hud-killcam-ship")!;
     this.wait = this.el.querySelector(".hud-killcam-wait")!;
@@ -39,6 +43,7 @@ export class KillCamOverlay {
       delete this.root.dataset["killcam"];
       return;
     }
+    this.heading.textContent = caption.heading ?? "Shot down by";
     this.name.textContent = caption.name;
     this.ship.textContent = caption.ship;
     this.who.classList.toggle("friendly", caption.friendly);
